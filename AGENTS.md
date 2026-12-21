@@ -20,7 +20,7 @@
 | 验证 | 在用户当前 Wayland 会话里跑并截图 |
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
-| 交接 | 前端功能到第 19 轮；第 21 轮复验 B-703…B-714，第 22 轮采用 B-715 动画原语，第 23 轮采用 B-716 主题颜色覆盖，第 24 轮采用 B-717 rich runs，第 25 轮采用 B-718 rich 省略号/shrink，第 26 轮采用 B-719 ColorMix 颜色插值，第 27 轮采用 B-720 Theme 全 token 覆盖，第 28 轮采用 B-721 custom leaf→ui::Canvas 桥接；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21 轮复验 B-703…B-714，第 22 轮采用 B-715 动画原语，第 23 轮采用 B-716 主题颜色覆盖，第 24 轮采用 B-717 rich runs，第 25 轮采用 B-718 rich 省略号/shrink，第 26 轮采用 B-719 ColorMix 颜色插值，第 27 轮采用 B-720 Theme 全 token 覆盖，第 28 轮采用 B-721 custom leaf→ui::Canvas 桥接，第 29 轮采用 B-722 字体族公开入口；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -50,9 +50,8 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 ## 巽为风能力边界（已验证，读 xun.hpp）
 
 - 颜色 token 仍只有 22 个 `ThemeColor`（含五行色 wood/fire/earth/metal/water）；
-  B-716 起 `Theme::with_color` 可复制内置主题并覆盖一个基础 token，派生 token
-  不可直接写。字号只有 9 个 `TextRole`；`Style` 没有阴影 / 渐变 / 字重。字体族
-  在公开 API 层不可选。
+  B-716/B-720 起所有颜色与度量 token 可覆盖。字号只有 9 个 `TextRole`；`Style`
+  没有阴影 / 渐变 / 字重。B-722 起字体族可在应用级选择，但没有每节点 face。
 - B-703…B-714 后新增：`hit_transparent`、`HitResult::chain`、`layout_exempt`、
   `Style::text_align`、`Node::spans`（B-717 起支持逐 span TextRole）、
   `Layout::aspect`、`Style::text_scale`、`Layout::shrink_text`。
@@ -61,6 +60,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 - B-716 后 `--accent #RRGGBB` 通过 `Theme::with_color` 覆盖主题 accent；
   不传选项时仍用内置 Light / Dark。B-720 的 `with_metric` 暂未在应用中使用。
   B-721 的 `Canvas::from_native` 用于 hairline leaf 调 `ui::Canvas::draw_separator`。
+  B-722 的 `--font-latin/cjk/numeric/lyrics` 设置窗口与 Engine 的同一组字体族。
 - B-717 后 `Node::spans` 的每个 span 可带 `text_role`；顶部四柱已经改成
   rich-runs 文本节点，宫内的逐字节点因术语命中 id 仍保留。B-718 又让
   省略号显示与 `shrink_text` 保留 span 样式。
@@ -118,7 +118,8 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 [`docs/LIBLIUI-2026-12-21-RICH-EDGE.md`](docs/LIBLIUI-2026-12-21-RICH-EDGE.md)，颜色插值采用见
 [`docs/LIBLIUI-2026-12-21-COLORMIX.md`](docs/LIBLIUI-2026-12-21-COLORMIX.md)，Theme 全 token 覆盖见
 [`docs/LIBLIUI-2026-12-21-THEME-TOKENS.md`](docs/LIBLIUI-2026-12-21-THEME-TOKENS.md)，ui 桥接见
-[`docs/LIBLIUI-2026-12-21-UIBRIDGE.md`](docs/LIBLIUI-2026-12-21-UIBRIDGE.md)。
+[`docs/LIBLIUI-2026-12-21-UIBRIDGE.md`](docs/LIBLIUI-2026-12-21-UIBRIDGE.md)，字体采用见
+[`docs/LIBLIUI-2026-12-21-FONTS.md`](docs/LIBLIUI-2026-12-21-FONTS.md)。
 
 逐轮遇到的问题（现象 / 复现 / 定位 / 建议 / 本项目处理）见
 [`docs/USAGE-NOTES.md`](docs/USAGE-NOTES.md)。后端从

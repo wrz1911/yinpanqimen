@@ -74,10 +74,34 @@ struct Options {
     int selected_palace = 0;
     bool dark = false;
     std::optional<libliui::core::Color> accent;
+    std::string font_latin;
+    std::string font_cjk;
+    std::string font_numeric;
+    std::string font_lyrics;
     bool selftest = false;
     float width = 1440.0f;
     float height = 900.0f;
 };
+
+bool has_font_options(const Options &options) {
+    return !options.font_latin.empty() || !options.font_cjk.empty() ||
+           !options.font_numeric.empty() || !options.font_lyrics.empty();
+}
+
+libliui_core_font_desc font_desc_for(const Options &options) {
+    libliui_core_font_desc desc{};
+    desc.struct_size = sizeof(desc);
+    const auto set = [](const std::string &text, const char *&data,
+                        std::uint32_t &length) {
+        data = text.empty() ? nullptr : text.c_str();
+        length = static_cast<std::uint32_t>(text.size());
+    };
+    set(options.font_latin, desc.latin, desc.latin_length);
+    set(options.font_cjk, desc.cjk, desc.cjk_length);
+    set(options.font_numeric, desc.numeric, desc.numeric_length);
+    set(options.font_lyrics, desc.lyrics, desc.lyrics_length);
+    return desc;
+}
 
 bool parse_time(std::string_view text, qimen::CivilTime &time) {
     int year = 0, month = 0, day = 0, hour = 0, minute = 0;
@@ -192,6 +216,26 @@ bool parse_options(int argc, char **argv, Options &options) {
                 return false;
             }
             options.accent = *parsed;
+        } else if (argument == "--font-latin" ||
+                   argument == "--font-cjk" ||
+                   argument == "--font-numeric" ||
+                   argument == "--font-lyrics") {
+            const char *value = next();
+            if (value == nullptr) {
+                std::fprintf(stderr, "%.*s needs a font family\n",
+                             static_cast<int>(argument.size()),
+                             argument.data());
+                return false;
+            }
+            if (argument == "--font-latin") {
+                options.font_latin = value;
+            } else if (argument == "--font-cjk") {
+                options.font_cjk = value;
+            } else if (argument == "--font-numeric") {
+                options.font_numeric = value;
+            } else {
+                options.font_lyrics = value;
+            }
         } else if (argument == "--size") {
             const char *value = next();
             int width = 0, height = 0;
@@ -253,6 +297,8 @@ bool parse_options(int argc, char **argv, Options &options) {
                          "usage: %s [--pan 1..6] [--time \"YYYY-MM-DD HH:MM\"]\n"
                          "          [--select 0..9] [--theme light|dark]\n"
                          "          [--accent #RRGGBB]\n"
+                         "          [--font-latin FAM] [--font-cjk FAM]\n"
+                         "          [--font-numeric FAM] [--font-lyrics FAM]\n"
                          "          [--size WxH] [--screenshot PATH]\n"
                          "          [--term \"xing:任\"] [--agency SOCKET] [--sheet]\n"
                          "          [--ssd] [--stats]\n"
@@ -377,6 +423,16 @@ int main(int argc, char **argv) {
         std::fprintf(stderr, "application creation failed\n");
         return 1;
     }
+    const bool custom_fonts = has_font_options(options);
+    libliui_core_font_desc font_desc{};
+    if (custom_fonts) {
+        font_desc = font_desc_for(options);
+        auto applied = application->set_fonts(font_desc);
+        if (!applied) {
+            std::fprintf(stderr, "font setup failed\n");
+            return 1;
+        }
+    }
     const auto make_theme = [&options](bool dark) -> std::optional<ui::Theme> {
         auto created = ui::Theme::create(dark ? ui::ThemeKind::dark
                                               : ui::ThemeKind::light);
@@ -402,7 +458,9 @@ int main(int argc, char **argv) {
     bool theme_dirty = false;
     // --sheet：窗口内衬页（内缩 + 圆角 + 投影），近似"圆角窗口 + 外框阴影"。
     const float sheet_inset = options.sheet ? 14.0f : 0.0f;
-    auto engine = xun::Engine::create();
+    auto engine = custom_fonts
+        ? xun::Engine::create_with_fonts({}, &font_desc)
+        : xun::Engine::create();
     if (!engine) {
         std::fprintf(stderr, "xun engine creation failed\n");
         return 1;

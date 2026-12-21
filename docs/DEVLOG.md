@@ -48,6 +48,7 @@
 | 26 | 采用 libliui B-719 ColorMix：导航文字从两层 overlay 改成单 text 节点 + text_mix | libliui `core.xun`/`core.xun_json` + 应用 selftest / lap smoke / 截图 | 颜色插值可声明；Scene 仍没有自动动画值通道，宿主仍逐帧重建 |
 | 27 | 采用 libliui B-720 Theme 全 token 覆盖：派生颜色与度量 token 可写 | libliui `ui.theme_c`/`ui.theme_cpp`/ABI/API + 应用重建/自测/冒烟 | 应用暂无新使用点；全 token 覆盖由框架提供，主题文件/新 token 仍未做 |
 | 28 | 采用 libliui B-721 Canvas 桥接：hairline leaf 改用 ui::Canvas::draw_separator | libliui `core.xun_draw` + 应用重建 / selftest / lap smoke | leaf 内可用 ui::*；ui 控件仍未进入 Scene/World，font/自动动画/LAP host 仍待 |
+| 29 | 采用 libliui B-722 字体族入口：`--font-*` 同时设置窗口与 Engine | libliui core/ABI/API + 应用默认/自定义字体 selftest / lap smoke / 截图 | 应用级四族可用；每节点 face、字重轴、字体文件仍未做 |
 
 ## 现在的规模
 

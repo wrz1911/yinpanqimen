@@ -5,7 +5,7 @@
 > 标注：**已验证** = 亲手复现并确认；**推测** = 读源码/文档得出，未复现；
 > **未验证** = 没跑过。
 >
-> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接；
+> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接、B-722 字体族入口；
 > 下面带"已修 / 部分修 / 未采用"的标题是这一轮复验后的状态。完整对照与复现命令见
 > [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。
 
@@ -106,12 +106,15 @@
   `--accent #RRGGBB` 使用它；不传选项时视觉不变。
 - B-720 又把全部 22 个颜色 token 与 10 个度量 token 变成可覆盖；仍没有主题文件、多套命名主题、新增 token 或从空主题开始的入口。
 
-### L-02 字体族不可选（已验证）
+### L-02 字体族不可选（已验证；B-722 部分修，应用级四族可选）
 
 - 启动日志：`font: /usr/share/fonts/noto/NotoSans-Regular.ttf (+178 fallbacks)`。
   `Fonts` / `FontSpec` 是内部实现（`src/core/detail/text/fonts.*`），公开头没有入口，
   `TextStyle` 也没有 face 字段，只有 9 个 `TextRole` 与 bold/mono 标志。
-- 盘面符号想用宋体 / 楷体做不到；本机有 Noto Serif CJK SC、MiSans、苹方。
+- B-722 增加 `libliui_core_font_desc`、`Application::set_fonts` 和
+  `Engine::create_with_fonts`；应用新增 `--font-latin/cjk/numeric/lyrics`，
+  用同一 descriptor 设置窗口与测量。仍没有每节点 face，所以盘面可以整体选
+  宋体/楷体，但不能同一 Scene 内混用。
 
 ### L-03 巽为风与 `libliui::ui` 控件不互通（已验证；B-721 部分修，leaf 可调 `ui::*`）
 
@@ -926,3 +929,18 @@ Canvas 原语。ui 控件还没有进入 Scene 节点模型，测量、命中和
 验证：libliui `core.xun_draw` 覆盖句柄往返；应用重建通过；`--selftest`
 PASS（70 帧）；`scripts/lap_smoke.py` 30 项 PASS。详见
 [`LIBLIUI-2026-12-21-UIBRIDGE.md`](LIBLIUI-2026-12-21-UIBRIDGE.md)。
+
+---
+
+## 第 29 轮 · B-722 字体族公开入口
+
+libliui 在 `4374431` 增加 `libliui_core_font_desc`、`Application::set_fonts`
+与 `Engine::create_with_fonts`；应用新增 `--font-latin/cjk/numeric/lyrics`，
+并在窗口创建前把同一 descriptor 同时交给应用和 xun Engine。设置字体会重建
+Wayland 字体状态，必须在窗口创建前调用。仍没有每节点 face，不能在同一
+Scene 中混用不同字体。
+
+验证：默认字体 `--selftest` PASS（70 帧），`scripts/lap_smoke.py` 30 项 PASS；
+`--font-cjk "Noto Serif CJK SC"` 的 `--selftest` PASS（70 帧），截图确认盘面
+文字变为衬线字体。libliui core/ABI/API 测试通过。详见
+[`LIBLIUI-2026-12-21-FONTS.md`](LIBLIUI-2026-12-21-FONTS.md)。
