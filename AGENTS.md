@@ -20,7 +20,7 @@
 | 验证 | 在用户当前 Wayland 会话里跑并截图 |
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
-| 交接 | 前端功能到第 19 轮；第 21 轮复验 B-703…B-714，第 22 轮采用 B-715 动画原语，第 23 轮采用 B-716 主题颜色覆盖，第 24 轮采用 B-717 rich runs，第 25 轮采用 B-718 rich 省略号/shrink；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21 轮复验 B-703…B-714，第 22 轮采用 B-715 动画原语，第 23 轮采用 B-716 主题颜色覆盖，第 24 轮采用 B-717 rich runs，第 25 轮采用 B-718 rich 省略号/shrink，第 26 轮采用 B-719 ColorMix 颜色插值；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -114,7 +114,8 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 [`docs/LIBLIUI-2026-12-21-MOTION.md`](docs/LIBLIUI-2026-12-21-MOTION.md)，主题
 颜色覆盖记录见
 [`docs/LIBLIUI-2026-12-21-THEME.md`](docs/LIBLIUI-2026-12-21-THEME.md)，rich runs 边界见
-[`docs/LIBLIUI-2026-12-21-RICH-EDGE.md`](docs/LIBLIUI-2026-12-21-RICH-EDGE.md)。
+[`docs/LIBLIUI-2026-12-21-RICH-EDGE.md`](docs/LIBLIUI-2026-12-21-RICH-EDGE.md)，颜色插值采用见
+[`docs/LIBLIUI-2026-12-21-COLORMIX.md`](docs/LIBLIUI-2026-12-21-COLORMIX.md)。
 
 逐轮遇到的问题（现象 / 复现 / 定位 / 建议 / 本项目处理）见
 [`docs/USAGE-NOTES.md`](docs/USAGE-NOTES.md)。后端从

@@ -385,16 +385,14 @@ Node make_nav(const ViewState &view) {
         }
 
         if (!compact) {
-            // 文字两层：普通色与强调色叠放，强调层按选中进度淡入。
-            Node label = make_node(id + ".label", Kind::overlay);
-            hug_size(label);
-            push(label, make_text(id + ".label.plain", palette::pan_name(pan),
-                                  "ypq.nav.item"));
-            Node accent = make_text(id + ".label.accent", palette::pan_name(pan),
-                                    "ypq.nav.item");
-            accent.style.text_color = ui::ThemeColor::accent;
-            accent.style.opacity = select;
-            push(label, std::move(accent));
+            // 单个文本节点按选中进度在正文色和强调色之间插值。
+            Node label = make_text(id + ".label", palette::pan_name(pan),
+                                   "ypq.nav.item");
+            label.style.text_mix = xun::ColorMix{
+                .from = ui::ThemeColor::text,
+                .to = ui::ThemeColor::accent,
+                .amount = select,
+            };
             push(content, std::move(label));
         }
 

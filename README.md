@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，业务待后端（2026-12，第 25 轮：rich runs 边界补齐）。前端不含排盘、规则、历史与持久化；接手清单见 [交接心得](docs/HANDOVER.md)。
+**阶段：** 界面完成，业务待后端（2026-12，第 26 轮：ColorMix 颜色插值采用）。前端不含排盘、规则、历史与持久化；接手清单见 [交接心得](docs/HANDOVER.md)。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -274,9 +274,10 @@ MIT，见 [LICENSE](LICENSE)。
 | [docs/USAGE-NOTES.md](docs/USAGE-NOTES.md) | 19 轮开发过程里的问题与结论，71 条，按轮次 |
 | [docs/DEVLOG.md](docs/DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [docs/FRAMEWORK-NOTES.md](docs/FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
-| [docs/LIBLIUI-2026-12-21.md](docs/LIBLIUI-2026-12-21.md) | libliui B-703…B-718 复验、已修 / 未修状态与验证命令 |
+| [docs/LIBLIUI-2026-12-21.md](docs/LIBLIUI-2026-12-21.md) | libliui B-703…B-719 复验、已修 / 未修状态与验证命令 |
 | [docs/LIBLIUI-2026-12-21-MOTION.md](docs/LIBLIUI-2026-12-21-MOTION.md) | B-715 公开动画原语与 yinpanqimen 的采用记录 |
 | [docs/LIBLIUI-2026-12-21-THEME.md](docs/LIBLIUI-2026-12-21-THEME.md) | B-716 主题颜色覆盖与 yinpanqimen 的 `--accent` 采用记录 |
 | [docs/LIBLIUI-2026-12-21-RICH.md](docs/LIBLIUI-2026-12-21-RICH.md) | B-717 rich runs 与顶部四柱的采用记录 |
 | [docs/LIBLIUI-2026-12-21-RICH-EDGE.md](docs/LIBLIUI-2026-12-21-RICH-EDGE.md) | B-718 rich runs 省略号 / shrink_text 边界记录 |
+| [docs/LIBLIUI-2026-12-21-COLORMIX.md](docs/LIBLIUI-2026-12-21-COLORMIX.md) | B-719 ColorMix 颜色插值与导航文字采用 |
 | [AGENTS.md](AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |

@@ -5,7 +5,7 @@
 > 标注：**已验证** = 亲手复现并确认；**推测** = 读源码/文档得出，未复现；
 > **未验证** = 没跑过。
 >
-> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink；
+> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix；
 > 下面带"已修 / 部分修 / 未采用"的标题是这一轮复验后的状态。完整对照与复现命令见
 > [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。
 
@@ -364,7 +364,7 @@
 （standard / emphasized / exit）+ 以"到达 99% 的秒数"为 response 的 `Spring` +
 `pace` 常量。本项目在 `src/motion.hpp` 里按同样的思路重新实现了一份。
 
-### X-14 巽为风没有动画原语，Style 也表达不了插值（已验证；B-715 部分修，宿主仍逐帧写值）
+### X-14 巽为风没有动画原语，Style 也表达不了插值（已验证；B-715 公开曲线/弹簧、B-719 支持 ColorMix；Scene 自动值通道仍未修）
 
 - **现象**：选中 / 悬停过渡要宿主自己做：按 id 存弹簧状态，每帧推进后**重建
   Scene 并重新 solve**。`Style` 的 `fill` / `text_color` 是主题色枚举，没有
@@ -373,7 +373,7 @@
   文字用两层叠放（普通色 + 强调色，强调层 `opacity` = 选中进度）。
 - **成本未量**：动画期间每帧重建约 300+ 节点的 Scene 并 solve，实际耗时没有测。
 - **建议**：给 Scene 节点一个"动画值"通道（数值进度 + 目标），让求解器 / leaf
-  在帧间复用；或至少让 `Style` 支持颜色插值。
+  在帧间复用；或至少让 `Style` 支持颜色插值（B-719 已提供 ColorMix，仍由宿主写 amount）。
 
 ### P-25 背景 leaf 不能当 row 的子节点（已验证）
 
@@ -813,9 +813,9 @@ libliui 重建后导出符号可见。验证：帧探针里边距区像素 alpha
   70 帧；
 - `python3 scripts/lap_smoke.py`：30 项 PASS，含 2244×1434 截图。
 
-仍未接线 / 未修：字体族、Theme 写入口、完整 rich runs、动画值通道、最小窗口
-字号自适应、LAP `time.control`、AT-SPI、本应用复制的 frame helper 的
-`frame_generation` 回填。这些问题在复验表里保持了明确状态，不因为 libliui 提供
+仍未接线 / 未修：字体族、Theme 写入口（后续 B-716 部分修）、rich runs（后续
+B-717/B-718 已修）、Scene 自动动画值通道、最小窗口字号自适应、LAP
+`time.control`、AT-SPI、本应用复制的 frame helper 的 `frame_generation` 回填。这些问题在复验表里保持了明确状态，不因为 libliui 提供
 了新原语就写成"已修"。
 
 ---
@@ -826,9 +826,9 @@ libliui 在 `9766e4f` 把内部 `Bezier` / `Spring` 变成公开 header-only 的
 `libliui/ui/motion.hpp`。本项目的 `src/motion.hpp` 不再复制实现，改为转发该
 头；`pace` 常量仍属于本项目。
 
-这次改动只解决"动画数学没有公开入口"，不解决 X-14 的完整缺口：Scene 仍没有
-自动动画值通道，`Style` 仍不能表达颜色插值，宿主仍按帧推进弹簧值、重建 Scene
-并写入 `opacity`。
+B-715 只解决"动画数学没有公开入口"，B-719 又提供 Style ColorMix 颜色插值；
+Scene 仍没有自动动画值通道，宿主仍按帧推进弹簧值、重建 Scene 并写入
+`opacity` / `text_mix`。
 
 验证：编译通过；`--selftest` PASS（70 帧）；`scripts/lap_smoke.py` 30 项 PASS。
 详见 [`LIBLIUI-2026-12-21-MOTION.md`](LIBLIUI-2026-12-21-MOTION.md)。
@@ -882,3 +882,21 @@ hit/caret/selection 使用显示 span；`shrink_text` 逐 span 缩放并保留 r
 本轮应用无新增代码改动；重建后 `--selftest` PASS（70 帧），
 `scripts/lap_smoke.py` 30 项 PASS。详见
 [`LIBLIUI-2026-12-21-RICH-EDGE.md`](LIBLIUI-2026-12-21-RICH-EDGE.md)。
+
+
+---
+
+## 第 26 轮 · B-719 ColorMix 颜色插值
+
+libliui 在 `10da9bf` 增加 Style 的 `text_mix` / `fill_mix` / `border_mix`，
+每项是 `ColorMix{from,to,amount}`，按线性 sRGB 在两个主题 token 间插值；
+amount 越界/非有限产生 `color_mix_invalid`。应用导航文字从普通/强调两层
+overlay 改成一个 text 节点 + `text_mix`，选中进度仍由 `nav_anim.select` 弹簧
+写入。
+
+Scene 的自动动画值通道仍未实现：宿主仍逐帧重建 Scene，只是不再需要用
+opacity 叠层模拟文字颜色过渡。
+
+验证：应用重建通过；`--selftest` PASS（70 帧）；`scripts/lap_smoke.py` 30 项
+PASS；截图检查导航选中颜色正常。libliui `core.xun`/`core.xun_json`/ABI/API
+测试通过。详见 [`LIBLIUI-2026-12-21-COLORMIX.md`](LIBLIUI-2026-12-21-COLORMIX.md)。
