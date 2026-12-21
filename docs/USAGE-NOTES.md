@@ -5,7 +5,7 @@
 > 标注：**已验证** = 亲手复现并确认；**推测** = 读源码/文档得出，未复现；
 > **未验证** = 没跑过。
 >
-> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接、B-722 字体族入口、B-723 诊断/采用；
+> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接、B-722 字体族入口、B-723 诊断/采用、B-724 grid fill；
 > 下面带"已修 / 部分修 / 未采用"的标题是这一轮复验后的状态。完整对照与复现命令见
 > [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。
 
@@ -53,12 +53,12 @@
   （`top.pillar.N.chars`），宫内干仍因 `heaven.chars.<i>` / `earth.chars.<i>`
   术语命中 id 保留逐字节点。B-718 之后省略号与 `shrink_text` 也保留 span 样式。
 
-### X-05 `grid` 的 `style.fill` 会画到 padding 上（已验证，绕路）
+### X-05 `grid` 的 `style.fill` 会画到 padding 上（已验证，绕路；B-724 已修）
 
 - **现象**：`grid.style.fill` 填的是整个 box（含 padding）。用 padding 给盘外带留位置
   时，整圈带都被染色。
 - **处理**：`board.marks` leaf 先把四条带盖回窗口底色。
-- **建议**：明确 `fill` 的语义（box 还是 content box），或在文档里写明。
+- B-724 后 grid 的 `Style::fill` 只覆盖内容盒，不包含 padding；应用 marks 仍画外带。
 
 ### X-06 没有 aspect-ratio（已验证，未解决；B-710 已修，B-723 已采用）
 
@@ -974,3 +974,14 @@ libliui 在 `5da6c31` 修正 `custom_leaf_needs_size`，消息指明明宽/高/�
 `scripts/lap_smoke.py` 30 项 PASS；普通弹层截图 hash 与改动前一致；
 `--sheet --term` 截图检查正常（弹层位于衬页内）。详见
 [`LIBLIUI-2026-12-21-POPUP.md`](LIBLIUI-2026-12-21-POPUP.md)。
+
+---
+
+## 第 32 轮 · B-724 grid fill 内容盒
+
+libliui 在 `cb98864` 让 `Kind::grid` 的 `Style::fill` 只覆盖内容盒，不包含
+padding；其他容器（column/overlay/card）仍覆盖整 box。应用 Scene 无需改动，
+`ypq.board.marks` 仍画外带与暗干。验证：重建通过；`--selftest` PASS（70 帧）；
+`scripts/lap_smoke.py` 30 项 PASS；截图检查盘面/九宫线/外带正常，截图 hash 因
+band 绘制来源变化而改变。详见
+[`LIBLIUI-2026-12-21-GRIDFILL.md`](LIBLIUI-2026-12-21-GRIDFILL.md)。

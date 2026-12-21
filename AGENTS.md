@@ -20,7 +20,7 @@
 | 验证 | 在用户当前 Wayland 会话里跑并截图 |
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
-| 交接 | 前端功能到第 19 轮；第 21 轮复验 B-703…B-714，第 22 轮采用 B-715 动画原语，第 23 轮采用 B-716 主题颜色覆盖，第 24 轮采用 B-717 rich runs，第 25 轮采用 B-718 rich 省略号/shrink，第 26 轮采用 B-719 ColorMix 颜色插值，第 27 轮采用 B-720 Theme 全 token 覆盖，第 28 轮采用 B-721 custom leaf→ui::Canvas 桥接，第 29 轮采用 B-722 字体族公开入口，第 30 轮采用 text_align / aspect 与 X-08/X-09 修正，第 31 轮弹层改用 layout_exempt 单 Scene；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21 轮复验 B-703…B-714，第 22 轮采用 B-715 动画原语，第 23 轮采用 B-716 主题颜色覆盖，第 24 轮采用 B-717 rich runs，第 25 轮采用 B-718 rich 省略号/shrink，第 26 轮采用 B-719 ColorMix 颜色插值，第 27 轮采用 B-720 Theme 全 token 覆盖，第 28 轮采用 B-721 custom leaf→ui::Canvas 桥接，第 29 轮采用 B-722 字体族公开入口，第 30 轮采用 text_align / aspect 与 X-08/X-09 修正，第 31 轮弹层改用 layout_exempt 单 Scene，第 32 轮采用 B-724 grid fill 内容盒；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -63,6 +63,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   B-722 的 `--font-latin/cjk/numeric/lyrics` 设置窗口与 Engine 的同一组字体族。
   B-723 起工具按钮/窗口按钮用 text_align 居中，弹层卡片用 aspect 推导高度。
   第 31 轮起术语弹层作为主 Scene 的 layout_exempt 子节点，不再单独 solve/draw。
+  B-724 起 grid 的 fill 只画内容盒；盘面 marks 仍画外带与暗干。
 - B-717 后 `Node::spans` 的每个 span 可带 `text_role`；顶部四柱已经改成
   rich-runs 文本节点，宫内的逐字节点因术语命中 id 仍保留。B-718 又让
   省略号显示与 `shrink_text` 保留 span 样式。
@@ -123,7 +124,8 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 [`docs/LIBLIUI-2026-12-21-UIBRIDGE.md`](docs/LIBLIUI-2026-12-21-UIBRIDGE.md)，字体采用见
 [`docs/LIBLIUI-2026-12-21-FONTS.md`](docs/LIBLIUI-2026-12-21-FONTS.md)，采用与诊断修正见
 [`docs/LIBLIUI-2026-12-21-ADOPTION.md`](docs/LIBLIUI-2026-12-21-ADOPTION.md)，弹层集成见
-[`docs/LIBLIUI-2026-12-21-POPUP.md`](docs/LIBLIUI-2026-12-21-POPUP.md)。
+[`docs/LIBLIUI-2026-12-21-POPUP.md`](docs/LIBLIUI-2026-12-21-POPUP.md)，grid fill 修正见
+[`docs/LIBLIUI-2026-12-21-GRIDFILL.md`](docs/LIBLIUI-2026-12-21-GRIDFILL.md)。
 
 逐轮遇到的问题（现象 / 复现 / 定位 / 建议 / 本项目处理）见
 [`docs/USAGE-NOTES.md`](docs/USAGE-NOTES.md)。后端从

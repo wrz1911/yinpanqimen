@@ -1,6 +1,6 @@
 # 交接心得：yinpanqimen 前端 → 后端
 
-> 前端功能到第 19 轮；第 21 轮按 libliui B-703…B-714 做了一次复验与文档回填；第 22 轮采用 B-715 动画原语；第 23 轮采用 B-716 主题颜色覆盖；第 24 轮采用 B-717 rich runs；第 25 轮采用 B-718 rich 省略号/shrink；第 26 轮采用 B-719 ColorMix 颜色插值；第 27 轮采用 B-720 Theme 全 token 覆盖；第 28 轮采用 B-721 custom leaf→ui::Canvas 桥接；第 29 轮采用 B-722 字体族公开入口；第 30 轮采用 text_align / aspect 与诊断修正；第 31 轮弹层改用 layout_exempt 单 Scene。
+> 前端功能到第 19 轮；第 21 轮按 libliui B-703…B-714 做了一次复验与文档回填；第 22 轮采用 B-715 动画原语；第 23 轮采用 B-716 主题颜色覆盖；第 24 轮采用 B-717 rich runs；第 25 轮采用 B-718 rich 省略号/shrink；第 26 轮采用 B-719 ColorMix 颜色插值；第 27 轮采用 B-720 Theme 全 token 覆盖；第 28 轮采用 B-721 custom leaf→ui::Canvas 桥接；第 29 轮采用 B-722 字体族公开入口；第 30 轮采用 text_align / aspect 与诊断修正；第 31 轮弹层改用 layout_exempt 单 Scene；第 32 轮采用 B-724 grid fill 内容盒。
 > 剩下的没有一件是"画"的事，都是业务。
 
 这一页写给接手后端的人（或 Agent）：现在是什么状态、边界在哪、你要做什么、
@@ -17,7 +17,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 | 验证 | `--selftest` 23 项断言、`scripts/lap_smoke.py` 30 项、headless 性能基准、`--stats` 逐帧耗时 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则、历史、持久化都在后端 |
 | 后端待办 | 存盘 / 导出 / 历史、请求参数持久化、命理流月流日下钻、（需要先画界面的）Mini 模式与设置面板、释义补全 |
-| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21 轮复验 B-703…B-714；第 22 轮采用 B-715 动画原语；第 23 轮采用 B-716 主题颜色覆盖；第 24 轮采用 B-717 rich runs；第 25 轮采用 B-718 rich 省略号/shrink；第 26 轮采用 B-719 ColorMix 颜色插值；第 27 轮采用 B-720 Theme 全 token 覆盖；第 28 轮采用 B-721 custom leaf→ui::Canvas 桥接；第 29 轮采用 B-722 字体族公开入口；第 30 轮采用 text_align / aspect 与诊断修正；第 31 轮弹层改用 layout_exempt 单 Scene；详见 [复验记录](LIBLIUI-2026-12-21.md) / [动画采用](LIBLIUI-2026-12-21-MOTION.md) / [主题采用](LIBLIUI-2026-12-21-THEME.md) / [rich runs](LIBLIUI-2026-12-21-RICH.md) / [颜色插值](LIBLIUI-2026-12-21-COLORMIX.md) |
+| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21 轮复验 B-703…B-714；第 22 轮采用 B-715 动画原语；第 23 轮采用 B-716 主题颜色覆盖；第 24 轮采用 B-717 rich runs；第 25 轮采用 B-718 rich 省略号/shrink；第 26 轮采用 B-719 ColorMix 颜色插值；第 27 轮采用 B-720 Theme 全 token 覆盖；第 28 轮采用 B-721 custom leaf→ui::Canvas 桥接；第 29 轮采用 B-722 字体族公开入口；第 30 轮采用 text_align / aspect 与诊断修正；第 31 轮弹层改用 layout_exempt 单 Scene；第 32 轮采用 B-724 grid fill 内容盒；详见 [复验记录](LIBLIUI-2026-12-21.md) / [动画采用](LIBLIUI-2026-12-21-MOTION.md) / [主题采用](LIBLIUI-2026-12-21-THEME.md) / [rich runs](LIBLIUI-2026-12-21-RICH.md) / [颜色插值](LIBLIUI-2026-12-21-COLORMIX.md) |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径 |
 
 ## 1. 先跑通（十分钟）
@@ -212,6 +212,13 @@ libliui 在 `5da6c31` 修正 custom leaf 无界尺寸诊断并复核头注释；
 之前一致；`--sheet` 下弹层位于衬页内。LAP 仍用主 Plan 找到 popup 节点投影
 dialog/button。详见 [LIBLIUI-2026-12-21-POPUP.md](LIBLIUI-2026-12-21-POPUP.md)。
 
+### 5.12 第 32 轮：grid fill 内容盒修正
+
+libliui 在 `cb98864` 让 `Kind::grid` 的 `Style::fill` 只覆盖内容盒；应用
+Scene 无需改动，`ypq.board.marks` 仍画外带与暗干。验证通过，截图 hash 因
+band 绘制来源变化而改变。详见
+[LIBLIUI-2026-12-21-GRIDFILL.md](LIBLIUI-2026-12-21-GRIDFILL.md)。
+
 ## 6. 接手时最容易踩的坑
 
 | 坑 | 一句话 | 条目 |
@@ -246,7 +253,7 @@ dialog/button。详见 [LIBLIUI-2026-12-21-POPUP.md](LIBLIUI-2026-12-21-POPUP.md
 | [USAGE-NOTES.md](USAGE-NOTES.md) | 19 轮、71 条：巽为风 / libliui / libqimen / 本项目的问题与结论 |
 | [DEVLOG.md](DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [FRAMEWORK-NOTES.md](FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
-| [LIBLIUI-2026-12-21.md](LIBLIUI-2026-12-21.md) | libliui B-703…B-723 复验、旧坑状态与验证命令 |
+| [LIBLIUI-2026-12-21.md](LIBLIUI-2026-12-21.md) | libliui B-703…B-724 复验、旧坑状态与验证命令 |
 | [LIBLIUI-2026-12-21-MOTION.md](LIBLIUI-2026-12-21-MOTION.md) | B-715 公开动画原语与 yinpanqimen 采用记录 |
 | [LIBLIUI-2026-12-21-THEME.md](LIBLIUI-2026-12-21-THEME.md) | B-716 主题颜色覆盖与 yinpanqimen 的 `--accent` 采用记录 |
 | [LIBLIUI-2026-12-21-RICH.md](LIBLIUI-2026-12-21-RICH.md) | B-717 rich runs 与顶部四柱的采用记录 |
@@ -257,4 +264,5 @@ dialog/button。详见 [LIBLIUI-2026-12-21-POPUP.md](LIBLIUI-2026-12-21-POPUP.md
 | [LIBLIUI-2026-12-21-FONTS.md](LIBLIUI-2026-12-21-FONTS.md) | B-722 字体族公开入口与 yinpanqimen 采用 |
 | [LIBLIUI-2026-12-21-ADOPTION.md](LIBLIUI-2026-12-21-ADOPTION.md) | B-723 text_align / aspect 采用与诊断修正 |
 | [LIBLIUI-2026-12-21-POPUP.md](LIBLIUI-2026-12-21-POPUP.md) | 术语弹层改用 layout_exempt 单 Scene 记录 |
+| [LIBLIUI-2026-12-21-GRIDFILL.md](LIBLIUI-2026-12-21-GRIDFILL.md) | grid style.fill 内容盒修正记录 |
 | [AGENTS.md](../AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |
