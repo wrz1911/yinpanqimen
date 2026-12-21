@@ -349,3 +349,9 @@ C3 玄女文案、B3 后端 MingLiTable、D 组 libliui 4 项。
 - C1 单实例服务与窗口激活请求已接；
 - C2 历史日期过滤 `from/to` 已接；离线队列 / 冲突合并 / 增量同步 / 本地并发容错未动；
 - C3 `xuannv.txt` / `jinkou.txt` 按用户决定采用 Qt 原文。
+
+
+## 13. 第 70 轮：C2 历史生产化增量
+
+- `updated_at` + `since` 增量查询；服务端唯一签名 upsert；HTTP outbox；本地写锁。
+- 仍缺删除 tombstone、后台定时重试、读取离线缓存回退、TLS 证书自动握手测试。

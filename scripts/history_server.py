@@ -3,7 +3,7 @@
 
 协议（v1）：
   GET    /v1/history          -> {"entries": [...], "total", "limit", "offset"}
-                               支持 ?limit=&offset=&q=&pan_type=&from=&to=；标题搜索、盘型与日期过滤
+                               支持 ?limit=&offset=&q=&pan_type=&from=&to=&since=；标题搜索、盘型、日期与增量过滤
   POST   /v1/history          -> 请求 {"snapshot": {...}}；返回 {"entry": {...}}
   GET    /v1/history/<id>     -> {"entry": {...}, "snapshot": {...}}
   PATCH  /v1/history/<id>     -> 修改 title / note / favorite
@@ -29,7 +29,7 @@ import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS history (
@@ -39,7 +39,9 @@ CREATE TABLE IF NOT EXISTS history (
     snapshot TEXT NOT NULL,
     note TEXT NOT NULL DEFAULT '',
     favorite INTEGER NOT NULL DEFAULT 0,
-    pan_type INTEGER NOT NULL DEFAULT 0
+    pan_type INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT '',
+    signature TEXT NOT NULL DEFAULT ''
 )
 """
 
@@ -118,6 +120,8 @@ class HistoryHandler(BaseHTTPRequestHandler):
             ("note", "TEXT NOT NULL DEFAULT ''"),
             ("favorite", "INTEGER NOT NULL DEFAULT 0"),
             ("pan_type", "INTEGER NOT NULL DEFAULT 0"),
+            ("updated_at", "TEXT NOT NULL DEFAULT ''"),
+            ("signature", "TEXT NOT NULL DEFAULT ''"),
         ):
             if name not in columns:
                 connection.execute(
@@ -153,6 +157,7 @@ class HistoryHandler(BaseHTTPRequestHandler):
             search = params.get("q", [""])[0][:200]
             date_from = params.get("from", [""])[0][:10]
             date_to = params.get("to", [""])[0][:10]
+            since = params.get("since", [""])[0][:40]
             clauses = []
             args: list[object] = []
             if search:
@@ -167,14 +172,17 @@ class HistoryHandler(BaseHTTPRequestHandler):
             if date_to:
                 clauses.append("substr(saved_at, 1, 10) <= ?")
                 args.append(date_to)
+            if since:
+                clauses.append("updated_at > ?")
+                args.append(since)
             where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
             with self._connect() as connection:
                 total = connection.execute(
                     "SELECT COUNT(*) FROM history" + where, args
                 ).fetchone()[0]
                 rows = connection.execute(
-                    "SELECT id, title, saved_at, note, favorite, pan_type "
-                    "FROM history" + where +
+                    "SELECT id, title, saved_at, note, favorite, pan_type, "
+                    "updated_at FROM history" + where +
                     " ORDER BY saved_at DESC, id DESC LIMIT ? OFFSET ?",
                     (*args, limit, offset),
                 ).fetchall()
@@ -182,7 +190,7 @@ class HistoryHandler(BaseHTTPRequestHandler):
                 "entries": [
                     {"id": row[0], "title": row[1], "saved_at": row[2],
                      "note": row[3], "favorite": bool(row[4]),
-                     "pan_type": row[5]}
+                     "pan_type": row[5], "updated_at": row[6] or row[2]}
                     for row in rows
                 ],
                 "total": total,
@@ -199,7 +207,8 @@ class HistoryHandler(BaseHTTPRequestHandler):
             with self._connect() as connection:
                 row = connection.execute(
                     "SELECT id, title, saved_at, snapshot, note, favorite, "
-                    "pan_type FROM history WHERE id = ?", (entry_id,)
+                    "pan_type, updated_at FROM history WHERE id = ?",
+                    (entry_id,)
                 ).fetchone()
             if row is None:
                 self._send(404, {"error": "not found"})
@@ -207,14 +216,16 @@ class HistoryHandler(BaseHTTPRequestHandler):
             self._send(200, {
                 "entry": {"id": row[0], "title": row[1],
                           "saved_at": row[2], "note": row[4],
-                          "favorite": bool(row[5]), "pan_type": row[6]},
+                          "favorite": bool(row[5]), "pan_type": row[6],
+                          "updated_at": row[7] or row[2]},
                 "snapshot": json.loads(row[3]),
             })
             return
         self._send(404, {"error": "not found"})
 
     def do_POST(self) -> None:
-        path = urlparse(self.path).path
+        parsed_url = urlparse(self.path)
+        path = parsed_url.path
         if not self._authorized():
             self.send_response(401)
             self.send_header("WWW-Authenticate", "Bearer")
@@ -241,29 +252,55 @@ class HistoryHandler(BaseHTTPRequestHandler):
         pan_type = 0
         if isinstance(request, dict) and isinstance(request.get("pan_type"), int):
             pan_type = request["pan_type"]
+        signature = payload.get("signature", "")
+        if not isinstance(signature, str):
+            signature = ""
+        unique = parse_qs(parsed_url.query).get("unique", ["0"])[0] == "1"
         saved_at = utc_now()
         entry_id = make_id()
         snapshot = dict(snapshot)
         snapshot["title"] = title
         snapshot["saved_at"] = saved_at
+        snapshot["updated_at"] = saved_at
         snapshot["note"] = note
         snapshot["favorite"] = favorite
         try:
             with self._connect() as connection:
+                if unique and signature:
+                    existing = connection.execute(
+                        "SELECT id, note, favorite FROM history "
+                        "WHERE signature = ?", (signature,)
+                    ).fetchall()
+                    if existing:
+                        if not note:
+                            note = next((row[1] for row in existing if row[1]),
+                                        note)
+                        favorite = favorite or any(row[2] for row in existing)
+                        connection.execute(
+                            "DELETE FROM history WHERE signature = ?",
+                            (signature,))
+                        snapshot["note"] = note
+                        snapshot["favorite"] = favorite
                 connection.execute(
                     "INSERT INTO history (id, title, saved_at, snapshot, note, "
-                    "favorite, pan_type) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "favorite, pan_type, updated_at, signature) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (entry_id, title, saved_at,
                      json.dumps(snapshot, ensure_ascii=False), note,
-                     int(favorite), pan_type),
+                     int(favorite), pan_type, saved_at, signature),
                 )
+                if unique:
+                    connection.execute(
+                        "DELETE FROM history WHERE id NOT IN "
+                        "(SELECT id FROM history ORDER BY saved_at DESC, id DESC "
+                        "LIMIT 50)")
         except sqlite3.Error as error:
             self._send(500, {"error": f"database error: {error}"})
             return
         self._send(201, {
             "entry": {"id": entry_id, "title": title, "saved_at": saved_at,
-                      "note": note, "favorite": favorite,
-                      "pan_type": pan_type}
+                      "updated_at": saved_at, "note": note,
+                      "favorite": favorite, "pan_type": pan_type}
         })
 
     def do_PATCH(self) -> None:
@@ -307,11 +344,14 @@ class HistoryHandler(BaseHTTPRequestHandler):
                 snapshot["title"] = title or "存盘"
                 snapshot["note"] = note
                 snapshot["favorite"] = favorite
+                updated_at = utc_now()
+                snapshot["updated_at"] = updated_at
                 connection.execute(
                     "UPDATE history SET title = ?, note = ?, favorite = ?, "
-                    "snapshot = ? WHERE id = ?",
+                    "snapshot = ?, updated_at = ? WHERE id = ?",
                     (snapshot["title"], note, int(favorite),
-                     json.dumps(snapshot, ensure_ascii=False), entry_id),
+                     json.dumps(snapshot, ensure_ascii=False), updated_at,
+                     entry_id),
                 )
         except (sqlite3.Error, ValueError) as error:
             self._send(500, {"error": f"database error: {error}"})
@@ -319,7 +359,8 @@ class HistoryHandler(BaseHTTPRequestHandler):
         self._send(200, {
             "entry": {"id": entry_id, "title": snapshot["title"],
                       "saved_at": snapshot.get("saved_at", ""),
-                      "note": note, "favorite": favorite,
+                      "updated_at": updated_at, "note": note,
+                      "favorite": favorite,
                       "pan_type": snapshot.get("request", {}).get(
                           "pan_type", 0)}
         })

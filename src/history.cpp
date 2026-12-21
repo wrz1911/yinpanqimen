@@ -3,13 +3,18 @@
 #include "backend.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
+#include <fcntl.h>
 #include <fstream>
 #include <iomanip>
 #include <sstream>
 #include <system_error>
+#include <sys/file.h>
+#include <unistd.h>
 
 #include <nlohmann/json.hpp>
 
@@ -17,6 +22,49 @@ namespace yinpanqimen {
 namespace {
 
 using Json = nlohmann::json;
+
+// 本地历史目录的跨进程写锁；只保护 save / update_meta / remove，读取靠原子 rename。
+class HistoryFileLock {
+public:
+    explicit HistoryFileLock(const std::filesystem::path &root) {
+        std::error_code error;
+        std::filesystem::create_directories(root, error);
+        if (error) {
+            error_ = "create history directory: " + error.message();
+            return;
+        }
+        fd_ = ::open((root / ".lock").c_str(),
+                     O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+        if (fd_ < 0) {
+            error_ = "open history lock: " + std::string(std::strerror(errno));
+            return;
+        }
+        while (::flock(fd_, LOCK_EX) != 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            error_ = "lock history directory: " +
+                     std::string(std::strerror(errno));
+            (void)::close(fd_);
+            fd_ = -1;
+            return;
+        }
+    }
+    ~HistoryFileLock() {
+        if (fd_ >= 0) {
+            (void)::flock(fd_, LOCK_UN);
+            (void)::close(fd_);
+        }
+    }
+    HistoryFileLock(const HistoryFileLock &) = delete;
+    HistoryFileLock &operator=(const HistoryFileLock &) = delete;
+    [[nodiscard]] bool ok() const noexcept { return fd_ >= 0; }
+    [[nodiscard]] const std::string &error() const noexcept { return error_; }
+
+private:
+    int fd_ = -1;
+    std::string error_;
+};
 
 bool valid_id(std::string_view id) noexcept {
     if (id.empty() || id == "." || id == "..") {
@@ -289,6 +337,7 @@ Json snapshot_json(const ViewSnapshot &snapshot) {
     Json root = {
         {"version", snapshot.version},
         {"saved_at", snapshot.saved_at},
+        {"updated_at", snapshot.updated_at},
         {"title", snapshot.title},
         {"request", options_json(snapshot.request)},
         {"jinkou_difen", snapshot.jinkou_difen},
@@ -379,7 +428,8 @@ bool snapshot_from_json(const Json &root, ViewSnapshot &out) {
         return false;
     }
     if (!read_optional_setting("title", out.title) ||
-        !read_optional_setting("saved_at", out.saved_at)) {
+        !read_optional_setting("saved_at", out.saved_at) ||
+        !read_optional_setting("updated_at", out.updated_at)) {
         return false;
     }
     {
@@ -484,6 +534,7 @@ std::expected<void, std::string> save_snapshot_file(
     ViewSnapshot copy = snapshot;
     copy.version = 1;
     copy.saved_at = utc_now("%Y-%m-%dT%H:%M:%SZ");
+    copy.updated_at = copy.saved_at;
     const std::filesystem::path temporary = path.string() + ".tmp";
     {
         std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
@@ -529,6 +580,10 @@ HistoryStore::HistoryStore(std::filesystem::path root)
 
 std::expected<HistoryEntry, std::string> HistoryStore::save(
     const ViewSnapshot &snapshot) const {
+    HistoryFileLock lock(root_);
+    if (!lock.ok()) {
+        return std::unexpected(lock.error());
+    }
     std::error_code error;
     std::filesystem::create_directories(root_, error);
     if (error) {
@@ -538,6 +593,7 @@ std::expected<HistoryEntry, std::string> HistoryStore::save(
     ViewSnapshot copy = snapshot;
     copy.version = 1;
     copy.saved_at = utc_now("%Y-%m-%dT%H:%M:%SZ");
+    copy.updated_at = copy.saved_at;
     if (copy.title.empty()) {
         copy.title = "存盘";
     }
@@ -571,6 +627,7 @@ std::expected<HistoryEntry, std::string> HistoryStore::save(
     return HistoryEntry{.id = id,
                         .title = copy.title,
                         .saved_at = copy.saved_at,
+                        .updated_at = copy.updated_at,
                         .note = copy.note,
                         .favorite = copy.favorite,
                         .pan_type = copy.request.pan_type};
@@ -611,6 +668,9 @@ std::expected<std::vector<HistoryEntry>, std::string> HistoryStore::list()
             entries.push_back(HistoryEntry{.id = id,
                                            .title = snapshot.title,
                                            .saved_at = snapshot.saved_at,
+                                           .updated_at = snapshot.updated_at.empty()
+                                               ? snapshot.saved_at
+                                               : snapshot.updated_at,
                                            .note = snapshot.note,
                                            .favorite = snapshot.favorite,
                                            .pan_type =
@@ -655,6 +715,10 @@ std::expected<void, std::string> HistoryStore::remove(
     std::string_view id) const {
     if (!valid_id(id)) {
         return std::unexpected("invalid history id");
+    }
+    HistoryFileLock lock(root_);
+    if (!lock.ok()) {
+        return std::unexpected(lock.error());
     }
     std::error_code error;
     const std::filesystem::path path = root_ / (std::string(id) + ".json");
@@ -701,6 +765,11 @@ std::expected<HistoryListPage, std::string> HistorySource::list_page(
         if (!query.to.empty() && date > query.to) {
             continue;
         }
+        const std::string &updated =
+            entry.updated_at.empty() ? entry.saved_at : entry.updated_at;
+        if (!query.since.empty() && updated <= query.since) {
+            continue;
+        }
         if (needle.empty() ||
             lower(entry.title).find(needle) != std::string::npos) {
             filtered.push_back(entry);
@@ -721,6 +790,10 @@ std::expected<void, std::string> HistoryStore::update_meta(
     if (!valid_id(id)) {
         return std::unexpected("invalid history id");
     }
+    HistoryFileLock lock(root_);
+    if (!lock.ok()) {
+        return std::unexpected(lock.error());
+    }
     const std::filesystem::path path = root_ / (std::string(id) + ".json");
     std::ifstream stream(path, std::ios::binary);
     if (!stream) {
@@ -740,6 +813,7 @@ std::expected<void, std::string> HistoryStore::update_meta(
     snapshot.title = meta.title.empty() ? snapshot.title : meta.title;
     snapshot.note = meta.note;
     snapshot.favorite = meta.favorite;
+    snapshot.updated_at = utc_now("%Y-%m-%dT%H:%M:%SZ");
     const std::filesystem::path temporary =
         path.parent_path() / (path.filename().string() + ".tmp");
     {

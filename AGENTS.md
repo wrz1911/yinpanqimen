@@ -188,6 +188,18 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 - C3：`xuannv.txt` 与 Qt 版仅注释不同，`jinkou.txt` 已在资源；按用户决定采用 Qt
   原文，`help:` 两键均可读。
 
+## 第 70 轮（C2 历史生产化增量）
+
+- `HistoryEntry`/`ViewSnapshot` 增 `updated_at`；`HistoryListQuery.since` 走本地 / HTTP /
+  SQLite 增量过滤；`history_server.py` 自动补列。
+- HTTP 唯一签名 upsert：`POST /v1/history?unique=1`，保留 favorite、空 note 回退，
+  客户端 `save_unique` 使用；新增 `offline_outbox_smoke.py`。
+- `HttpHistorySource` 持久化 outbox（`state-dir/history-outbox.json`）：传输失败写
+  入队；下一次 list/load/写操作先 flush；失败仍向调用方报错。
+- 本地 `HistoryStore` 写路径加 `flock`；原子 rename 与损坏 JSON 跳过保留。
+- 仍未做：删除 tombstone/真正增量合并、outbox 后台定时重试与读取离线回退、单实例
+  参数转发、TLS 自动握手测试。
+
 ## 本项目踩过的坑
 
 1. ~~**`board.marks` 挡住命中**~~（已修，B-703）：盘外暗干 / 驿马 leaf 覆盖整个
@@ -230,7 +242,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 （64 项 LAP 断言）、`python3 scripts/persistence_smoke.py`、
 `python3 scripts/font_history_smoke.py`、`python3 scripts/remote_history_smoke.py`、
 `python3 scripts/async_history_smoke.py`、`python3 scripts/settings_smoke.py`、
-`python3 scripts/last_state_smoke.py`、`python3 scripts/auth_history_smoke.py`、`python3 scripts/xinpan_persist_smoke.py`、`python3 scripts/single_instance_smoke.py`、
+`python3 scripts/last_state_smoke.py`、`python3 scripts/auth_history_smoke.py`、`python3 scripts/xinpan_persist_smoke.py`、`python3 scripts/single_instance_smoke.py`、`python3 scripts/offline_outbox_smoke.py`、
 `./build/yinpanqimen_probe [fill|align|app|terms|mingli|xinpan|history|popups|bench]`、`./build/yinpanqimen --stats`。
 
 开发过程（每轮做了什么、怎么验证、关键发现）见

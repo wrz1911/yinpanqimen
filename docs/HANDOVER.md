@@ -17,7 +17,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零）；HTTP 历史操作异步化；Mini 可双击中宫或点工具栏按钮切换 |
 | 验证 | `--selftest` 72 行 ok（含 27 项场景诊断）、`scripts/lap_smoke.py` 64 项、`persistence/font/remote/async/settings/last_state/xinpan_persist/auth/atspi/lap_events smoke`、`probe mingli|xinpan|terms|history|popups|golden`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；存盘 / 历史有本地 `HistoryStore` 与 HTTP + SQLite 实现 |
-| 后端待办 | 完整交接清单见 [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md)（第 67 轮；第 69 轮进展：B3 已做、C1 单实例已做、C2 日期过滤已做、C3 按用户决定采用 Qt 原文）。仍待：C2 离线队列 / 冲突合并 / 增量同步 / 本地并发容错；C1 参数转发与真实合成器手测 |
+| 后端待办 | 完整交接清单见 [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md)（第 67 轮；第 68–70 轮：B3、C1 单实例、C2 日期/增量/唯一签名/outbox/本地锁、C3 已做）。仍待：C2 删除 tombstone / 后台重试 / 读取离线缓存回退、C1 参数转发与真实合成器手测、TLS 自动握手测试 |
 | libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–56 轮采用 libliui B-703…B-737，逐轮记录在 [history/](history/README.md)（总表 [LIBLIUI-2026-12-21.md](history/LIBLIUI-2026-12-21.md)） |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径；LAP 开启后动画时钟是 World 时间 |
 
@@ -101,10 +101,12 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 
 1. **历史服务生产化剩余项**。第 62 轮已补元数据（title/note/favorite）、盘型过滤、
    `update_meta` / `clear` / 历史 JSON 导入导出 / `.qimen` 存档、`save_unique` 去重与
-   50 条 trim；第 69 轮加日期范围过滤（`from`/`to`，本地 + HTTP）。仍缺离线队列、
-   冲突合并、增量同步与本地目录并发 / 损坏容忍度。前端历史 UI 已接元数据/筛选/清空/
-   导出导入/存档（第 64 轮）；日期范围 UI 可直接用 `HistoryListQuery.from/to`。
-   **多用户隔离 / 多租户不做**：用户明确这是单用户排盘程序。
+   50 条 trim；第 69 轮加日期范围过滤（`from`/`to`，本地 + HTTP）；第 70 轮加
+   `updated_at` / `since` 增量查询、HTTP 唯一签名 upsert、离线 outbox（传输失败入队，
+   下次请求 flush）和本地历史写文件锁。仍有限制：无删除 tombstone（增量只报改/增）、
+   离线写入失败仍先回报错误、outbox 仅在下一次请求时重试、锁只保护本地写不提供多写者
+   的读一致性。前端历史 UI 已有元数据/筛选/清空/导出导入/存档；日期范围 UI 可直接用
+   `HistoryListQuery.from/to`。**多用户隔离 / 多租户不做**：用户明确这是单用户排盘程序。
 2. **释义/详解**。第 62 轮已扩展 `TermSource`（geju / wu_cheng / shi_shen /
    na_yin / shen_sha / blocks / help:jinkou）；前端第 64 / 66 轮已接完整详解、十神/纳音/
    神煞点击。`xuannv.txt` / `jinkou.txt` 按用户 2026-12-21 决定使用 Qt 原文，视为完成。
@@ -410,3 +412,22 @@ A16）：
   已复制；`TermSource::help:` 两键均可读。按用户决定以 Qt 原文为准，不再标记为待重写。
 - 验证：app 构建、selftest、single_instance_smoke、auth_history_smoke、probe mingli/
   history/xinpan/golden；libqimen 3 项 ctest。
+
+
+## 17. 第 70 轮完成（2026-12-21，C2 历史生产化增量）
+
+- `HistoryEntry` / `ViewSnapshot` 增 `updated_at`；`HistoryListQuery` 增 `since`；
+  本地与 HTTP 服务端按 `updated_at > since` 过滤（HTTP `?since=`，SQLite
+  `updated_at` 列）；`history_server.py` 自动迁移旧表。
+- HTTP `POST /v1/history?unique=1` 携带签名：服务端事务内删除同签名旧行、合并
+  favorite（OR）与空 note 回退，再插入；客户端 `save_unique` 改走该端点。
+- `HttpHistorySource` 增加持久化 outbox（`state-dir/history-outbox.json`）：传输失败
+  的 save / save_unique / update_meta / remove / clear 入队；下一次 list/load/写操作
+  先 flush。`scripts/offline_outbox_smoke.py` 覆盖停服保存 → 重启 → 打开历史重放。
+- 本地 `HistoryStore` 写路径（save / update_meta / remove）加 `flock` 文件锁；原子
+  rename 保持；损坏 JSON 继续跳过。
+- 验证：libqimen ctest；app 构建；selftest；offline_outbox_smoke / auth_history_smoke /
+  async_history_smoke / remote_history_smoke / persistence_smoke / last_state_smoke /
+  single_instance_smoke；probe history / mingli / golden。
+- 未做：删除 tombstone 与真正增量合并、outbox 后台定时重试与读取离线回退、第二实例
+  参数转发、TLS 证书自动握手测试；多用户不做。

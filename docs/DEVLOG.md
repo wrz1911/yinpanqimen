@@ -89,6 +89,7 @@
 | 67 | 新增 `docs/BACKEND-HANDOFF.md` 后端交接书（状态基线、按优先级的后端待办 B3/C1/C2/C3、接口约定、验证命令、明确不做、已知限制与坑）；README / HANDOVER §0 §8 / AGENTS 文档地图挂链 | 文档核对 + 链接检查（无代码改动） | 交接书是当前快照；后端待办的细节以 HANDOVER §4 与 QT-PARITY-AUDIT 为准 |
 | 68 | B3 后端：libqimen `MingLiTable` 列式模型（列 = 小运+大运，列内流年/年龄/十神/神煞/选中态）+ `build_mingli_table`；`LiuNianItem` / `BaZiLiuNianEntry` 补十神；`MingLiSource::table`；probe mingli 输出表格统计 | libqimen ctest 3 项；app 构建 + probe mingli；B3 相关单测 | 前端尚未按 `MingLiTable` 改列式展示；C1/C2/C3 未动 |
 | 69 | C1 单实例激活（state_dir/instance.sock，第二实例退出，主实例 request_activation）；C2 历史日期范围过滤 from/to（本地 + HTTP）；C3 核对 Qt 玄女/金口诀帮助内容并标记为按用户决定采用 | app 构建 / selftest / 新 single_instance_smoke / auth_history_smoke / probe mingli/history/xinpan/golden；libqimen ctest | 单实例不转发第二实例参数；C2 离线队列/冲突合并/增量/本地并发容错未做；C3 不再重写文案 |
+| 70 | C2 历史生产化增量：updated_at + since 增量过滤（本地/HTTP/SQLite）；服务端按签名原子 upsert（unique=1，保留 favorite、空 note 回退）；HttpHistorySource 持久化 outbox（断线写入入队，下次请求 flush）；本地历史写路径 flock；新增 offline_outbox_smoke | app 构建 / selftest / offline_outbox_smoke / auth_history_smoke / async_history_smoke / remote_history_smoke / persistence_smoke / last_state_smoke / single_instance_smoke / probe history/mingli/golden；libqimen ctest | 增量无删除 tombstone；outbox 无后台定时重试、读取不回落缓存；单实例参数不转发；TLS 自动握手未测 |
 
 ## 现在的规模
 

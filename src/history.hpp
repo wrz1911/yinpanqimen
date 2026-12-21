@@ -17,6 +17,7 @@ struct HistoryEntry {
     std::string id;
     std::string title;
     std::string saved_at;
+    std::string updated_at;
     std::string note;
     bool favorite = false;
     qimen::PanType pan_type = qimen::PanType::Shi;
@@ -68,6 +69,7 @@ struct ViewSnapshot {
     std::optional<XinPanOverlay> xinpan;
     std::string title;
     std::string saved_at;
+    std::string updated_at;
     std::string note;
     bool favorite = false;
 };
@@ -80,6 +82,7 @@ struct HistoryListQuery {
     std::optional<qimen::PanType> pan_type;
     std::string from;  // 含首日，YYYY-MM-DD；空表示不限
     std::string to;    // 含末日，YYYY-MM-DD；空表示不限
+    std::string since;  // 增量游标：updated_at > since；空表示不限
 };
 
 struct HistoryListPage {

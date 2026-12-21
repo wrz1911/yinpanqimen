@@ -905,7 +905,8 @@ int main(int argc, char **argv) {
         view.history_token_label =
             token.empty() ? "未设置（服务端可关认证）" : "已设置（不落盘）";
         history_backend = std::make_unique<HttpHistorySource>(
-            options.history_url, std::move(token));
+            options.history_url, std::move(token),
+            state_dir / "history-outbox.json");
     }
     HistorySource &history_store = *history_backend;
     const bool remote_history = !options.history_url.empty();

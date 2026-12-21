@@ -29,8 +29,12 @@ B1/B2/B4/B5 已对齐、B6 保留我们的、B3 交后端）。剩下的待办�
 > **第 69 轮后端进展**：C1 单实例已加（`state_dir/instance.sock`，第二实例发送
 > activate 后退出，主实例调用窗口 `request_activation()`）；C2 日期范围过滤已加
 > （`HistoryListQuery.from/to` 与 HTTP `?from=&to=`）；C3 的 `xuannv.txt` / `jinkou.txt`
-> 已确认与 Qt 版内容一致并接入 `help:`。离线队列 / 冲突合并 / 增量同步 / 本地并发
-> 容错仍待做。
+> 已确认与 Qt 版内容一致并接入 `help:`。
+>
+> **第 70 轮后端进展**：C2 增 `updated_at` / `since` 增量过滤、服务端唯一签名
+> upsert（`POST /v1/history?unique=1`）、HTTP 持久化 outbox（断线写入入队，下一次
+> 请求 flush）与本地历史写锁。仍有限制：删除无 tombstone、outbox 无后台定时重试/
+> 读取离线缓存回退、TLS 自动握手未测。
 
 ### P0 — B3：命理「大运 · 流年」列式表格模块（用户 2026-12-21 明确交后端）
 
@@ -89,11 +93,13 @@ struct MingLiTable {
 1. **日期范围过滤**：第 69 轮已加 `HistoryListQuery.from/to` 与 HTTP
    `GET /v1/history?from=&to=`（含首尾日期，YYYY-MM-DD）；前端尚需在历史弹层加日期
    筛选 UI（接口已给）。
-2. **增量同步 / 冲突合并**：当前是整表 list/load；若要跨设备/离线，需要版本号或
-   `updated_at` 与合并策略。
-3. **离线队列**：远端不可达时的暂存与重试（前端现在表现为 notice + 重试按钮；
-   队列放在后端/服务层）。
-4. **本地目录并发 / 损坏容忍度**：`HistoryStore` 单写者假设、写坏文件回退。
+2. **增量同步 / 冲突合并**：第 70 轮加 `updated_at` + `since` 查询；同一签名由服务端
+   `unique=1` 原子替换并保留 favorite / 空 note 回退。尚无删除 tombstone 与真正的
+   多端合并。
+3. **离线队列**：第 70 轮 `HttpHistorySource` 持久化 outbox；传输失败写入入队，下一次
+   list/load/写操作先 flush。失败仍返回给调用方；无后台定时重试与读取缓存回退。
+4. **本地目录并发 / 损坏容忍度**：第 70 轮写路径加 `flock`；原子 rename；损坏 JSON
+   跳过。仍非完整多写者读一致性方案。
 5. 参考服务：`scripts/history_server.py`（HTTP + SQLite）；`HistorySource` 接口在
    `src/history.hpp`（后端 owned）。
 

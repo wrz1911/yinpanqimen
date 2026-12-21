@@ -1,5 +1,7 @@
 #pragma once
 
+#include <filesystem>
+#include <mutex>
 #include <string>
 
 #include "history.hpp"
@@ -11,7 +13,8 @@ namespace yinpanqimen {
 class HttpHistorySource final : public HistorySource {
 public:
     explicit HttpHistorySource(std::string base_url,
-                               std::string token = std::string{});
+                               std::string token = std::string{},
+                               std::filesystem::path outbox_path = {});
 
     std::expected<HistoryEntry, std::string> save(
         const ViewSnapshot &snapshot) const override;
@@ -25,10 +28,23 @@ public:
         std::string_view id) const override;
     std::expected<void, std::string> update_meta(
         std::string_view id, const HistoryMeta &meta) const override;
+    std::expected<HistoryEntry, std::string> save_unique(
+        const ViewSnapshot &snapshot) const override;
+    std::expected<void, std::string> clear(
+        std::optional<qimen::PanType> pan_type = std::nullopt) const override;
 
 private:
+    void flush_outbox() const;
+    void enqueue_outbox(std::string operation_json) const;
+    std::expected<void, std::string> replay_operation(
+        std::string_view operation_json) const;
+
     std::string base_url_;
     std::string token_;
+    std::filesystem::path outbox_path_;
+    mutable std::mutex outbox_mutex_;
+    mutable bool flushing_ = false;
+    mutable bool replaying_ = false;
 };
 
 } // namespace yinpanqimen

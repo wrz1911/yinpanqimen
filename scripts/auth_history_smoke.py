@@ -182,6 +182,28 @@ def main(argv: list[str] | None = None) -> int:
         status, payload = request_json(base_url + "/v1/history", token=token)
         if status != 200 or payload.get("total") != 3:
             raise RuntimeError(f"clear not visible: {status} {payload}")
+        unique_snapshot = {
+            "title": "unique one", "request": {"pan_type": 2},
+            "note": "unique note", "favorite": True}
+        for title in ("unique one", "unique two"):
+            unique_snapshot["title"] = title
+            status, payload = request_json(
+                base_url + "/v1/history?unique=1", "POST",
+                {"snapshot": unique_snapshot, "signature": "probe-unique"},
+                token=token)
+            if status != 201:
+                raise RuntimeError(f"unique save failed: {status} {payload}")
+        status, payload = request_json(base_url + "/v1/history", token=token)
+        if status != 200 or payload.get("total") != 4:
+            raise RuntimeError(f"unique dedupe failed: {status} {payload}")
+        unique = next(entry for entry in payload["entries"]
+                      if entry["title"] == "unique two")
+        if not unique.get("favorite") or unique.get("note") != "unique note":
+            raise RuntimeError(f"unique merge lost metadata: {unique}")
+        status, since_page = request_json(
+            base_url + "/v1/history?since=2099-01-01T00:00:00Z", token=token)
+        if status != 200 or since_page.get("total") != 0:
+            raise RuntimeError(f"since filter failed: {status} {since_page}")
         print("auth history smoke passed")
         return 0
     finally:
