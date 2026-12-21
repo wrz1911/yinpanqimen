@@ -45,6 +45,25 @@ libliui_text_style to_c_text_style(const core::TextStyle &style) {
     return result;
 }
 
+libliui_shadow to_c_shadow(const core::Shadow &shadow) {
+    return libliui_shadow{
+        .struct_size = sizeof(libliui_shadow),
+        .color = to_c(shadow.color),
+        .offset_x = shadow.offset_x,
+        .offset_y = shadow.offset_y,
+        .blur = shadow.blur,
+    };
+}
+
+core::Shadow board_text_shadow(float blur, float alpha = 0.28f) {
+    return core::Shadow{
+        .color = core::Color{0.0f, 0.0f, 0.0f, alpha},
+        .offset_x = 0.0f,
+        .offset_y = 0.0f,
+        .blur = blur,
+    };
+}
+
 libliui_result draw_hairline(libliui_core_canvas *canvas,
                              const xun::SolvedNode &node,
                              const ui::Theme &theme) {
@@ -368,6 +387,7 @@ struct CenteredText {
     libliui_core_canvas *canvas = nullptr;
     libliui_text_style style{};
     float baseline_offset = 0.0f;
+    std::optional<core::Shadow> shadow;
 
     libliui_result draw(const std::string &text, float cx, float cy) const {
         if (text.empty()) {
@@ -379,6 +399,12 @@ struct CenteredText {
             &style, &width);
         if (measured != LIBLIUI_RESULT_OK) {
             return measured;
+        }
+        if (shadow) {
+            const libliui_shadow c_shadow = to_c_shadow(*shadow);
+            return libliui_core_canvas_draw_text_shadow(
+                canvas, cx - width * 0.5f, cy + baseline_offset, text.data(),
+                static_cast<std::uint32_t>(text.size()), &style, &c_shadow);
         }
         return libliui_core_canvas_draw_text(
             canvas, cx - width * 0.5f, cy + baseline_offset, text.data(),
@@ -395,6 +421,10 @@ struct CenteredText {
         const float pitch = style.size * 1.08f;
         float baseline = cy - pitch * (static_cast<float>(count) - 1.0f) * 0.5f +
                          baseline_offset;
+        std::optional<libliui_shadow> c_shadow;
+        if (shadow) {
+            c_shadow = to_c_shadow(*shadow);
+        }
         for (std::size_t index = 0; index < count; ++index) {
             const std::string ch = qimen::utf8::at_str(text, index);
             float width = 0.0f;
@@ -404,9 +434,14 @@ struct CenteredText {
             if (measured != LIBLIUI_RESULT_OK) {
                 return measured;
             }
-            const libliui_result result = libliui_core_canvas_draw_text(
-                canvas, cx - width * 0.5f, baseline, ch.data(),
-                static_cast<std::uint32_t>(ch.size()), &style);
+            const libliui_result result =
+                c_shadow ? libliui_core_canvas_draw_text_shadow(
+                               canvas, cx - width * 0.5f, baseline, ch.data(),
+                               static_cast<std::uint32_t>(ch.size()), &style,
+                               &*c_shadow)
+                         : libliui_core_canvas_draw_text(
+                               canvas, cx - width * 0.5f, baseline, ch.data(),
+                               static_cast<std::uint32_t>(ch.size()), &style);
             if (result != LIBLIUI_RESULT_OK) {
                 return result;
             }
@@ -481,6 +516,15 @@ libliui_result draw_palace_stage(libliui_core_canvas *canvas,
     const float center =
         node.box.x + (number >= 1 && number <= 9 ? stem_width * 0.5f
                                                  : node.box.width * 0.5f);
+    if (node.style.text->shadow.color.a > 0.0f) {
+        const libliui_shadow c_shadow =
+            to_c_shadow(node.style.text->shadow);
+        return libliui_core_canvas_draw_text_shadow(
+            canvas, center - stage_width * 0.5f, node.box.y - 2.0f,
+            node.text_content.data(),
+            static_cast<std::uint32_t>(node.text_content.size()), &style,
+            &c_shadow);
+    }
     return libliui_core_canvas_draw_text(
         canvas, center - stage_width * 0.5f, node.box.y - 2.0f,
         node.text_content.data(),
@@ -601,11 +645,11 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
         }
     }
 
-    const auto hidden_style =
+    auto hidden_style =
         ui::text_style(theme, ui::TextRole::heading, ui::ThemeColor::text);
-    const auto ring_style =
+    auto ring_style =
         ui::text_style(theme, ui::TextRole::micro, ui::ThemeColor::text_dim);
-    const auto horse_style = ui::text_style(
+    auto horse_style = ui::text_style(
         theme,
         view.mini ? ui::TextRole::heading : ui::TextRole::body,
         ui::ThemeColor::danger);
@@ -615,16 +659,23 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
             ? ui::ThemeColor::accent
             : (view.ring_mode == RingMode::xuannv ? ui::ThemeColor::metal
                                                   : ui::ThemeColor::text_dim);
-    const auto ring_main_style =
+    auto ring_main_style =
         ui::text_style(theme, ui::TextRole::micro, ring_color);
     if (!hidden_style || !ring_style || !horse_style || !ring_main_style) {
         return LIBLIUI_RESULT_INTERNAL;
     }
+    hidden_style->shadow = board_text_shadow(4.0f, 0.26f);
+    ring_style->shadow = board_text_shadow(2.0f, 0.16f);
+    horse_style->shadow = board_text_shadow(4.0f, 0.26f);
+    ring_main_style->shadow = board_text_shadow(2.0f, 0.16f);
 
     const auto make_text = [&](const core::TextStyle &style) {
         CenteredText text;
         text.canvas = canvas;
         text.style = to_c_text_style(style);
+        if (style.shadow.color.a > 0.0f) {
+            text.shadow = style.shadow;
+        }
         libliui_core_text_metrics metrics{};
         metrics.struct_size = sizeof(metrics);
         if (libliui_core_canvas_text_metrics(canvas, &text.style, &metrics) ==

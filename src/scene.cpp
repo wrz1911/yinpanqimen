@@ -24,6 +24,7 @@ namespace yinpanqimen {
 namespace {
 
 namespace ui = libliui::ui;
+namespace core = libliui::core;
 namespace xun = libliui::xun;
 
 using xun::Align;
@@ -198,6 +199,15 @@ std::vector<xun::RoleRecipe> make_roles() {
         }
         return style;
     };
+    const auto shadowed = [](Style style, float blur, float alpha) {
+        style.text_shadow = core::Shadow{
+            .color = core::Color{0.0f, 0.0f, 0.0f, alpha},
+            .offset_x = 0.0f,
+            .offset_y = 0.0f,
+            .blur = blur,
+        };
+        return style;
+    };
     return {
         recipe("ypq.label", text(ui::TextRole::caption, ui::ThemeColor::text_dim)),
         recipe("ypq.value", text(ui::TextRole::body, ui::ThemeColor::text)),
@@ -217,19 +227,24 @@ std::vector<xun::RoleRecipe> make_roles() {
                    .selected = Style{.text_color = ui::ThemeColor::accent}}),
         // 盘面：八神 / 九星 / 八门 / 天盘干 / 地盘干
         recipe("ypq.palace.symbol",
-               text(ui::TextRole::display, ui::ThemeColor::text, true)),
+               shadowed(text(ui::TextRole::display, ui::ThemeColor::text, true),
+                        7.0f, 0.30f)),
         // 盘面：四维字（玄女）
         recipe("ypq.palace.corner",
-               text(ui::TextRole::body, ui::ThemeColor::metal, true)),
+               shadowed(text(ui::TextRole::body, ui::ThemeColor::metal, true),
+                        4.0f, 0.24f)),
         // 盘面：人八神 / 地八神
         recipe("ypq.palace.minor",
-               text(ui::TextRole::body, ui::ThemeColor::text_dim, true)),
+               shadowed(text(ui::TextRole::body, ui::ThemeColor::text_dim, true),
+                        3.5f, 0.22f)),
         // 心盘底图：原盘符号的淡色影子
         recipe("ypq.palace.ghost",
-               text(ui::TextRole::display, ui::ThemeColor::text_dim, true)),
+               shadowed(text(ui::TextRole::display, ui::ThemeColor::text_dim, true),
+                        5.0f, 0.20f)),
         // 天盘干 / 地盘干上方的十二长生注音
         recipe("ypq.palace.stage",
-               text(ui::TextRole::micro, ui::ThemeColor::text_dim, true)),
+               shadowed(text(ui::TextRole::micro, ui::ThemeColor::text_dim, true),
+                        2.0f, 0.16f)),
         // 顶部控件文字
         recipe("ypq.window",
                text(ui::TextRole::label, ui::ThemeColor::text_dim)),

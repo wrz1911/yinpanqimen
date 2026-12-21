@@ -4239,6 +4239,14 @@ int main(int argc, char **argv) {
                                        "board.palace.4.fx.hover") == nullptr,
                         "九宫格无悬停动画层");
                     {
+                        const xun::SolvedNode *symbol = xun::find_node(
+                            plan->root, "board.palace.4.star");
+                        selftest.expect(
+                            symbol != nullptr && symbol->style.text &&
+                                symbol->style.text->shadow.color.a > 0.0f,
+                            "盘面主符号启用原生文字阴影");
+                    }
+                    {
                         const xun::SolvedNode *kong = nullptr;
                         for (int palace = 1; palace <= 9; ++palace) {
                             if (const xun::SolvedNode *node = xun::find_node(
