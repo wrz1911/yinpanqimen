@@ -336,3 +336,9 @@ tick 单飞（`agency_tick_pending`）。上一轮的退出卡住同源，`stopp
 0 诊断；popups；10 个 smoke 通过。A 组前端项到此全部完成；剩 C1 单实例、C2 历史服务、
 C3 玄女文案、B3 后端 MingLiTable、D 组 libliui 4 项。
 
+
+
+## 11. 第 68 轮：B3 后端完成
+
+`MingLiTable` 列式模型与 `MingLiSource::table` 已落地；前端仍可继续使用现有网格 +
+下钻列表，后续按交接书改成列式表格。C1/C2/C3 未动。

@@ -596,11 +596,26 @@ int main(int argc, char **argv) {
             std::fprintf(stderr, "mingli view incomplete\n");
             return 1;
         }
-        std::printf("mingli dayun=%zu years=%zu months=%zu days=%zu hours=%zu selected_day=%d hour=%d\n",
+        auto table = source.table(*chart, query);
+        if (!table || table->columns.empty()) {
+            std::fprintf(stderr, "mingli table unavailable\n");
+            return 1;
+        }
+        std::size_t table_years = 0;
+        bool table_ten_god = false;
+        for (const auto &column : table->columns) {
+            table_years += column.years.size();
+            for (const auto &year : column.years) {
+                table_ten_god = table_ten_god || !year.ten_god.empty();
+            }
+        }
+        std::printf("mingli dayun=%zu years=%zu months=%zu days=%zu hours=%zu selected_day=%d hour=%d table_columns=%zu table_years=%zu selected_dayun=%d selected_year=%d ten_god=%d\n",
                     view->dayun.dayuns.size(), view->dayun.years.size(),
                     view->month->months.size(), view->day->days.size(),
                     view->hour->hours.size(), view->day->selected_day_index,
-                    view->hour->selected_hour);
+                    view->hour->selected_hour, table->columns.size(),
+                    table_years, table->selected_dayun, table->selected_year,
+                    table_ten_god ? 1 : 0);
         return 0;
     }
     if (std::strcmp(mode, "xinpan") == 0) {

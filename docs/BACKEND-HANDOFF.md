@@ -22,6 +22,11 @@ B1/B2/B4/B5 已对齐、B6 保留我们的、B3 交后端）。剩下的待办�
 
 ## 1. 你要做的（按优先级）
 
+> **第 68 轮后端进展**：P0 B3 已完成。libqimen 新增
+> `include/qimen/analysis/mingli_table.h` / `build_mingli_table`；`MingLiSource::table`
+> 已暴露；`LiuNianItem` / `BaZiLiuNianEntry` 补流年十神。前端后续按模型改列式表格即可。
+> 其余 C1/C2/C3 仍未做。
+
 ### P0 — B3：命理「大运 · 流年」列式表格模块（用户 2026-12-21 明确交后端）
 
 Qt 版是列式表格：**列 = 大运**（小运 + 各步大运：起始年 / 干支 / 十神 / 年龄范围），

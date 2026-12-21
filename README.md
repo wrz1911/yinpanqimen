@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，A 组前端缺口收口（2026-12，第 66 轮：命理十神/纳音/神煞术语点击、快捷键、关于与路径、窗口尺寸恢复、流月节气）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [后端交接书](docs/BACKEND-HANDOFF.md)（背景见 [交接心得](docs/HANDOVER.md)）。
+**阶段：** 界面与后端接口均已补齐（2026-12，第 68 轮：后端 B3 命理列式表格 `MingLiTable`；前端第 66 轮收口 A 组）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [后端交接书](docs/BACKEND-HANDOFF.md)（背景见 [交接心得](docs/HANDOVER.md)）。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 

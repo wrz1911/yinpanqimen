@@ -8,6 +8,7 @@
 
 #include <utility>
 
+#include <qimen/analysis/mingli_table.h>
 #include <qimen/analysis/mingli_view.h>
 #include <qimen/engine/chart_data_factory.h>
 #include <qimen/engine/xinpan.h>
@@ -172,21 +173,33 @@ public:
     virtual ~MingLiSource() = default;
     virtual std::expected<qimen::analysis::MingLiViewData, std::string>
     view(const qimen::ChartData &chart, const MingLiQuery &query) = 0;
+    virtual std::expected<qimen::analysis::MingLiTable, std::string>
+    table(const qimen::ChartData &chart, const MingLiQuery &query) = 0;
 };
 
 class QimenMingLiSource final : public MingLiSource {
 public:
     std::expected<qimen::analysis::MingLiViewData, std::string>
     view(const qimen::ChartData &chart, const MingLiQuery &query) override {
-        const qimen::analysis::MingLiSelection selection{
+        return qimen::analysis::build_mingli_view(chart, selection(query),
+                                                  query.current_year);
+    }
+    std::expected<qimen::analysis::MingLiTable, std::string>
+    table(const qimen::ChartData &chart, const MingLiQuery &query) override {
+        return qimen::analysis::build_mingli_table(chart, selection(query),
+                                                   query.current_year);
+    }
+
+private:
+    static qimen::analysis::MingLiSelection selection(
+        const MingLiQuery &query) {
+        return qimen::analysis::MingLiSelection{
             .dayun = query.dayun,
             .year = query.year,
             .month = query.month,
             .day = query.day,
             .day_index = query.day_index,
             .hour = query.hour};
-        return qimen::analysis::build_mingli_view(chart, selection,
-                                                  query.current_year);
     }
 };
 

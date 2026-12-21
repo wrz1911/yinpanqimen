@@ -114,12 +114,11 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 4. **桌面服务**：单实例激活、窗口尺寸恢复；不是奇门领域，优先级低于上面。
 5. **时间口径**：用户明确**不做真太阳时 / 时区换算**，直接用输入的时辰 / 本地时间；
    不要再排进待办。
-6. **命理「大运 · 流年」列式表格（B3，2026-12-21 用户决定交后端）**。Qt 版是
-   「大运年份为列，每列流年 / 年龄 / 十神 / 神煞为行」的列式表格；前端用 libliui 很
-   难做这套列式布局的数据组织，请后端在 `MingLiSource` 增加列式数据模型（建议
-   `MingLiTable`：`columns[] = {起始年, 年龄范围, 干支}`、`rows[] = {流年列表, 年龄
-   列表, 十神, 神煞}`，并带选中列/行），前端拿到接口后再画；当前前端是网格 + 下钻
-   列表，内容已齐。
+6. **命理「大运 · 流年」列式表格（B3，2026-12-21 用户决定交后端）**。**第 68 轮
+   已完成**：libqimen `analysis/mingli_table.h`（`MingLiTable` / `MingLiTableColumn` /
+   `MingLiTableYear`，`build_mingli_table`）+ `MingLiSource::table`；列 = 小运 + 最多
+   9 步大运，每列挂流年（年份 / 干支 / 年龄 / 十神 / 神煞）与选中列/年。前端后续按模型
+   改列式表格；当前前端仍是网格 + 下钻列表。
 7. **B 组其余决定记事**：B1 左栏线稿图标、B2 右栏页签 + 折叠箭头（我们的实现）、
    B4 配色按 Qt 口径、B5 顶部时间改下拉（A12 随之完成）、B6 主题保留我们的——均已在
    第 65 轮落地，见 §13。
@@ -379,3 +378,17 @@ A16）：
   `MingLiTable`；D 组 libliui 4 项（自动动画时钟 / 任意字体族 / 毛玻璃 / 更多 ui 控件）；
   `Layout::shrink_text` 字号自适应；Mini 右键入口与真实合成器手测。
 
+
+
+## 15. 第 68 轮完成（2026-12-21，B3 命理列式表格）
+
+- `libqimen` 新增 `qimen::analysis::MingLiTable` / `MingLiTableColumn` /
+  `MingLiTableYear` 与 `build_mingli_table(chart, selection, current_year)`；
+  `MingLiSelection` 与 `MingLiViewData` 的选中状态对齐。
+- `ChartData::LiuNianItem` 增 `ten_god`；`BaZiLiuNianEntry` 增 `si_shen`，由日干/流年
+  天干计算；`chart_data_factory` 填入。
+- app `MingLiSource` 新增 `table(chart, query)`；`QimenMingLiSource` 直接调 libqimen。
+- probe `mingli` 输出列数 / 流年数 / 选中列年 / 十神覆盖。
+- 验证：libqimen 3 项 ctest；app `probe mingli`（table_columns=10、table_years=96、
+  ten_god=1）；现有 app 构建通过。
+- 前端尚未改成列式表格（按交接约定）；C1/C2/C3 未动。

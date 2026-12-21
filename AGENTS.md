@@ -168,6 +168,15 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 - 验证：selftest 72 行（27 项诊断）；lap_smoke 64 项；probe golden 18 cases；
   10 个 smoke 全过；LAP 手测窗口尺寸 1200x700 经 window.json 恢复、退出回写。
 
+## 第 68 轮（后端 B3：命理列式表格）
+
+- libqimen：新增 `analysis/mingli_table.h`（`MingLiTable` / `MingLiTableColumn` /
+  `MingLiTableYear` / `build_mingli_table`）；列 = 小运 + 最多 9 步大运，每列挂流年、
+  年龄、十神、神煞，带选中列/年；`LiuNianItem` / `BaZiLiuNianEntry` 补流年十神。
+- app：`MingLiSource::table(chart, query)`；`QimenMingLiSource` 转发；
+  `probe mingli` 检查表格列数/流年数/十神/选中态。
+- 前端尚未改成列式表格；C1/C2/C3 未动。
+
 ## 本项目踩过的坑
 
 1. ~~**`board.marks` 挡住命中**~~（已修，B-703）：盘外暗干 / 驿马 leaf 覆盖整个
