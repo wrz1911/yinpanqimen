@@ -17,7 +17,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零）；HTTP 历史操作异步化；Mini 可双击中宫或点工具栏按钮切换 |
 | 验证 | `--selftest` 50 行 ok（含 22 项场景诊断）、`scripts/lap_smoke.py` 44 项、`persistence/font/remote/async/settings/last_state/xinpan_persist/auth/atspi/lap_events smoke`、`probe mingli|xinpan|terms|history|popups|golden`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；存盘 / 历史有本地 `HistoryStore` 与 HTTP + SQLite 实现 |
-| 后端待办 | 历史服务生产化（多用户隔离 / 离线队列 / 冲突合并 / 增量同步 / 日期范围过滤）、玄女说明重写、桌面服务与前端接新接口 |
+| 后端待办 | 历史服务生产化（离线队列 / 冲突合并 / 增量同步 / 日期范围过滤）、玄女说明重写、桌面服务与前端接新接口；多用户隔离不做（单人排盘应用） |
 | libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–56 轮采用 libliui B-703…B-737，逐轮记录在 [history/](history/README.md)（总表 [LIBLIUI-2026-12-21.md](history/LIBLIUI-2026-12-21.md)） |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径；LAP 开启后动画时钟是 World 时间 |
 
@@ -101,8 +101,10 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 
 1. **历史服务生产化剩余项**。第 62 轮已补元数据（title/note/favorite）、盘型过滤、
    `update_meta` / `clear` / 历史 JSON 导入导出 / `.qimen` 存档、`save_unique` 去重与
-   50 条 trim；仍缺多用户隔离、离线队列、冲突合并、增量同步、日期范围过滤（服务端
-   `from/to`）与本地目录并发 / 损坏容忍度。前端历史 UI 尚未接这些接口。
+   50 条 trim；仍缺离线队列、冲突合并、增量同步、日期范围过滤（服务端
+   `from/to`）与本地目录并发 / 损坏容忍度。前端历史 UI 尚未接这些接口（第 64 轮起
+   已接元数据/筛选/清空/导出导入/存档）。**多用户隔离 / 多租户不做**：用户明确这是
+   单用户排盘程序。
 2. **释义/详解前端展示**。第 62 轮已扩展 `TermSource`（geju / wu_cheng / shi_shen /
    na_yin / shen_sha / blocks / help:jinkou）；前端尚未用这些键重画完整详解与十神/纳音/
    神煞点击。玄女说明仍抄自 Qt 项目，待重写。
@@ -222,7 +224,7 @@ Mini 契约在 [history/MINI-MODE.md](history/MINI-MODE.md)。这一轮只做归
 
 | # | 项 | 现在 | 要做什么 |
 |---|---|---|---|
-| 1 | 历史服务生产化 | 本地 `HistoryStore` + HTTP + SQLite 参考服务；token / TLS / 分页 / 搜索 + 前端搜索分页已接 | 多用户隔离、离线队列、冲突合并、增量同步；日期范围过滤（服务端 `from/to`，前端再加 UI）；本地目录并发 / 损坏容忍度 |
+| 1 | 历史服务生产化 | 本地 `HistoryStore` + HTTP + SQLite 参考服务；token / TLS / 分页 / 搜索 + 前端搜索分页已接 | 离线队列、冲突合并、增量同步；日期范围过滤（服务端 `from/to`，前端再加 UI）；本地目录并发 / 损坏容忍度（多用户隔离不做——单人应用） |
 | 2 | 心盘 overlay 跨启动 | 会话级 `ChartSession`；命理 request 随 `last.json` | 已应用的心盘写进 `last.json`（或后端会话），跨启动恢复 |
 | 3 | 命理数据补全 | `MingLiSource` 已给大运 / 流年 / 流月 / 流日 / 流时；前端下钻已画 | `MingLiHourView` 加选中项；流日按完整日期（y/m/d）而非只日号 |
 | 4 | 释义补全 | 中宫 `gong:5` 与 14 个长生别名已补 | 重写玄女说明；其余 content 键按前端反馈补 |

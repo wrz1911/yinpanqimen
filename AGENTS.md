@@ -22,6 +22,7 @@
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
 | 时间口径 | 不做真太阳时 / 时区换算；直接用输入的时辰 / 本地时间 |
+| 多用户 | **不做**——这是单用户排盘程序；历史服务的多用户隔离 / 多租户不列入待办 |
 | 交接 | 前端功能到第 19 轮；第 21–64 轮（libliui 采用、后端 MVP、前端 UI 与收尾）逐轮记录见 [`docs/DEVLOG.md`](docs/DEVLOG.md) / [`docs/HANDOVER.md`](docs/HANDOVER.md) 与 [`docs/history/`](docs/history/README.md)；当前后端待办与坑见 HANDOVER |
 
 ## 环境与构建

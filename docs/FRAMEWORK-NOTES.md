@@ -141,7 +141,7 @@ Mini 模式、设置弹层、历史弹层（搜索 + 分页）、存盘 / 导出
 
 | 项 | 现状 |
 |---|---|
-| 历史服务生产化 | 本地 `HistoryStore` 与 HTTP + SQLite `HttpHistorySource` 都已接；token / TLS / 分页 / 搜索 + 前端搜索分页已做；仍缺多用户隔离、离线队列、冲突合并、增量同步、日期范围过滤（服务端 `from/to`） |
+| 历史服务生产化 | 本地 `HistoryStore` 与 HTTP + SQLite `HttpHistorySource` 都已接；token / TLS / 分页 / 搜索 + 前端搜索分页已做；仍缺离线队列、冲突合并、增量同步、日期范围过滤（服务端 `from/to`）。**多用户隔离不做**（用户决定：单人排盘应用） |
 | 请求参数持久化 / 恢复 | 已接（第 55 轮）：`<state-dir>/last.json` 正常退出保存、启动恢复；显式 CLI 状态参数跳过；`export_dir` / `history_url` 随它，token 不落盘 |
 | 心盘 overlay 跨启动 | 会话级 `ChartSession` 已接；命理 request 随 `last.json`；跨启动心盘 overlay 待补 |
 | 命理数据补全 | `MingLiSource` 已给大运 / 流年 / 流月 / 流日 / 流时；`MingLiHourView` 无选中项、流日跨月日号重号待后端按完整日期处理 |
