@@ -111,8 +111,8 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
    na_yin / shen_sha / blocks / help:jinkou）；前端第 64 / 66 轮已接完整详解、十神/纳音/
    神煞点击。`xuannv.txt` / `jinkou.txt` 按用户 2026-12-21 决定使用 Qt 原文，视为完成。
 3. **Mini 模式**。契约 `src/mini_mode.hpp` + 前端界面（第 58 轮）都已就位；双击中宫 /
-   工具栏按钮切换已用 LAP 注入验证（第 59 轮）；用户已手测双击。剩下的是真实合成器 /
-   鼠标手测与取舍。
+   工具栏按钮切换已用 LAP 注入验证（第 59 轮）；**用户 2026-12-21 已在真实合成器上
+   手测双击 / 切换 / 还原，没有问题，手测项关闭**。剩下只有可选的右键菜单 / 命令入口。
 4. **桌面服务**：第 69 轮已加单实例激活（`state_dir/instance.sock` + 窗口
    `request_activation()`）；窗口尺寸恢复已有前端 `window.json`；剩余为真实合成器手测
    与激活参数转发。
@@ -192,12 +192,13 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 - 暗色主题只截了时盘一张。
 - AT-SPI：只验证了 host 起来后 `atspi_available == true` 与 `scripts/atspi_smoke.py`；
   没用读屏软件做端到端，也没验证无总线降级。
-- Mini：双击中宫 / 工具栏按钮用 LAP 注入验证（与真实输入同一条 `inject_pointer`
-  路径）；真实鼠标双击、合成器对 1200×680 的约束、最大化后再切 Mini 没手测。
+- Mini：双击中宫 / 工具栏按钮用 LAP 注入验证；**真实合成器上用户 2026-12-21 已手测
+  通过，不再列为未验证项**。
 - 交叉淡化没截到中间态截图（只有日志 + 冒烟）。
 - TLS 历史服务：服务端实现了 `--tls-cert/--tls-key`，但 smoke 没覆盖 TLS 握手
   （只测了 token / 分页 / 搜索）。
-- 历史日期范围过滤未做（前后端都没有）。
+- 历史日期范围过滤：后端第 69 轮 + 前端第 71 轮已接入；未做的是删除 tombstone /
+  后台定时重试 / 读取离线回退。
 - `xun_json` 工具面未验证；ASan/UBSan 未重测。
 
 ## 8. 文档地图
@@ -242,13 +243,13 @@ Mini 契约在 [history/MINI-MODE.md](history/MINI-MODE.md)。这一轮只做归
 | 2 | 心盘 overlay 跨启动 | 会话级 `ChartSession`；命理 request 随 `last.json` | 已应用的心盘写进 `last.json`（或后端会话），跨启动恢复 |
 | 3 | 命理数据补全 | `MingLiSource` 已给大运 / 流年 / 流月 / 流日 / 流时；前端下钻已画 | `MingLiHourView` 加选中项；流日按完整日期（y/m/d）而非只日号 |
 | 4 | 释义补全 | 中宫 `gong:5` 与 14 个长生别名已补 | 重写玄女说明；其余 content 键按前端反馈补 |
-| 5 | Mini 模式 | 后端契约 + 前端界面都已就位；LAP 注入 double_click 已验证切换 | 真实合成器 / 鼠标手测与取舍（窗口 1200×680、最小 1024×680） |
+| 5 | Mini 模式 | 后端契约 + 前端界面都已就位；LAP 注入 double_click 已验证切换；用户 2026-12-21 真实合成器手测通过 | （手测项关闭）可选：右键菜单 / 命令入口 |
 | 6 | 时间口径 | — | 已否决真太阳时 / 时区，按时辰；不要再排进待办 |
 
 ### 前端剩余（下一轮，不是后端任务）
 
-年 / 月 / 日 / 时 / 分下拉；`Layout::shrink_text`；更多 `Kind::ui` 控件；历史日期范围
-过滤 UI（等后端 `from/to`）；Mini 的右键菜单 / 命令入口；真实手测项（见 §7）。
+`Layout::shrink_text`；更多 `Kind::ui` 控件；Mini 的右键菜单 / 命令入口（可选）。
+（时间下拉 / 历史日期 UI 已在第 65 / 71 轮完成；Mini 真实手测已由用户确认。）
 
 ### libliui / 巽为风剩余
 
@@ -463,5 +464,22 @@ A16）：
   全过。
 - **仍未做**：C2 删除 tombstone / outbox 后台重试 / 读取离线回退 / TLS 自动握手测试；
   C1 第二实例参数转发与真实合成器手测；D 组 libliui 4 项；`Layout::shrink_text`；
-  Mini 右键入口与真实合成器手测。
+  Mini 右键入口（真实合成器手测已由用户确认通过）。
+
+## 19. 第 72 轮：修盘面发灰 + Mini 手测确认（2026-12-21）
+
+- **盘面整体发灰（实测复现）**：真实启动（动画模式）下，`board.fade` 等节点带
+  `opacity_channel`，场景不重建、只更新 `scene.animations` 通道值；但帧内 solve 复用了
+  长期 `xun::LayoutCache`，而缓存键只含 Style 的**静态**字段与通道名、不含通道**值**，
+  于是 solve 返回第一次算到的 `ResolvedStyle`（`board.fade` 卡在 opacity≈0.885）→
+  盘面一直蒙着 surface 色。修法：帧内与 `refresh_world` 的 `engine->solve` 不再传
+  `layout_cache`（实测 solve 1.02 ms vs 1.0 ms，可接受）；通道动画（淡入、hover/press
+  填色、弹层淡出、交叉淡化）随之恢复正常。`--screenshot` / 自测原本没走动画路径所以
+  看不出来。libliui 侧缺口见 FRAMEWORK-NOTES（缓存键与动画通道）。
+- **Mini 真实合成器手测**：用户 2026-12-21 在真实合成器上测过双击中宫 / 切换 / 还原，
+  没有问题 → 该手测项从待办与「没验证过的」移除；README / 其它文档里的 Mini 手测措辞
+  同步更新（只剩可选的右键菜单 / 命令入口）。
+- **验证**：selftest 78 行 ok（27 诊断）；lap_smoke 77 项 PASS；probe golden 18 cases
+  × 3 档 0 诊断；popups / mingli / history / xinpan 通过；12 个 smoke 全过；真实启动
+  LAP 截图盘面像素 min L=21（修复前 104、整块发灰），`--stats` 无缓存帧耗时约 1 ms。
 

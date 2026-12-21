@@ -3548,7 +3548,7 @@ int main(int argc, char **argv) {
         if (!agency.active() || !chart) {
             return;
         }
-        auto solved = engine->solve(*theme, scene, last_viewport, &layout_cache);
+        auto solved = engine->solve(*theme, scene, last_viewport, nullptr);
         if (!solved) {
             return;
         }
@@ -3865,7 +3865,7 @@ int main(int argc, char **argv) {
             }
         }
         const auto t_frame = std::chrono::steady_clock::now();
-        auto solved = engine->solve(*theme, scene, last_viewport, &layout_cache);
+        auto solved = engine->solve(*theme, scene, last_viewport, nullptr);
         if (!solved) {
             return;
         }

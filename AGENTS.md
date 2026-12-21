@@ -23,6 +23,7 @@
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
 | 时间口径 | 不做真太阳时 / 时区换算；直接用输入的时辰 / 本地时间 |
 | 多用户 | **不做**——这是单用户排盘程序；历史服务的多用户隔离 / 多租户不列入待办 |
+| Mini 真实合成器手测 | 用户 2026-12-21 已在真实合成器上测过双击中宫 / 切换 / 还原，没问题；手测项不再列待办（只剩可选右键菜单入口） |
 | B 组视觉/行为（20:20 决定） | B1 图标对齐 Qt；B2 页签 + 折叠按 Qt 类似、我们的实现；B3 命理列式表格交后端模块；B4 配色按 Qt 口径；B5 时间改下拉；B6 主题选项保留我们的 |
 | 交接 | 前端功能到第 19 轮；第 21–71 轮（libliui 采用、后端 MVP、前端 UI 与收尾）逐轮记录见 [`docs/DEVLOG.md`](docs/DEVLOG.md) / [`docs/HANDOVER.md`](docs/HANDOVER.md) 与 [`docs/history/`](docs/history/README.md)；当前后端待办与坑见 HANDOVER，给后端的独立交接书见 [`docs/BACKEND-HANDOFF.md`](docs/BACKEND-HANDOFF.md)（第 67 轮，含 B3 列式表格 / C1 单实例 / C2 历史服务 / C3 文案） |
 
@@ -214,6 +215,20 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   不改值；Esc 取消；重开 / 关闭 / apply_snapshot 清空。
 - C1 单实例 / C3 文案后端已就绪，前端未改（single_instance_smoke / offline_outbox_smoke 过）。
 - 验证：selftest 78 行（27 诊断）；lap_smoke 77 项；probe golden 18 cases；12 个 smoke 过。
+
+## 第 72 轮（修盘面发灰 + Mini 手测确认）
+
+- 盘面发灰根因：真实启动（动画模式）下 `board.fade` 等节点的 `opacity_channel` 只更新
+  `scene.animations`、不重建 Scene；帧内 `engine->solve(..., &layout_cache)` 复用长期
+  `xun::LayoutCache`，缓存 key 只含 Style 静态字段与通道名、不含通道**值** → solve 返回
+  冻结的 `ResolvedStyle`（实测 `board.fade` opacity 卡在 0.885）→ 整块盘面蒙 surface 色。
+  `--screenshot` / `--selftest` 走 `animate=false` 路径看不出来。
+- 修法：帧内 solve 与 `refresh_world` 的 solve 都传 `nullptr` cache（solve ≈1.0 ms）；
+  通道动画（淡入、hover/press fill_mix、弹层淡出、交叉淡化、nav select）恢复视觉生效。
+  **别再在帧内 solve 传长期 LayoutCache**，除非 libliui 把通道值纳入缓存 key。
+- Mini 真实合成器手测：用户确认通过，文档移除该待办（只剩右键菜单 / 命令入口）。
+- 验证：selftest 78 行（27 诊断）；lap_smoke 77 项；probe golden 18 cases；12 个 smoke；
+  真实启动 LAP 截图盘面 min L=21（修前 104）。
 
 ## 本项目踩过的坑
 

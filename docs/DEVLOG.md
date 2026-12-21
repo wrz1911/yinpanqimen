@@ -91,6 +91,7 @@
 | 69 | C1 单实例激活（state_dir/instance.sock，第二实例退出，主实例 request_activation）；C2 历史日期范围过滤 from/to（本地 + HTTP）；C3 核对 Qt 玄女/金口诀帮助内容并标记为按用户决定采用 | app 构建 / selftest / 新 single_instance_smoke / auth_history_smoke / probe mingli/history/xinpan/golden；libqimen ctest | 单实例不转发第二实例参数；C2 离线队列/冲突合并/增量/本地并发容错未做；C3 不再重写文案 |
 | 70 | C2 历史生产化增量：updated_at + since 增量过滤（本地/HTTP/SQLite）；服务端按签名原子 upsert（unique=1，保留 favorite、空 note 回退）；HttpHistorySource 持久化 outbox（断线写入入队，下次请求 flush）；本地历史写路径 flock；新增 offline_outbox_smoke | app 构建 / selftest / offline_outbox_smoke / auth_history_smoke / async_history_smoke / remote_history_smoke / persistence_smoke / last_state_smoke / single_instance_smoke / probe history/mingli/golden；libqimen ctest | 增量无删除 tombstone；outbox 无后台定时重试、读取不回落缓存；单实例参数不转发；TLS 自动握手未测 |
 | 71 | 前端接后端第 68–70 轮：命理「大运·流年」按 MingLiTable 改列式表格（横向滚动、点大运列/流年复用 drill.pick，年份 id 带列号；替换旧大运/流年网格）；历史弹层日期范围筛选 UI（from/to 编辑校验 + 清除，HistoryListQuery.from/to）；确认 C1 单实例 / C3 文案无需前端改动 | app selftest 78 行（27 诊断）/ lap_smoke 77 项 / probe golden 18 cases / popups / mingli / terms / history / xinpan / 12 个 smoke（含 offline_outbox、single_instance）/ libqimen ctest（后端） | 列式表横向滚动靠滚轮、无滚动条；增量 since/outbox 前端未加额外 UI（后端自动） |
+| 72 | 修盘面发灰：帧内 solve 不再复用 LayoutCache（缓存键不含动画通道值，ResolvedStyle 被冻在首帧 opacity；hover/press/淡入/淡出随之恢复）；Mini 真实合成器手测由用户确认通过，文档移除该待办 | selftest 78 行（27 诊断）/ lap_smoke 77 项 / probe golden 18 cases / popups / mingli / history / xinpan / 12 个 smoke；真实启动 LAP 截图盘面 min L=21（修复前 104）、--stats 帧耗时约 1ms | libliui LayoutCache 与通道缓存问题记在 FRAMEWORK-NOTES，未改 libliui |
 
 ## 现在的规模
 

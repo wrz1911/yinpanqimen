@@ -371,5 +371,13 @@ C3 玄女文案、B3 后端 MingLiTable、D 组 libliui 4 项。
 
 剩余：C2 删除 tombstone / outbox 后台定时重试 / 读取离线回退 / TLS 自动握手测试；
 C1 第二实例参数转发与真实合成器手测；D 组 libliui 4 项；`Layout::shrink_text`；
-Mini 右键入口与真实合成器手测。
+Mini 右键入口（真实合成器手测已由用户确认通过）。
+
+## 15. 第 72 轮：修真实启动盘面发灰
+
+`board.fade`（及 hover/press/淡入淡出等通道动画）的 `opacity_channel` 值更新不触发 Scene
+重建；帧内 solve 复用长期 `LayoutCache`，而缓存键不含通道值 → `ResolvedStyle` 被冻在首帧
+（`board.fade` opacity≈0.885）→ 真实启动盘面一直蒙灰。修复：帧内 solve（及 refresh_world）
+不传 layout_cache（solve ≈1.0 ms）。`--screenshot` / 自测原本不走动画路径不受影响。
+libliui 侧缓存与动画通道问题记在 FRAMEWORK-NOTES。Mini 真实合成器手测由用户确认通过。
 
