@@ -148,12 +148,10 @@ Mini 模式、设置弹层、历史弹层（搜索 + 分页）、存盘 / 导出
 
 | 项 | 现状 |
 |---|---|
-| 历史服务生产化 | 本地 `HistoryStore` 与 HTTP + SQLite `HttpHistorySource` 都已接；token / TLS / 分页 / 搜索 + 前端搜索分页已做；仍缺离线队列、冲突合并、增量同步、日期范围过滤（服务端 `from/to`）。**多用户隔离不做**（用户决定：单人排盘应用） |
-| 请求参数持久化 / 恢复 | 已接（第 55 轮）：`<state-dir>/last.json` 正常退出保存、启动恢复；显式 CLI 状态参数跳过；`export_dir` / `history_url` 随它，token 不落盘 |
-| 心盘 overlay 跨启动 | 会话级 `ChartSession` 已接；命理 request 随 `last.json`；跨启动心盘 overlay 待补 |
-| 命理数据补全 | `MingLiSource` 已给大运 / 流年 / 流月 / 流日 / 流时；`MingLiHourView` 无选中项、流日跨月日号重号待后端按完整日期处理 |
-| 释义补全 | 中宫 `gong:5` 与 14 个长生组合别名已补；玄女说明待重写，其余 content 键按前端反馈补 |
-| 命理列式表格（B3） | 用户 2026-12-21 决定交后端：`MingLiSource` 提供「大运·流年」列式数据模型（列 = 大运起始年 / 年龄 / 干支；行 = 流年 / 年龄 / 十神 / 神煞 + 选中态），前端再按接口画；当前是网格 + 下钻列表 |
+| 历史服务生产化剩余 | 本地 `HistoryStore` 与 HTTP + SQLite `HttpHistorySource`；元数据 / 筛选 / 分页 / 导入导出 / 存档 / 去重 / 50 条 / 日期过滤已做；仍缺离线队列、冲突合并、增量同步、本地目录并发与损坏容忍。**多用户隔离不做**（单人排盘应用） |
+| C1 单实例 | 第 69 轮已做 `state_dir/instance.sock` + `request_activation`；待第二实例参数转发与真实合成器最小化恢复手测 |
+| C3 玄女/金口诀内容 | 用户 2026-12-21 决定采用 Qt 原文，`xuannv.txt` / `jinkou.txt` 已接入 `help:`；不再列为重写待办 |
+| 命理列式表格（B3） | 后端 `MingLiTable` + `MingLiSource::table` 已做（第 68 轮）；前端尚未改列式布局，当前仍是网格 + 下钻列表 |
 | Mini 模式 | 后端契约 + 前端界面完成；已用 LAP 注入 `double_click` 验证切换，剩余真实合成器 / 鼠标手测 |
 
 ### D. 未验证项

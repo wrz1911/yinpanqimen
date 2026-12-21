@@ -101,10 +101,10 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 
 1. **历史服务生产化剩余项**。第 62 轮已补元数据（title/note/favorite）、盘型过滤、
    `update_meta` / `clear` / 历史 JSON 导入导出 / `.qimen` 存档、`save_unique` 去重与
-   50 条 trim；仍缺离线队列、冲突合并、增量同步、日期范围过滤（服务端
-   `from/to`）与本地目录并发 / 损坏容忍度。前端历史 UI 尚未接这些接口（第 64 轮起
-   已接元数据/筛选/清空/导出导入/存档）。**多用户隔离 / 多租户不做**：用户明确这是
-   单用户排盘程序。
+   50 条 trim；第 69 轮加日期范围过滤（`from`/`to`，本地 + HTTP）。仍缺离线队列、
+   冲突合并、增量同步与本地目录并发 / 损坏容忍度。前端历史 UI 已接元数据/筛选/清空/
+   导出导入/存档（第 64 轮）；日期范围 UI 可直接用 `HistoryListQuery.from/to`。
+   **多用户隔离 / 多租户不做**：用户明确这是单用户排盘程序。
 2. **释义/详解**。第 62 轮已扩展 `TermSource`（geju / wu_cheng / shi_shen /
    na_yin / shen_sha / blocks / help:jinkou）；前端第 64 / 66 轮已接完整详解、十神/纳音/
    神煞点击。`xuannv.txt` / `jinkou.txt` 按用户 2026-12-21 决定使用 Qt 原文，视为完成。
