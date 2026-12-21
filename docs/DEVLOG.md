@@ -86,6 +86,7 @@
 | 64 | 前端 Qt 缺口收口 A1–A9 + A11：存盘对话框（标题/备注、去重）、收藏/备注/筛选/清空、历史 JSON 与 .qimen 存档导入导出、宫位完整详解页签 + 武称 + blocks 排版（右键宫位入口）、坤 2 取局；文本编辑统一 text_focus/text_buffer | 7 个 smoke 适配对话框流程；settings_smoke 适配去重；selftest 50 行（22 项诊断）；lap_smoke 44 项；probe golden 13 cases / popups；LAP 手测各新控件 | 历史/存档导入导出走导出目录固定文件名（无文件选择框）；libliui 无字重，粗体用 accent 近似；A10 / A12–A16 仍待排 |
 | 65 | B 组按用户决定收口：左栏 6 个线稿图标（Canvas 叶子）、右栏页签（详情/移星换斗/向角度选局/金口诀/命理）+ 卡片 ▼/▶ 折叠、Qt 着色口径（四害自定义色 sihai.* / 人八神水 / 地八神土 / 玄女与四维字金 / 外圈地支五行 / 图例）、顶部时间下拉（A12，年 1900–2100）；B3 列式表格交后端；修长 LAP 会话退出卡住（agency 泵停止标记） | selftest 56 行（26 项诊断）；lap_smoke 52 项；probe golden 17 cases / popups；10 个 smoke 全过；LAP 手测/截图 | 时间下拉是居中弹层不是 popover；B3 待后端 MingLiTable；A10/A13–A16 仍待排 |
 | 66 | A 组前端剩余项：命理十神/纳音/神煞术语点击（A10）、快捷键（A13：方向键步进/Ctrl+S/Ctrl+H/Esc 退出 Mini 与关弹层）、关于弹层 + 配置/历史路径（A14）、窗口尺寸跨启动 window.json（A15）、流月列表节气名+日期（A16）；根因修复 agency 泵饿死主循环（tick 单飞 pending） | selftest 72 行（27 项诊断）；lap_smoke 64 项；probe golden 18 cases / popups；10 个 smoke；窗口尺寸 LAP 手测 | 窗口尺寸文件是前端自有 window.json（不改后端快照）；Ctrl 组合键只由 LAP 注入验证，真实合成器按键未手测 |
+| 67 | 新增 `docs/BACKEND-HANDOFF.md` 后端交接书（状态基线、按优先级的后端待办 B3/C1/C2/C3、接口约定、验证命令、明确不做、已知限制与坑）；README / HANDOVER §0 §8 / AGENTS 文档地图挂链 | 文档核对 + 链接检查（无代码改动） | 交接书是当前快照；后端待办的细节以 HANDOVER §4 与 QT-PARITY-AUDIT 为准 |
 
 ## 现在的规模
 

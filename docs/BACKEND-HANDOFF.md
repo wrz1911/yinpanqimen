@@ -1,0 +1,230 @@
+# 后端交接书：yinpanqimen（2026-12-21，第 67 轮）
+
+> 给接手后端的人 / Agent。当前前端已经把所有"画"的活和前端能补的接口消费都做完了；
+> 下面是你接下来要做的事、哪些约定不能破、怎么验证。
+> 仓库：`~/jing/yinpanqimen`（GitHub `wrz1911/yinpanqimen`），提交 `e5f5c13`。
+> 背景与细节：[HANDOVER.md](HANDOVER.md)、[DEVLOG.md](DEVLOG.md)、
+> [QT-PARITY-AUDIT.md](QT-PARITY-AUDIT.md)、[AGENTS.md](../AGENTS.md)。
+
+## 0. 一句话
+
+前端已完成 Qt 差距扫描里的 **A 组 16 项 + B 组按用户决定 6 项**（A1–A16 全部落地，
+B1/B2/B4/B5 已对齐、B6 保留我们的、B3 交后端）。剩下的待办都是后端 / 内容 / libliui
+的事，**前端侧已无纯前端缺口**（只有两个可选项，见 §6）。
+
+验证基线（提交 `e5f5c13` 上实测）：
+
+- `--selftest` **72 行 ok**（含 27 项场景诊断）
+- `scripts/lap_smoke.py` **64 项 PASS**
+- `probe golden` **18 cases × 3 档尺寸 0 诊断**；`probe popups` 通过
+- `persistence / settings / last_state / xinpan_persist / font_history /
+  remote_history / auth_history / async_history / atspi / lap_events` 全过
+
+## 1. 你要做的（按优先级）
+
+### P0 — B3：命理「大运 · 流年」列式表格模块（用户 2026-12-21 明确交后端）
+
+Qt 版是列式表格：**列 = 大运**（小运 + 各步大运：起始年 / 干支 / 十神 / 年龄范围），
+每列下面挂**流年**（年份 / 干支 / 岁数 / 十神 / 神煞），并带选中列 / 选中流年。
+前端用 libliui 的 Scene 很难做这套列式数据组织和列式排版，用户决定由后端出模块。
+
+请在 `libqimen` 的 `qimen::analysis` 里加列式模型，并通过 `MingLiSource`
+（`src/backend.hpp`，后端 owned）暴露给前端。建议形状（可调整，但要一次给全）：
+
+```cpp
+struct MingLiTableYear {
+    int year = 0;
+    std::string gan_zhi;
+    int age = 0;
+    std::string ten_god;
+    std::vector<std::pair<std::string, std::string>> shen_sha; // 名称, 吉凶
+    bool selected = false;
+};
+struct MingLiTableColumn {
+    int column = 0;       // 0 = 小运，1..9 = 第 n 步大运
+    int start_year = 0;
+    std::string gan_zhi;  // 大运干支
+    int start_age = 0;
+    int end_age = 0;
+    std::vector<MingLiTableYear> years;
+    bool selected = false;
+};
+struct MingLiTable {
+    std::vector<MingLiTableColumn> columns;
+    int selected_dayun = 0;
+    int selected_year = 0;
+};
+```
+
+- 数据来源可复用现有 `MingLiData` / `MingLiViewData`（大运、流年、流月、流日已经齐），
+  只是按「列为大运、行/格为流年」重新组织。
+- 前端现在用**网格 + 下钻列表**（`side.pan` 命理卡 + `mingli.drill` 区）显示同样的内容，
+  新接口来后前端改成列式表格（可横向滚动）；**改前端是下一步，你只需给模型 + 接口**。
+- 验收：`MingLiSource` 有 `table(...)`（或等价）；用现有测试风格给单测；在
+  `MingLiTable` 里选中态与大运/流年选择一致（和 `MingLiQuery` 的 `dayun/year` 对齐）。
+
+### P1 — C1：单实例 / 桌面激活
+
+现状：每次启动都是新窗口，不激活旧窗口。Qt 版有 `InstanceServer`（sd-varlink）。
+建议后端/桌面服务层实现单实例：第二实例把激活请求（+ 参数）交给主实例后退出；
+主实例收到后 present / 恢复窗口。前端侧当前**没有接收激活回调的入口**——接口定了以后
+前端再加一个 `activate` 回调（窗口 `present` 之类，libliui 若无接口需要它配合）。
+
+### P1 — C2：历史服务生产化剩余项
+
+第 62 轮已补：元数据（title/note/favorite）、盘型过滤、`update_meta` / `clear` /
+历史 JSON 导入导出 / `.qimen` 存档、`save_unique` 去重 + 50 条 trim、HTTP PATCH/DELETE。
+仍缺（按建议顺序）：
+
+1. **日期范围过滤**：服务端 `from/to`（`GET /v1/history?from=&to=`）+ 前端在历史弹层
+   加日期筛选 UI（前端加 UI 很简单，接口给了就做）。
+2. **增量同步 / 冲突合并**：当前是整表 list/load；若要跨设备/离线，需要版本号或
+   `updated_at` 与合并策略。
+3. **离线队列**：远端不可达时的暂存与重试（前端现在表现为 notice + 重试按钮；
+   队列放在后端/服务层）。
+4. **本地目录并发 / 损坏容忍度**：`HistoryStore` 单写者假设、写坏文件回退。
+5. 参考服务：`scripts/history_server.py`（HTTP + SQLite）；`HistorySource` 接口在
+   `src/history.hpp`（后端 owned）。
+
+**多用户隔离 / 多租户明确不做**（用户决定：单人排盘程序，2026-12-21）。
+
+### P2 — C3：玄女说明与其余释义键
+
+- `assets/help/xuannv.txt` 仍抄自 Qt 版，需要重写；`jinkou.txt` 同目录。
+- `TermSource` 其余 content 键按前端反馈补（`shi_shen:` / `na_yin:` / `shen_sha:` /
+  `wu_cheng:*` / `geju:` / `gong:` / `stage:` / `help:` 都已在前端接上）。
+- 这条偏内容层，谁有空谁做；前端不需要改代码（除非内容需要新结构，走 `TermEntry.blocks`）。
+
+## 2. 明确不做（用户决定，别再排进待办）
+
+| 项 | 决定 |
+|---|---|
+| 真太阳时 / 时区换算 | **不做**，按输入的时辰 / 本地时间（`request.time`） |
+| 多用户 / 多租户 | **不做**，单人排盘程序 |
+| 主题选项改用 Qt 三选（跟随系统 / 象牙白 / 暗夜黑） | **不做**，保留前端现有浅色 / 深色 / contrast + `--accent`/`--brand`/`--theme-file` |
+| B 组其余已定事项 | B1 图标对齐 Qt、B2 页签 + 折叠用前端实现、B4 配色按 Qt 口径、B5 时间下拉（A12 随之完成） |
+
+## 3. 接口与约定（前端已接入的部分，改动请同步）
+
+后端 owned 文件：`src/backend.hpp`、`src/history.hpp/.cpp`、`src/history_http.hpp/.cpp`、
+`src/terms.hpp/.cpp`（以及 `~/jing/libqimen`）。前端 owned：`src/main.cpp`、`src/scene.cpp`、
+`src/view.hpp`、`src/leaves.cpp`、`src/palette.hpp` 等。**新增字段请保持旧数据可读**
+（`last.json` / 历史记录 / `.qimen` 存档都按 `ViewSnapshot version = 1` 解析）。
+现有 smoke 脚本在 `scripts/`，改接口后请以它们为回归基线。
+
+### 3.1 ViewSnapshot 与文件布局
+
+- `<state-dir>/last.json`：最近一次状态（`save_snapshot_file` / `load_snapshot_file`）；
+  正常退出或关闭窗口时写；显式 CLI 状态参数时跳过恢复。
+- `<state-dir>/history/*.json`：本地历史（`HistoryStore`，`default_state_dir()` 定默认目录）。
+- `<state-dir>/exports/`：默认导出目录（或 `--export-dir`）。
+- `<state-dir>/window.json`：**前端自有**（2026-12-21 第 66 轮，A15）——两整数文本
+  `宽 高`（正常窗口尺寸；不放进 `ViewSnapshot`、不参与历史去重；`--size` / 自测 / 截图
+  不读不写）。不需要后端处理。
+- 固定文件名：历史导出 `<导出目录>/qimen-history.json`、当前盘存档
+  `<导出目录>/chart.qimen`（没有文件选择框，提示里会带路径）。
+- 历史去重：`history_signature(snapshot)` 只看请求 + 选项 + 心盘 overlay，**与窗口尺寸 /
+  主题 / 字体无关**；前端「存盘」按钮走 `save_unique`（同签名替换、保留 note/favorite、
+  上限 50）。存盘对话框（标题 / 备注）在 `HistorySaveDraft`，标题留空用自动标题。
+- overlay：`ViewSnapshot.xinpan`（`XinPanOverlay`）+ 第 61 轮的跨启动重放（`last.json`）。
+
+### 3.2 HistorySource（`src/history.hpp`）
+
+前端已用：`save` / `save_unique` / `list` / `list_page(HistoryListQuery{query,limit,
+offset,pan_type})` / `load` / `remove` / `update_meta(id, HistoryMeta{title,note,favorite})` /
+`clear(optional<PanType>)` / `export_json()` / `import_json(text)` / `trim(50)` /
+`history_signature` / `archive_json` / `parse_archive` / `default_state_dir`。
+
+- HTTP 后端（`HttpHistorySource`）是同步阻塞接口；前端一律放 `history_worker` 线程 +
+  `history_generation` 作废机制，主线程不直接调。
+- 本地 `HistoryStore` 走同步路径；远端走 worker。
+- 过滤 `pan_type` 用 `HistoryListQuery::pan_type`（前端盘型筛选循环 全部→六盘型→全部）。
+- 清空范围跟筛选（`clear(pan)`），前端有二次确认行。
+
+### 3.3 TermSource（`src/terms.hpp`）与 `TermEntry`
+
+前端已用键：`shen:`、`xing:`、`men:`、`gan:`、`gong:`、`stage:`、`geju:`、
+`shi_shen:`、`na_yin:`、`shen_sha:`、`wu_cheng:{shen,xing,men,gan_ke_ying,san_qi}:<name>`、
+`help:xuannv` / `help:jinkou`。`TermEntry.blocks`（numbered / paragraph / gap）在术语
+弹层和宫位完整详解里都按编号块渲染；`TermSpan.bold` 前端用强调色近似（libliui 无字重）。
+`help:` 读 `assets/help/<name>.txt`（编译期 `YINPANQIMEN_HELP_DIR`）。
+
+### 3.4 MingLiSource / MingLiViewData（前端已用字段）
+
+- `MingLiQuery{dayun, year, month, day, day_index, hour}`；`MingLiSource::view(chart, query)`。
+- 命理卡用 `ChartData::ming_li`（`MingLiData`）：`name/gender/zodiac`、`ten_gods[4]`、
+  `hidden_stems[4]`、`na_yin[4]`、`stage[4]`、`self_sit[4]`、`kong[4]`、`pillar_shen_sha[4]`、
+  `shen_sha`、`tai_yuan(+_na_yin)`、`ming_gong(+_na_yin)`、`shen_gong(+_na_yin)`、
+  `wang_xiang`、`si_ling`、`qi_yun_desc`、`da_yun`、`liu_nian`。
+- 下钻用 `MingLiViewData`：`dayun.{dayuns,visual_yun,selected_year,years[],qi_yun_note}`、
+  `month->{months[] (solar_m, gz, jie, jie_m, jie_d), selected_month}`、
+  `day->{days[] (m, d, gz), selected_day_index}`、`hour`（选中项 / 流时）。
+- 十神 / 纳音 / 神煞点击走术语弹层（`shi_shen:` / `na_yin:` / `shen_sha:`，A10 第 66 轮已接）；
+  键已留好，内容你补。
+
+### 3.5 XinPanSource
+
+- `kun2_options(bool is_yin)` 返回两选项（`2局 → 戊X` / `5局 → X戊`），前端在坤 2 布盘
+  卡片里画两个 chip（`ctl.xinpan.kun2.0/.1`），点选填 `earth_stem` / `earth_stem2`。
+- `fill(XinPanFillInput)` 用于「推算全盘」；`remember` / `forget` / `fetch` 与 overlay
+  持久化沿用第 61 轮实现。
+
+## 4. 验证与复现
+
+```sh
+cd ~/jing/yinpanqimen
+cmake --build build -j 8
+export WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000
+./build/yinpanqimen --selftest --quit-after-ms 30000    # 期望 selftest PASS（72 行 ok / 27 诊断）
+python3 scripts/lap_smoke.py                            # 期望 64 项 PASS
+./build/yinpanqimen_probe golden                        # 18 cases × 3 档，0 诊断
+./build/yinpanqimen_probe popups                        # 0 诊断
+./build/yinpanqimen_probe terms                         # TermSource 键
+for s in persistence settings last_state xinpan_persist font_history \
+         remote_history auth_history async_history atspi lap_events; do
+  python3 scripts/${s}_smoke.py
+done
+```
+
+改了布局 / 弹层结构后：`./build/yinpanqimen_probe golden --write` 更新
+`tests/golden/layout.json`（探针主题已带 `brand` + `sihai.*` 自定义色，新增自定义色请同步）。
+`probe` 模式：`align app bench popups golden mingli xinpan terms history`。
+历史后端参考服务：`python3 scripts/history_server.py`（HTTP + SQLite）。
+
+## 5. 环境与构建
+
+- Arch Linux / Wayland（`WAYLAND_DISPLAY=wayland-1`、`XDG_RUNTIME_DIR=/run/user/1000`
+  需在每条 shell 里 export）；systemd 管理服务。
+- C++26 硬基线（`src/baseline.hpp` 强制包含；Clang 23，`-O3 -march=native`）；
+  libliui 巽为风在 `~/jing/libliui`（未安装，CMake 手工 imported target，只读引用）；
+  libqimen 在 `~/jing/libqimen`（`scripts/build-deps.sh` 可重建成 `_prefix`）。
+- HTTP 历史后端需要系统 libcurl（`find_package(CURL REQUIRED)`）。
+- Qt 参考版在 `~/jing/yinpanqimen-qt`（`build/app/qimen_app`，Wayland 原生；可用来对照）。
+
+## 6. 已知限制 / 未验证（前端侧）
+
+- 快捷键 Ctrl+S / Ctrl+H 由 LAP 注入验证过；**真实合成器上的 Ctrl 组合键与方向键未手测**
+  （方向键需无弹层 / 非编辑态；编辑框与时间下拉优先吞键）。
+- Mini 的右键菜单 / 命令入口未加；真实鼠标双击与合成器约束手测未做（LAP 注入过）。
+- `Layout::shrink_text` 字号自适应未接（libliui 侧能力确认后前端可加，最小尺寸仍 1024×680）。
+- 历史 / 存档导入导出是固定文件名（`qimen-history.json` / `chart.qimen`），没有文件选择框。
+- 时间字段是「值 + ▾」chip，选项面板是居中弹层（不是贴字段的 popover）。
+- D 组 libliui 缺口（需框架侧）：自动动画时钟、任意字体族 / 每 glyph face、毛玻璃、
+  更多 ui 控件。
+- 坑（前车之鉴，详见 HANDOVER §6）：`act` 返回 ok ≠ 生效；LAP 截图可能滞后（以
+  `observe.snapshot` 为准）；多实例别共用 `--agency` socket；LAP 下动画时钟是 World 时间；
+  **agency 泵此前每 16ms 无脑 `post(agency_tick)` 会饿死主循环（帧 / 窗口事件 / 退出）——
+  第 66 轮改成同一时刻最多挂一个 tick（`agency_tick_pending`）+ 退出先 `stopping` 停泵**，
+  改这块代码时别退回旧写法。
+
+## 7. 文档地图
+
+| 文档 | 内容 |
+|---|---|
+| [README.md](../README.md) | 界面、构建、节点 id、LAP、验证入口 |
+| [HANDOVER.md](HANDOVER.md) | 交接心得：边界、坑、后端待办、逐轮交接（§13 第 65 轮、§14 第 66 轮） |
+| [DEVLOG.md](DEVLOG.md) | 每轮做了什么 / 怎么验证 / 踩到什么（到第 66 轮） |
+| [QT-PARITY-AUDIT.md](QT-PARITY-AUDIT.md) | Qt 对照与 A/B/C/D 缺口状态（§10 为第 66 轮） |
+| [FRAMEWORK-NOTES.md](FRAMEWORK-NOTES.md) | 巽为风 / LAP 能力边界与缺口清单 |
+| [USAGE-NOTES.md](USAGE-NOTES.md) | 仍然有效的问题与结论 |
+| [AGENTS.md](../AGENTS.md) | 项目记忆：用户决定、环境、踩坑 |

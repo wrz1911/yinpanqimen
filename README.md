@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，A 组前端缺口收口（2026-12，第 66 轮：命理十神/纳音/神煞术语点击、快捷键、关于与路径、窗口尺寸恢复、流月节气）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [交接心得](docs/HANDOVER.md)。
+**阶段：** 界面完成，A 组前端缺口收口（2026-12，第 66 轮：命理十神/纳音/神煞术语点击、快捷键、关于与路径、窗口尺寸恢复、流月节气）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [后端交接书](docs/BACKEND-HANDOFF.md)（背景见 [交接心得](docs/HANDOVER.md)）。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -377,6 +377,7 @@ MIT，见 [LICENSE](LICENSE)。
 
 | 文档 | 内容 |
 |---|---|
+| [docs/BACKEND-HANDOFF.md](docs/BACKEND-HANDOFF.md) | **后端交接书**（第 67 轮）：要做什么（B3 列式表格 / C1 单实例 / C2 历史服务 / C3 文案）、接口约定、验证基线、明确不做 |
 | [docs/HANDOVER.md](docs/HANDOVER.md) | 交接心得：边界、后端待办、libliui 三个新接口、最容易踩的坑 |
 | [docs/USAGE-NOTES.md](docs/USAGE-NOTES.md) | 仍然有效的问题与结论（按轮次） |
 | [docs/history/README.md](docs/history/README.md) | 历史归档：已修条目、libliui B-703…B-737 采用记录、第 21–43 轮记录 |

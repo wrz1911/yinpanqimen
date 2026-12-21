@@ -17,7 +17,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零）；HTTP 历史操作异步化；Mini 可双击中宫或点工具栏按钮切换 |
 | 验证 | `--selftest` 72 行 ok（含 27 项场景诊断）、`scripts/lap_smoke.py` 64 项、`persistence/font/remote/async/settings/last_state/xinpan_persist/auth/atspi/lap_events smoke`、`probe mingli|xinpan|terms|history|popups|golden`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；存盘 / 历史有本地 `HistoryStore` 与 HTTP + SQLite 实现 |
-| 后端待办 | 历史服务生产化（离线队列 / 冲突合并 / 增量同步 / 日期范围过滤）、玄女说明重写、桌面服务与前端接新接口；多用户隔离不做（单人排盘应用） |
+| 后端待办 | 完整交接清单见 [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md)（第 67 轮）：B3 命理列式表格（`MingLiTable`）、C1 单实例 / 桌面激活、C2 历史服务生产化（离线队列 / 冲突合并 / 增量同步 / 日期范围过滤）、C3 玄女说明重写与释义；多用户隔离不做（单人排盘应用） |
 | libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–56 轮采用 libliui B-703…B-737，逐轮记录在 [history/](history/README.md)（总表 [LIBLIUI-2026-12-21.md](history/LIBLIUI-2026-12-21.md)） |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径；LAP 开启后动画时钟是 World 时间 |
 
@@ -201,6 +201,7 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 
 | 文档 | 内容 |
 |---|---|
+| [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md) | 后端交接书（第 67 轮）：按优先级列待办、接口约定、验证基线、明确不做 |
 | [README.md](../README.md) | 界面结构、构建、接口、稳定节点 id、LAP、验证 |
 | [USAGE-NOTES.md](USAGE-NOTES.md) | 仍然有效的问题与结论（按轮次；已修条目在 history/） |
 | [history/README.md](history/README.md) | 已修条目、libliui B-703…B-737 采用记录（31 篇 + 总表 + 逐轮追加）、第 21–43 / 44–59 轮记录、AGENTS 逐轮小节、Mini 契约 |
