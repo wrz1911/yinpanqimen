@@ -17,9 +17,9 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 | 界面 | 六种盘型、顶部信息区、九宫、盘外带、工具列、右栏卡片、术语弹层、心盘布盘编辑器、移星换斗、命理与穿壬参数、主题切换、圆角窗口与外框阴影——都画完了；工具栏四个功能按钮统一为 ui chip |
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零） |
 | 验证 | `--selftest` 36 行 ok（含 13 项场景诊断）、`scripts/lap_smoke.py` 30 项、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
-| 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则、历史、持久化都在后端 |
-| 后端待办 | 存盘 / 导出 / 历史、请求参数持久化、命理流月流日下钻、（需要先画界面的）Mini 模式与设置面板、释义补全 |
-| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–43 轮采用 B-703…B-734，逐轮记录在 [history/](history/README.md)；第 44 轮因能力补齐解锁的项见 §9；第 45 轮节点级缩放见 §10 |
+| 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；本地存盘 / 历史是 `HistoryStore` 最小实现 |
+| 后端待办 | 服务端持久化 / 同步、请求参数跨设备、命理流月流日下钻、（需要先画界面的）Mini 模式与设置面板、释义补全 |
+| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–43 轮采用 B-703…B-734，逐轮记录在 [history/](history/README.md)；第 44 轮因能力补齐解锁的项见 §9；第 45 轮节点级缩放见 §10；第 46 轮 LAP host-only / 事件订阅见 §11；第 47 轮本地存盘 / 历史 / 导出见 §12 |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径；LAP 开启后动画时钟是 World 时间 |
 
 ## 1. 先跑通（十分钟）
@@ -52,7 +52,8 @@ python3 scripts/lap_smoke.py                              # 期望：全部通�
 | 过渡动画、主题、窗口装饰 | —— |
 
 `src/main.cpp` 里的 sink 是演示用 mock：收到意图只改 `ViewState`、不含业务；
-`activate`（存盘 / 导出 / 历史）只打印"后端未接"。`window_control` 不走 sink，
+`activate` 的存盘 / 导出 / 历史接到本地 `HistoryStore`；其余动作仍只改
+`ViewState`。`window_control` 不走 sink，
 由宿主直接调窗口接口。
 
 ## 3. 三个接口
@@ -96,19 +97,16 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 
 ## 4. 后端待办（建议顺序）
 
-1. **存盘 / 导出**。`ctl.action.<save|export|history>` 发 `Intent::activate`。
-   存盘要落的是 `ViewState::request`（`qimen::ChartDataOptions`）+ `jinkou_difen` +
-   `rotation` + 工具列开关 + 主题 + 选中宫。导出可以直接用宿主的帧捕获
-   （`--screenshot` / `render.snapshot` 已经在）。
-2. **历史**。前端只有按钮，没有列表。要先定一个 `HistorySource`（列表 + 读一条 +
-   删除），前端再画列表与恢复；恢复就是把第 1 条那份参数写回 `ViewState`。
-3. **命理流月 / 流日下钻**。libqimen 有现成的
+1. **存盘 / 导出 / 历史**已做本地最小实现：`HistoryStore` 存 version 1 JSON，
+   历史弹层可恢复 / 删除，导出用宿主的帧捕获写 PNG；`--state-dir` 控制目录。
+   仍需后端补的是跨设备同步、服务端存储与真正的业务历史。
+2. **命理流月 / 流日下钻**。libqimen 有现成的
    `analysis::build_mingli_view(chart, dayun, year, month, …)`
    （`include/qimen/analysis/mingli_view.h`）；前端现在只有四柱、大运、流年的静态表。
-4. **Mini 模式、设置面板**。界面还没画，需要前端先画，再接后端。
-5. **释义补全**。哪些键后端给不出内容，前端会显示"暂无释义"；玄女说明目前抄自
+3. **Mini 模式、设置面板**。界面还没画，需要前端先画，再接后端。
+4. **释义补全**。哪些键后端给不出内容，前端会显示"暂无释义"；玄女说明目前抄自
    Qt 项目。
-6. **LAP**：`time.control`、AT-SPI、host-only 静态信息与事件订阅均已接入；
+5. **LAP**：`time.control`、AT-SPI、host-only 静态信息与事件订阅均已接入；
    host-only 与事件订阅由第 46 轮的两个 smoke 脚本验证。
 
 ## 5. libliui 侧：三个新接口（已提交 `be8f273`）
@@ -173,7 +171,7 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 |---|---|
 | [README.md](../README.md) | 界面结构、构建、接口、稳定节点 id、LAP、验证 |
 | [USAGE-NOTES.md](USAGE-NOTES.md) | 仍然有效的问题与结论（按轮次；已修条目在 history/） |
-| [history/README.md](history/README.md) | 已修条目、libliui B-703…B-735 采用记录（24 篇 + 总表 + 逐轮追加）、第 21–43 轮记录 |
+| [history/README.md](history/README.md) | 已修条目、libliui B-703…B-735 采用记录（25 篇 + 总表 + 逐轮追加）、第 21–43 轮记录 |
 | [DEVLOG.md](DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [FRAMEWORK-NOTES.md](FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
 | [AGENTS.md](../AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |
@@ -214,7 +212,7 @@ backdrop 模糊）、求解器自动动画时钟、任意字体家族 / 每 glyp
 - 应用按钮（chip / 工具按钮 / 窗口按钮）通过 `scale.press` 通道做 0.975 的
   按压缩放；`make_chip`、工具栏 ui chip 和按钮均接入。
 - 本轮同时修正第 44 轮文档残留（README 阶段与旧计数、frame_generation 描述、
-  DEVLOG 规模数字、HANDOVER 归档篇数）；第 46 轮后 history 采用记录为 24 篇。
+  DEVLOG 规模数字、HANDOVER 归档篇数）；第 47 轮后 history 采用记录为 25 篇。
 - 验证：libliui `core.xun` / `core.xun_json` / `core.xun_draw`；应用
   `--selftest` 36 行 ok（13 项场景诊断）、`lap_smoke.py` 30 项 PASS。
 
@@ -228,3 +226,15 @@ backdrop 模糊）、求解器自动动画时钟、任意字体家族 / 每 glyp
   `observe.subscribe` 的 `node.changed` 通知。
 - 验证：AT-SPI host-only smoke 通过，LAP event smoke 通过，默认 selftest
   36 行 ok，lap_smoke 30 项 PASS。
+
+
+## 12. 第 47 轮交接（2026-12-21，本地存盘 / 历史 / 导出）
+
+- `src/history.{hpp,cpp}` 新增 `HistoryStore`：version 1 JSON，一条一个文件，
+  目录由 `--state-dir` 指定；默认 XDG_STATE_HOME 或 ~/.local/state。
+- `ctl.action.save`、`ctl.action.history`、`ctl.action.export` 接入；历史弹层
+  支持点击标题恢复、删除条目；恢复后主题按 `theme_text` 重建。
+- 导出路径 `<state-dir>/exports/yinpanqimen-<时间>.png`；脚本
+  `scripts/persistence_smoke.py` 覆盖保存→恢复→删除→导出。
+- 验证：persistence smoke、默认 selftest 36 行 ok、lap_smoke 30 项 PASS。
+- 边界：字体设置不进入快照；无排序 / 搜索 / 撤销；无服务端同步。

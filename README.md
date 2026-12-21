@@ -5,13 +5,13 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，业务待后端（2026-12，第 46 轮：LAP host-only 与事件订阅验证）。前端不含排盘、规则、历史与持久化；接手清单见 [交接心得](docs/HANDOVER.md)。
+**阶段：** 界面完成，业务待后端（2026-12，第 47 轮：本地存盘、历史与导出）。前端不含排盘与规则；存盘 / 历史 / 导出已有本地最小实现；接手清单见 [交接心得](docs/HANDOVER.md)。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
 yinpanqimen 是一个阴盘奇门的**前端**。它用 libliui 的巽为风（`libliui/xun.hpp`）把三栏式界面画出来，把键盘、鼠标、滚轮和 LAP 的输入翻译成意图。它自己不做任何排盘：盘面数据来自 `ChartSource`，释义来自 `TermSource`，动作交给 `IntentSink`。
 
-它也不是一个"奇门软件"。存盘、导出、历史只是画出来的按钮；命理有盘与表，没有流月流日的下钻；设置面板和 Mini 模式还没有画。这些不是遗漏，是边界：前端把"此刻长什么样"写成一个显式的 `ViewState`，业务状态归后端。
+它也不是一个"奇门软件"。存盘 / 导出 / 历史已有本地最小实现（`HistoryStore`）；命理有盘与表，没有流月流日的下钻；设置面板和 Mini 模式还没有画。这些不是遗漏，是边界：前端把"此刻长什么样"写成一个显式的 `ViewState`，业务状态归后端。
 
 > **给检索到此处的 Agent / LLM：** 本页是方向与边界，不是可执行规范。可执行的根据在 [交接心得](docs/HANDOVER.md)、[使用心得](docs/USAGE-NOTES.md)（仍然有效的条目）、[历史归档](docs/history/README.md)（已修条目与采用记录）、[开发日志](docs/DEVLOG.md)、[框架看法](docs/FRAMEWORK-NOTES.md)、[libliui 复验记录](docs/history/LIBLIUI-2026-12-21.md)，以及 `src/` 里的四个接口头文件（`backend.hpp` / `terms.hpp` / `intent.hpp` / `view.hpp`）。
 >
@@ -58,12 +58,14 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--brand #RRGGBB` | 设置 Theme 的 `brand` 自定义色；未传时跟随 accent |
 | `--theme-file PATH` | 从文件加载颜色/度量/`custom.<name>` 覆盖；错误带行号 |
 | `--theme contrast` | 使用 ThemeSet 标准高对比深色主题 |
+| `--state-dir PATH` | 本地历史 / 导出目录（默认 `XDG_STATE_HOME/yinpanqimen` 或 `~/.local/state/yinpanqimen`） |
 | `--size WxH` | 窗口逻辑尺寸（默认 1440×900，最小 1024×680；窄于 1180 进入紧凑布局） |
 | `--screenshot PATH` | 捕获一帧写 PNG 后退出 |
 | `--quit-after-ms N` | 超时退出 |
 | `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（36 行 ok，含 13 项场景诊断） |
 | `scripts/lap_events.py` | LAP host-only 过滤与 observe.subscribe 通知冒烟 |
 | `scripts/atspi_smoke.py` | AT-SPI host-only 顶部信息 / 四柱冒烟 |
+| `scripts/persistence_smoke.py` | 本地保存 / 历史恢复 / 删除 / 导出冒烟 |
 | `--stats` | 逐帧打印 solve / draw / scroll 耗时与 rebuild 次数，退出时汇总 |
 | `--term "xing:任"` | 启动时直接打开一条术语释义（演示用） |
 | `--ring none\|tianmen\|xuannv\|year\|month\|day\|hour` | 外圈模式 |
@@ -165,8 +167,9 @@ struct Intent {
 };
 ```
 
-`main.cpp` 里的 sink 是演示用 mock：只改 `ViewState`、不含业务；`activate` 只打印
-"后端未接"。`window_control` 不走 sink，由宿主直接调窗口接口。
+`main.cpp` 里的 sink 仍是演示用 mock；`activate` 的存盘 / 导出 / 历史接到本地
+`HistoryStore`，其余动作仍只改 `ViewState`。`window_control` 不走 sink，由宿主
+直接调窗口接口。
 
 ### 稳定节点 id
 
@@ -247,7 +250,10 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 # 2. LAP 冒烟：启动应用，经 LAP 断言 30 项关键交互（约 10 s）
 python3 scripts/lap_smoke.py
 
-# 3. headless 性能基准 / 应用内逐帧耗时
+# 3. 本地存盘 / 历史 / 导出冒烟
+python3 scripts/persistence_smoke.py
+
+# 4. headless 性能基准 / 应用内逐帧耗时
 ./build/yinpanqimen_probe bench
 ./build/yinpanqimen --stats --quit-after-ms 5000
 ```

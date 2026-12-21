@@ -1,0 +1,404 @@
+#include "history.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <ctime>
+#include <fstream>
+#include <iomanip>
+#include <sstream>
+#include <system_error>
+
+#include <nlohmann/json.hpp>
+
+namespace yinpanqimen {
+namespace {
+
+using Json = nlohmann::json;
+
+bool valid_id(std::string_view id) noexcept {
+    if (id.empty() || id == "." || id == "..") {
+        return false;
+    }
+    for (char c : id) {
+        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                        (c >= '0' && c <= '9') || c == '-' || c == '_' ||
+                        c == '.';
+        if (!ok) {
+            return false;
+        }
+    }
+    return true;
+}
+
+Json time_json(const qimen::CivilTime &time) {
+    return Json{{"year", time.year},   {"month", time.month},
+                {"day", time.day},     {"hour", time.hour},
+                {"minute", time.minute}, {"second", time.second}};
+}
+
+bool read_int(const Json &object, std::string_view key, int &out) {
+    const auto found = object.find(std::string(key));
+    if (found == object.end() || !found->is_number_integer()) {
+        return false;
+    }
+    out = found->get<int>();
+    return true;
+}
+
+bool read_str(const Json &object, std::string_view key, std::string &out) {
+    const auto found = object.find(std::string(key));
+    if (found == object.end() || !found->is_string()) {
+        return false;
+    }
+    out = found->get<std::string>();
+    return true;
+}
+
+bool read_opt_str(const Json &object, std::string_view key,
+                  std::optional<std::string> &out) {
+    const auto found = object.find(std::string(key));
+    if (found == object.end() || found->is_null()) {
+        out.reset();
+        return true;
+    }
+    if (!found->is_string()) {
+        return false;
+    }
+    out = found->get<std::string>();
+    return true;
+}
+
+bool read_time(const Json &object, qimen::CivilTime &out) {
+    if (!object.is_object()) {
+        return false;
+    }
+    return read_int(object, "year", out.year) &&
+           read_int(object, "month", out.month) &&
+           read_int(object, "day", out.day) &&
+           read_int(object, "hour", out.hour) &&
+           read_int(object, "minute", out.minute) &&
+           read_int(object, "second", out.second);
+}
+
+bool read_opt_time(const Json &object, std::string_view key,
+                   std::optional<qimen::CivilTime> &out) {
+    const auto found = object.find(std::string(key));
+    if (found == object.end() || found->is_null()) {
+        out.reset();
+        return true;
+    }
+    qimen::CivilTime time;
+    if (!read_time(*found, time)) {
+        return false;
+    }
+    out = time;
+    return true;
+}
+
+Json options_json(const qimen::ChartDataOptions &options) {
+    Json request = {
+        {"time", time_json(options.time)},
+        {"pan_type", qimen::pan_type_value(options.pan_type)},
+        {"custom_ju", options.custom_ju},
+        {"gender", options.gender},
+        {"degree", options.degree},
+        {"shanxiang_variant", options.shanxiang_variant},
+        {"shanxiang_year", options.shanxiang_year},
+        {"gui_ren", options.gui_ren},
+        {"shi_ke", options.shi_ke},
+        {"zi_ju", options.zi_ju},
+        {"jinkou_jiang_mode", options.jinkou_jiang_mode},
+        {"now_year", options.now_year},
+    };
+    if (options.custom_ju_yinyang) {
+        request["custom_ju_yinyang"] = *options.custom_ju_yinyang;
+    }
+    if (options.name) {
+        request["name"] = *options.name;
+    }
+    if (options.yong_shen) {
+        request["yong_shen"] = *options.yong_shen;
+    }
+    if (options.nian_ming) {
+        request["nian_ming"] = *options.nian_ming;
+    }
+    if (options.mingli_time) {
+        request["mingli_time"] = time_json(*options.mingli_time);
+    }
+    return request;
+}
+
+bool options_from_json(const Json &request, qimen::ChartDataOptions &out) {
+    if (!request.is_object()) {
+        return false;
+    }
+    const auto time = request.find("time");
+    if (time == request.end() || !read_time(*time, out.time)) {
+        return false;
+    }
+    int pan_type = 0;
+    if (!read_int(request, "pan_type", pan_type)) {
+        return false;
+    }
+    out.pan_type = qimen::pan_type_from_value(pan_type);
+    if (!read_int(request, "custom_ju", out.custom_ju) ||
+        !read_str(request, "gender", out.gender) ||
+        !read_int(request, "degree", out.degree) ||
+        !read_int(request, "shanxiang_variant", out.shanxiang_variant) ||
+        !read_int(request, "shanxiang_year", out.shanxiang_year) ||
+        !read_str(request, "gui_ren", out.gui_ren) ||
+        !read_str(request, "shi_ke", out.shi_ke) ||
+        !read_str(request, "zi_ju", out.zi_ju) ||
+        !read_int(request, "jinkou_jiang_mode", out.jinkou_jiang_mode) ||
+        !read_int(request, "now_year", out.now_year)) {
+        return false;
+    }
+    return read_opt_str(request, "custom_ju_yinyang", out.custom_ju_yinyang) &&
+           read_opt_str(request, "name", out.name) &&
+           read_opt_str(request, "yong_shen", out.yong_shen) &&
+           read_opt_str(request, "nian_ming", out.nian_ming) &&
+           read_opt_time(request, "mingli_time", out.mingli_time);
+}
+
+Json snapshot_json(const ViewSnapshot &snapshot) {
+    Json root = {
+        {"version", snapshot.version},
+        {"saved_at", snapshot.saved_at},
+        {"title", snapshot.title},
+        {"request", options_json(snapshot.request)},
+        {"jinkou_difen", snapshot.jinkou_difen},
+        {"rotation", snapshot.rotation},
+        {"ring_mode", snapshot.ring_mode},
+        {"show_life_stage", snapshot.show_life_stage},
+        {"show_earth_deity", snapshot.show_earth_deity},
+        {"show_human_deity", snapshot.show_human_deity},
+        {"selected_palace", snapshot.selected_palace},
+        {"side_scroll", snapshot.side_scroll},
+        {"theme_name", snapshot.theme_name},
+        {"dark", snapshot.dark},
+        {"theme_text", snapshot.theme_text},
+    };
+    return root;
+}
+
+bool snapshot_from_json(const Json &root, ViewSnapshot &out) {
+    if (!root.is_object()) {
+        return false;
+    }
+    int version = 0;
+    if (!read_int(root, "version", version) || version != 1) {
+        return false;
+    }
+    out.version = version;
+    if (!read_str(root, "saved_at", out.saved_at) ||
+        !read_str(root, "title", out.title) ||
+        !read_int(root, "jinkou_difen", out.jinkou_difen) ||
+        !read_int(root, "rotation", out.rotation) ||
+        !read_int(root, "ring_mode", out.ring_mode) ||
+        !read_int(root, "selected_palace", out.selected_palace) ||
+        !read_str(root, "theme_name", out.theme_name) ||
+        !read_str(root, "theme_text", out.theme_text)) {
+        return false;
+    }
+    const auto request = root.find("request");
+    if (request == root.end() || !options_from_json(*request, out.request)) {
+        return false;
+    }
+    const auto shutter = [&](std::string_view key, bool &value) {
+        const auto found = root.find(std::string(key));
+        if (found == root.end() || !found->is_boolean()) {
+            return false;
+        }
+        value = found->get<bool>();
+        return true;
+    };
+    if (!shutter("show_life_stage", out.show_life_stage) ||
+        !shutter("show_earth_deity", out.show_earth_deity) ||
+        !shutter("show_human_deity", out.show_human_deity) ||
+        !shutter("dark", out.dark)) {
+        return false;
+    }
+    const auto scroll = root.find("side_scroll");
+    if (scroll == root.end() || !scroll->is_number()) {
+        return false;
+    }
+    out.side_scroll = scroll->get<float>();
+    return true;
+}
+
+std::string utc_now(std::string_view format) {
+    const auto now = std::chrono::system_clock::now();
+    const std::time_t time = std::chrono::system_clock::to_time_t(now);
+    std::tm tm{};
+    gmtime_r(&time, &tm);
+    char buffer[32]{};
+    std::strftime(buffer, sizeof(buffer), std::string(format).c_str(), &tm);
+    return buffer;
+}
+
+std::string make_id() {
+    const auto now = std::chrono::system_clock::now();
+    const auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            now.time_since_epoch())
+                            .count() %
+                        1000;
+    std::ostringstream stream;
+    stream << utc_now("%Y%m%d-%H%M%S") << '-' << std::setfill('0')
+           << std::setw(3) << millis;
+    return stream.str();
+}
+
+} // namespace
+
+HistoryStore::HistoryStore(std::filesystem::path root)
+    : root_(std::move(root)) {}
+
+std::expected<HistoryEntry, std::string> HistoryStore::save(
+    const ViewSnapshot &snapshot) const {
+    std::error_code error;
+    std::filesystem::create_directories(root_, error);
+    if (error) {
+        return std::unexpected("create history directory: " +
+                               error.message());
+    }
+    ViewSnapshot copy = snapshot;
+    copy.version = 1;
+    copy.saved_at = utc_now("%Y-%m-%dT%H:%M:%SZ");
+    if (copy.title.empty()) {
+        copy.title = "存盘";
+    }
+    std::string id = make_id();
+    for (int attempt = 2;
+         std::filesystem::exists(root_ / (id + ".json"), error);
+         ++attempt) {
+        if (error) {
+            return std::unexpected("inspect history directory: " +
+                                   error.message());
+        }
+        id = make_id() + "-" + std::to_string(attempt);
+    }
+    const std::filesystem::path target = root_ / (id + ".json");
+    const std::filesystem::path temporary = root_ / (id + ".json.tmp");
+    {
+        std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
+        if (!stream) {
+            return std::unexpected("open history file");
+        }
+        stream << snapshot_json(copy).dump(2);
+        if (!stream.good()) {
+            return std::unexpected("write history file");
+        }
+    }
+    std::filesystem::rename(temporary, target, error);
+    if (error) {
+        std::filesystem::remove(temporary, error);
+        return std::unexpected("commit history file: " + error.message());
+    }
+    return HistoryEntry{id, copy.title, copy.saved_at};
+}
+
+std::expected<std::vector<HistoryEntry>, std::string> HistoryStore::list()
+    const {
+    std::vector<HistoryEntry> entries;
+    std::error_code error;
+    if (!std::filesystem::exists(root_, error)) {
+        if (error) {
+            return std::unexpected("inspect history directory: " +
+                                   error.message());
+        }
+        return entries;
+    }
+    for (const auto &item :
+         std::filesystem::directory_iterator(root_, error)) {
+        if (error) {
+            return std::unexpected("read history directory: " +
+                                   error.message());
+        }
+        if (!item.is_regular_file() ||
+            item.path().extension() != ".json") {
+            continue;
+        }
+        const std::string id = item.path().stem().string();
+        if (!valid_id(id)) {
+            continue;
+        }
+        try {
+            std::ifstream stream(item.path(), std::ios::binary);
+            Json root = Json::parse(stream);
+            ViewSnapshot snapshot;
+            if (!snapshot_from_json(root, snapshot)) {
+                continue;
+            }
+            entries.push_back(
+                HistoryEntry{id, snapshot.title, snapshot.saved_at});
+        } catch (const std::exception &) {
+            continue;
+        }
+    }
+    std::sort(entries.begin(), entries.end(),
+              [](const HistoryEntry &left, const HistoryEntry &right) {
+                  return left.saved_at > right.saved_at;
+              });
+    return entries;
+}
+
+std::expected<ViewSnapshot, std::string> HistoryStore::load(
+    std::string_view id) const {
+    if (!valid_id(id)) {
+        return std::unexpected("invalid history id");
+    }
+    const std::filesystem::path path = root_ / (std::string(id) + ".json");
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream) {
+        return std::unexpected("open history file");
+    }
+    try {
+        Json root = Json::parse(stream);
+        ViewSnapshot snapshot;
+        if (!snapshot_from_json(root, snapshot)) {
+            return std::unexpected("history file has unsupported schema");
+        }
+        snapshot.title = root.value("title", snapshot.title);
+        snapshot.saved_at = root.value("saved_at", snapshot.saved_at);
+        return snapshot;
+    } catch (const std::exception &exception) {
+        return std::unexpected(std::string("parse history file: ") +
+                               exception.what());
+    }
+}
+
+std::expected<void, std::string> HistoryStore::remove(
+    std::string_view id) const {
+    if (!valid_id(id)) {
+        return std::unexpected("invalid history id");
+    }
+    std::error_code error;
+    const std::filesystem::path path = root_ / (std::string(id) + ".json");
+    if (!std::filesystem::exists(path, error)) {
+        if (error) {
+            return std::unexpected("inspect history file: " +
+                                   error.message());
+        }
+        return std::unexpected("history entry not found");
+    }
+    if (!std::filesystem::remove(path, error)) {
+        return std::unexpected("remove history file: " + error.message());
+    }
+    return {};
+}
+
+std::filesystem::path default_state_dir() {
+    if (const char *state = std::getenv("XDG_STATE_HOME");
+        state != nullptr && *state != '\0') {
+        return std::filesystem::path(state) / "yinpanqimen";
+    }
+    if (const char *home = std::getenv("HOME");
+        home != nullptr && *home != '\0') {
+        return std::filesystem::path(home) / ".local" / "state" /
+               "yinpanqimen";
+    }
+    return std::filesystem::path("yinpanqimen-state");
+}
+
+} // namespace yinpanqimen

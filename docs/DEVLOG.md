@@ -66,6 +66,7 @@
 | 44 | 因能力补齐解锁：小窗口字号（text_scale + aspect）、胶囊 fill_mix 悬停、盘型交叉淡化、LAP World 时钟 / time.control、AT-SPI、frame_generation 回填、工具栏四个 ui chip 统一 | 诊断矩阵（含 1100×720 / 1024×680）+ LAP time.control 暂停 / step + 冒烟 | tick 为 World 时间变化常要帧 → 只在该动画或暂停切换时要帧；交叉淡化旧盘用 `board.prev.*` 前缀且不参与命中 / World |
 | 45 | 采用 libliui B-735 节点级缩放（`Style::scale` / `scale_channel`），按钮按压 0.975 缩放；修正第 44 轮文档残留 | libliui xun/xun_json/xun_draw + 应用 selftest/lap smoke/截图 | 缩放只作用于绘制，布局/命中/World 不变；仍无弹层毛玻璃、自动时钟、任意字体家族 |
 | 46 | LAP host-only 静态信息与事件订阅验证 | AT-SPI smoke + LAP event smoke + selftest/lap smoke | 顶部信息 / 四柱 host-only；Agent snapshot 过滤；observe.subscribe 收到 node.changed |
+| 47 | 本地存盘 / 历史 / 导出最小实现 | persistence smoke + selftest/lap smoke | version 1 JSON、历史弹层恢复/删除、导出 PNG；字体设置不进入快照 |
 
 ## 现在的规模
 

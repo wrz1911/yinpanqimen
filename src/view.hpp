@@ -13,6 +13,7 @@
 #include <unordered_map>
 
 #include "motion.hpp"
+#include "history.hpp"
 
 namespace yinpanqimen {
 
@@ -83,6 +84,8 @@ struct ViewState {
 
     // 术语释义弹层（非空时显示）。
     std::optional<TermPopup> term;
+    // 历史弹层：非空时显示本地存盘列表。
+    std::optional<std::vector<HistoryEntry>> history;
 
     // 心盘布盘草稿（非空时右栏显示编辑器）。
     std::optional<XinPanDraft> xinpan;

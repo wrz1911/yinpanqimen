@@ -27,6 +27,7 @@ libliui::xun::Scene build_scene(const ViewState &view,
 // 术语释义弹层：返回弹层根节点；build_scene 会把它作为 layout_exempt 子节点
 // 追加到主 Scene，交给同一个 Plan 求解、绘制与命中。
 libliui::xun::Scene build_term_scene(const ViewState &view);
+libliui::xun::Scene build_history_scene(const ViewState &view);
 
 // 为 Scene 中引用了动画通道但没有现值的节点补 0/字面量值。
 // 只在调用方决定不重建时用于补齐；已存在的通道不会覆盖。

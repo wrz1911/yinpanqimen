@@ -1,0 +1,64 @@
+#pragma once
+
+#include <expected>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <qimen/engine/chart_data_factory.h>
+
+namespace yinpanqimen {
+
+// 一条本地历史记录的摘要。id 是文件名 stem，只允许 [A-Za-z0-9._-]。
+struct HistoryEntry {
+    std::string id;
+    std::string title;
+    std::string saved_at;
+};
+
+// 存盘快照：请求、显示状态与主题的纯值。主题保存完整 theme_to_text，
+// 恢复时不依赖原主题文件路径。
+struct ViewSnapshot {
+    int version = 1;
+    qimen::ChartDataOptions request;
+    int jinkou_difen = -1;
+    int rotation = 0;
+    int ring_mode = 0;
+    bool show_life_stage = true;
+    bool show_earth_deity = true;
+    bool show_human_deity = true;
+    int selected_palace = 0;
+    float side_scroll = 0.0f;
+    std::string theme_name = "light";
+    bool dark = false;
+    std::string theme_text;
+    std::string title;
+    std::string saved_at;
+};
+
+// 本地历史目录：一个快照一个 JSON 文件，保存/读取/删除都只处理快照目录。
+class HistoryStore {
+public:
+    explicit HistoryStore(std::filesystem::path root);
+
+    std::expected<HistoryEntry, std::string> save(
+        const ViewSnapshot &snapshot) const;
+    std::expected<std::vector<HistoryEntry>, std::string> list() const;
+    std::expected<ViewSnapshot, std::string> load(
+        std::string_view id) const;
+    std::expected<void, std::string> remove(std::string_view id) const;
+
+    [[nodiscard]] const std::filesystem::path &root() const noexcept {
+        return root_;
+    }
+
+private:
+    std::filesystem::path root_;
+};
+
+// XDG_STATE_HOME / HOME/.local/state 下的 yinpanqimen 状态目录。
+std::filesystem::path default_state_dir();
+
+} // namespace yinpanqimen

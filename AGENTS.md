@@ -5,7 +5,8 @@
 用 libliui 的**巽为风**（`libliui/xun.hpp`）画一个三栏式阴盘奇门前端：左栏六种盘型、
 顶部信息区、中间九宫盘面、右栏信息与功能区。
 
-- 前端只负责"画"和"把输入翻译成意图"；排盘、规则、历史、持久化都在后端。
+- 前端只负责"画"和"把输入翻译成意图"；排盘与规则在后端。存盘 / 历史 /
+  导出已有 `HistoryStore` 本地最小实现（`--state-dir`）。
 - 后端接口是 `ChartSource`（默认实现直接包 libqimen 的 `create_chart_data`）与
   `IntentSink`。前端不含任何业务状态机。
 - 这是一次框架实验：巽为风与 Canvas 都还不成熟，做不成由后端接手。
@@ -20,7 +21,7 @@
 | 验证 | 在用户当前 Wayland 会话里跑并截图 |
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
-| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -112,6 +113,11 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 ## 第 45 轮（节点级缩放与文档同步）
 
 - B-735 与采用记录见 [`docs/history/LIBLIUI-2026-12-21-NODE-SCALE.md`](docs/history/LIBLIUI-2026-12-21-NODE-SCALE.md)。
+- libliui B-735 `Style::scale` / `scale_channel`；绘制围绕 box 中心缩放，布局/
+  命中/World 不变，无效值报 `scale_invalid` 并回退 1。
+- 应用的 chip / 工具按钮 / 窗口按钮通过 `scale.press` 通道做 0.975 按压缩放。
+- 修正第 44 轮文档残留（README 阶段与旧计数、frame_generation 描述、DEVLOG
+  规模数字、HANDOVER 归档篇数）；第 47 轮后 history 采用记录 25 篇。
 
 ## 第 46 轮（LAP host-only 与事件订阅验证）
 
@@ -122,11 +128,15 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   验证 host-only 不进入 snapshot，且 `observe.subscribe` 收到 `node.changed`。
 - 验证：AT-SPI smoke、LAP event smoke、selftest 36 行、lap_smoke 30 项通过。
 
-- libliui B-735 `Style::scale` / `scale_channel`；绘制围绕 box 中心缩放，布局/
-  命中/World 不变，无效值报 `scale_invalid` 并回退 1。
-- 应用的 chip / 工具按钮 / 窗口按钮通过 `scale.press` 通道做 0.975 按压缩放。
-- 修正第 44 轮文档残留（README 阶段与旧计数、frame_generation 描述、DEVLOG
-  规模数字、HANDOVER 归档篇数）；第 46 轮后 history 采用记录 24 篇。
+## 第 47 轮（本地存盘 / 历史 / 导出）
+
+- `HistoryStore`（`src/history.hpp` / `.cpp`）把 `ViewState::request` 全字段、
+  `jinkou_difen`、rotation、ring_mode、显示开关、选中宫、side_scroll、主题名与
+  `theme_text` 存成 version 1 JSON；`--state-dir` 控制目录。
+- `ctl.action.save` 写快照；`ctl.action.history` 打开历史弹层（恢复 / 删除）；
+  `ctl.action.export` 用 `Window::capture_next` 写 PNG；恢复时主题按 `theme_text`
+  重建，不依赖原主题文件路径。
+- 新增 `scripts/persistence_smoke.py`：保存两条 → 恢复刻盘 → 删除时盘 → 导出。
 
 ## 本项目踩过的坑
 

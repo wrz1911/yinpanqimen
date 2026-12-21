@@ -94,6 +94,7 @@ add_executable(yinpanqimen
     src/leaves.cpp
     src/terms.cpp
     src/agency.cpp
+    src/history.cpp
 )
 yinpanqimen_target(yinpanqimen)
 target_compile_definitions(yinpanqimen PRIVATE

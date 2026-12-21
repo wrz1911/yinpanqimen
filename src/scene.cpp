@@ -1896,6 +1896,91 @@ Node make_term_popup(const ViewState &view) {
     return popup;
 }
 
+// 本地历史弹层：最近存盘列表；点击条目恢复，点击删除只移除该条。
+Node make_history_popup(const ViewState &view) {
+    const std::vector<HistoryEntry> &entries = *view.history;
+    Node popup = make_node("history", Kind::overlay);
+    fill_size(popup);
+
+    Node scrim = make_leaf("ctl.history.scrim", "ypq.scrim");
+    fill_size(scrim);
+    push(popup, std::move(scrim));
+
+    Node center = make_node("ctl.history.center", Kind::column);
+    fill_size(center);
+    center.layout.align_x = Align::center;
+    center.layout.align_y = Align::center;
+
+    Node card = make_node("history.card", Kind::column);
+    card.layout.width = SizeSpec::fixed(Length::px(560.0f));
+    card.layout.height = SizeSpec::hug();
+    pad(card, 20.0f, 18.0f, 20.0f, 18.0f);
+    gap_px(card, 10.0f);
+    card.style.fill = ui::ThemeColor::elevated;
+    card.style.border = ui::ThemeColor::border;
+    card.style.border_width = 1.0f;
+    card.style.radius = 12.0f;
+
+    Node head = make_node("history.head", Kind::row);
+    fill_width(head);
+    head.layout.height = SizeSpec::hug();
+    head.layout.align_y = Align::center;
+    gap_px(head, 10.0f);
+    Node title = make_text("history.title",
+                           "历史 · " + std::to_string(entries.size()),
+                           "ypq.pillar.char");
+    fill_width(title);
+    single_line(title);
+    push(head, std::move(title));
+    push(head, make_chip(view, "ctl.history.close", "关闭"));
+    push(card, std::move(head));
+
+    if (entries.empty()) {
+        Node empty = make_text("history.empty", "暂无存盘", "ypq.label");
+        fill_width(empty);
+        push(card, std::move(empty));
+    } else {
+        Node list = make_node("history.list", Kind::scroll);
+        fill_width(list);
+        list.layout.height = SizeSpec::fixed(Length::px(320.0f));
+        list.layout.scroll_axis = xun::ScrollAxis::vertical;
+        gap_px(list, 8.0f);
+        for (const HistoryEntry &entry : entries) {
+            Node row = make_node("history.row." + entry.id, Kind::row);
+            fill_width(row);
+            row.layout.height = SizeSpec::hug();
+            row.layout.align_y = Align::center;
+            gap_px(row, 10.0f);
+
+            Node info = make_node("history.info." + entry.id, Kind::column);
+            fill_width(info);
+            info.layout.height = SizeSpec::hug();
+            gap_px(info, 2.0f);
+            Node restore =
+                make_text("ctl.history.item." + entry.id, entry.title,
+                          "ypq.value");
+            fill_width(restore);
+            single_line(restore);
+            push(info, std::move(restore));
+            Node saved =
+                make_text("history.saved." + entry.id, entry.saved_at,
+                          "ypq.label");
+            fill_width(saved);
+            single_line(saved);
+            push(info, std::move(saved));
+            push(row, std::move(info));
+            push(row, make_chip(view, "ctl.history.delete." + entry.id,
+                                "删除", 6.0f));
+            push(list, std::move(row));
+        }
+        push(card, std::move(list));
+    }
+
+    push(center, std::move(card));
+    push(popup, std::move(center));
+    return popup;
+}
+
 Node make_rule(const std::string &id, bool horizontal) {
     Node rule = make_leaf(id, "ypq.hairline");
     if (horizontal) {
@@ -1961,6 +2046,11 @@ xun::Scene build_scene(const ViewState &view, const qimen::ChartData &chart) {
         push(scene.root, std::move(popup.root));
         scene.root.children.back().layout_exempt = true;
     }
+    if (view.history) {
+        xun::Scene popup = build_history_scene(view);
+        push(scene.root, std::move(popup.root));
+        scene.root.children.back().layout_exempt = true;
+    }
     scene.animations["board.fade"].snap(
         1.0 - std::clamp(view.board_fade, 0.0f, 1.0f));
     return scene;
@@ -1970,6 +2060,13 @@ xun::Scene build_term_scene(const ViewState &view) {
     xun::Scene scene;
     scene.roles = make_roles();
     scene.root = make_term_popup(view);
+    return scene;
+}
+
+xun::Scene build_history_scene(const ViewState &view) {
+    xun::Scene scene;
+    scene.roles = make_roles();
+    scene.root = make_history_popup(view);
     return scene;
 }
 

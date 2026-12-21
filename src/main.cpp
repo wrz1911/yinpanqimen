@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <filesystem>
 #include <optional>
 #include <set>
 #include <span>
@@ -32,6 +33,7 @@
 
 #include "agency.hpp"
 #include "backend.hpp"
+#include "history.hpp"
 #include "intent.hpp"
 #include "leaves.hpp"
 #include "palette.hpp"
@@ -83,6 +85,8 @@ struct Options {
     std::string font_alt;
     std::optional<libliui::core::Color> brand;
     std::string theme_file;
+    std::optional<std::string> theme_text;
+    std::string state_dir;
     bool selftest = false;
     float width = 1440.0f;
     float height = 900.0f;
@@ -247,6 +251,13 @@ bool parse_options(int argc, char **argv, Options &options) {
                 return false;
             }
             options.theme_file = value;
+        } else if (argument == "--state-dir") {
+            const char *value = next();
+            if (value == nullptr || *value == '\0') {
+                std::fprintf(stderr, "--state-dir needs a path\n");
+                return false;
+            }
+            options.state_dir = value;
         } else if (argument == "--font-latin" ||
                    argument == "--font-cjk" ||
                    argument == "--font-numeric" ||
@@ -332,6 +343,7 @@ bool parse_options(int argc, char **argv, Options &options) {
                          "          [--select 0..9] [--theme light|dark|contrast]\n"
                          "          [--accent #RRGGBB]\n"
                          "          [--brand #RRGGBB] [--theme-file PATH]\n"
+                         "          [--state-dir PATH]\n"
                          "          [--font-latin FAM] [--font-cjk FAM]\n"
                          "          [--font-numeric FAM] [--font-lyrics FAM]\n"
                          "          [--font-alt FAM]\n"
@@ -488,6 +500,17 @@ int main(int argc, char **argv) {
             return std::nullopt;
         }
         ui::Theme theme = std::move(*cloned);
+        if (options.theme_text) {
+            auto applied = ui::apply_theme_text(theme, *options.theme_text);
+            if (!applied) {
+                std::fprintf(stderr,
+                             "saved theme error at line %zu: %s\n",
+                             applied.error().line,
+                             applied.error().message.c_str());
+                return std::nullopt;
+            }
+            theme = std::move(*applied);
+        } else {
         if (!options.theme_file.empty()) {
             auto loaded = ui::load_theme_file(theme, options.theme_file);
             if (!loaded) {
@@ -524,6 +547,7 @@ int main(int argc, char **argv) {
             }
             theme = std::move(*custom);
         }
+        }
         return std::move(theme);
     };
     auto theme_created = make_theme(options.dark);
@@ -559,6 +583,12 @@ int main(int argc, char **argv) {
     AgencyRuntime agency;
     std::optional<qimen::ChartData> chart;
     xun::Scene scene;
+    const std::filesystem::path state_dir =
+        options.state_dir.empty()
+            ? default_state_dir()
+            : std::filesystem::path(options.state_dir);
+    HistoryStore history_store(state_dir / "history");
+    std::optional<std::string> pending_export;
     std::uint64_t rebuild_count = 0;
     std::uint64_t needs_rebuild_count = 0;
     // 布局缓存：悬停 / 按下等只改少数节点的帧不必全量重算。
@@ -730,6 +760,109 @@ int main(int argc, char **argv) {
         }
     }
 
+    const auto snapshot_now = [&]() {
+        ViewSnapshot snapshot;
+        snapshot.request = view.request;
+        snapshot.jinkou_difen = view.jinkou_difen;
+        snapshot.rotation = view.rotation;
+        snapshot.ring_mode = static_cast<int>(view.ring_mode);
+        snapshot.show_life_stage = view.show_life_stage;
+        snapshot.show_earth_deity = view.show_earth_deity;
+        snapshot.show_human_deity = view.show_human_deity;
+        snapshot.selected_palace = view.selected_palace;
+        snapshot.side_scroll = view.side_scroll;
+        snapshot.theme_name = options.theme_name;
+        snapshot.dark = view.dark;
+        if (theme) {
+            snapshot.theme_text = ui::theme_to_text(*theme);
+        }
+        snapshot.title =
+            chart
+                ? chart->solar_text + " " +
+                      std::string(qimen::pan_type_display_name(chart->pan_type))
+                : "存盘";
+        return snapshot;
+    };
+    const auto apply_snapshot = [&](const ViewSnapshot &snapshot) {
+        if (snapshot.ring_mode < 0 || snapshot.ring_mode > 5 ||
+            snapshot.selected_palace < 0 ||
+            snapshot.selected_palace > 9 ||
+            (snapshot.theme_name != "light" &&
+             snapshot.theme_name != "dark" &&
+             snapshot.theme_name != "contrast")) {
+            return false;
+        }
+        view.request = snapshot.request;
+        view.jinkou_difen = snapshot.jinkou_difen;
+        view.rotation = snapshot.rotation;
+        view.ring_mode = static_cast<RingMode>(snapshot.ring_mode);
+        view.show_life_stage = snapshot.show_life_stage;
+        view.show_earth_deity = snapshot.show_earth_deity;
+        view.show_human_deity = snapshot.show_human_deity;
+        view.selected_palace = snapshot.selected_palace;
+        view.side_scroll = snapshot.side_scroll;
+        view.side_scroll_target = snapshot.side_scroll;
+        view.hovered_id.clear();
+        view.pressed_id.clear();
+        view.anims.clear();
+        view.term.reset();
+        view.term_closing = false;
+        view.term_fade = 1.0f;
+        view.xinpan.reset();
+        view.history.reset();
+        view.name_editing = false;
+        view.name_buffer.clear();
+        view.board_fade = 1.0f;
+        view.crossfade = 0.0f;
+        view.previous_display.reset();
+        view.dark = snapshot.dark;
+        options.dark = snapshot.dark;
+        options.theme_name = snapshot.theme_name;
+        options.theme_text = snapshot.theme_text;
+        options.accent.reset();
+        options.brand.reset();
+        options.theme_file.clear();
+        theme_dirty = true;
+        rebuild();
+        return true;
+    };
+    const auto show_history = [&]() {
+        auto entries = history_store.list();
+        if (!entries) {
+            std::fprintf(stderr, "history list failed: %s\n",
+                         entries.error().c_str());
+            return;
+        }
+        view.term.reset();
+        view.term_closing = false;
+        view.term_fade = 1.0f;
+        view.history = *entries;
+        rebuild();
+    };
+    const auto refresh_history = [&]() {
+        auto entries = history_store.list();
+        if (!entries) {
+            std::fprintf(stderr, "history list failed: %s\n",
+                         entries.error().c_str());
+            return;
+        }
+        view.history = *entries;
+        rebuild();
+    };
+    const auto export_path = [&]() {
+        std::error_code error;
+        std::filesystem::create_directories(state_dir / "exports", error);
+        const auto now = std::chrono::system_clock::now();
+        const std::time_t time = std::chrono::system_clock::to_time_t(now);
+        std::tm tm{};
+        localtime_r(&time, &tm);
+        char buffer[32]{};
+        std::strftime(buffer, sizeof(buffer), "%Y%m%d-%H%M%S", &tm);
+        return (state_dir / "exports" /
+                ("yinpanqimen-" + std::string(buffer) + ".png"))
+            .string();
+    };
+
     // 演示用 mock 控制器：只改 ViewState，不含业务。
     const IntentSink sink = [&](const Intent &intent) {
         switch (intent.kind) {
@@ -771,9 +904,53 @@ int main(int argc, char **argv) {
             rebuild();
             break;
         case Intent::Kind::activate:
-            selftest.last_activate = intent.target;
-            std::fprintf(stderr, "intent: activate %s（后端未接）\n",
-                         intent.target.c_str());
+            if (!intent.target.starts_with("ctl.history.")) {
+                selftest.last_activate = intent.target;
+            }
+            if (intent.target == "ctl.action.save") {
+                auto saved = history_store.save(snapshot_now());
+                if (!saved) {
+                    std::fprintf(stderr, "save failed: %s\n",
+                                 saved.error().c_str());
+                } else {
+                    std::fprintf(stderr, "saved %s\n", saved->id.c_str());
+                }
+                if (view.history) {
+                    refresh_history();
+                }
+            } else if (intent.target == "ctl.action.export") {
+                pending_export = export_path();
+            } else if (intent.target == "ctl.action.history") {
+                show_history();
+            } else if (intent.target == "ctl.history.close" ||
+                       intent.target == "ctl.history.scrim" ||
+                       intent.target == "ctl.history.center") {
+                view.history.reset();
+                rebuild();
+            } else if (intent.target.starts_with("ctl.history.delete.")) {
+                const std::string_view prefix = "ctl.history.delete.";
+                const std::string id = intent.target.substr(prefix.size());
+                auto removed = history_store.remove(id);
+                if (!removed) {
+                    std::fprintf(stderr, "history delete failed: %s\n",
+                                 removed.error().c_str());
+                } else {
+                    refresh_history();
+                }
+            } else if (intent.target.starts_with("ctl.history.item.")) {
+                const std::string_view prefix = "ctl.history.item.";
+                const std::string id = intent.target.substr(prefix.size());
+                auto loaded = history_store.load(id);
+                if (!loaded) {
+                    std::fprintf(stderr, "history load failed: %s\n",
+                                 loaded.error().c_str());
+                } else if (!apply_snapshot(*loaded)) {
+                    std::fprintf(stderr, "history snapshot is invalid\n");
+                }
+            } else {
+                std::fprintf(stderr, "intent: activate %s（后端未接）\n",
+                             intent.target.c_str());
+            }
             break;
         case Intent::Kind::scroll: {
             ++selftest.scroll_intents;
@@ -1097,6 +1274,7 @@ int main(int argc, char **argv) {
             } else if (target == "ctl.theme") {
                 view.dark = !view.dark;
                 options.theme_name = view.dark ? "dark" : "light";
+                options.theme_text.reset();
                 theme_dirty = true;
             } else if (target == "ctl.tool.clear") {
                 if (const auto fresh =
@@ -1160,6 +1338,8 @@ int main(int argc, char **argv) {
                         .value = index + (target == "ctl.ju.prev" ? -1 : 1)});
         } else if (target.starts_with("ctl.action.")) {
             sink(Intent{.kind = Intent::Kind::activate, .target = target});
+        } else if (target.starts_with("ctl.history.")) {
+            sink(Intent{.kind = Intent::Kind::activate, .target = target});
         } else if (target.starts_with("ctl.jinkou.")) {
             const std::size_t dot = target.rfind('.');
             sink(Intent{.kind = Intent::Kind::set_jinkou,
@@ -1179,6 +1359,7 @@ int main(int argc, char **argv) {
         } else if (target == "ctl.theme") {
             view.dark = !view.dark;
             options.theme_name = view.dark ? "dark" : "light";
+            options.theme_text.reset();
             theme_dirty = true;
             rebuild();
         } else if (target.starts_with("ctl.rot.")) {
@@ -1560,6 +1741,23 @@ int main(int argc, char **argv) {
             (void)libliui::core::pop_clip_path(canvas);
         }
 
+        if (pending_export && window) {
+            const std::string path = std::move(*pending_export);
+            pending_export.reset();
+            const auto requested = window->capture_next(
+                [path](std::uint32_t width, std::uint32_t height,
+                       std::span<const std::uint8_t> pixels) {
+                    const bool ok = yinpanqimen::write_png_bgra(
+                        path, width, height, pixels);
+                    std::fprintf(stderr, "export %s %s (%ux%u)\n",
+                                 path.c_str(), ok ? "written" : "FAILED",
+                                 width, height);
+                });
+            if (!requested) {
+                pending_export = path;
+            }
+        }
+
         if (agency.active()) {
             agency.sync(*solved, view, *chart,
                         view.term ? &*solved : nullptr);
@@ -1695,6 +1893,10 @@ int main(int argc, char **argv) {
                 selftest.expect(selftest.scroll_intents > 0,
                                 "右栏滚轮 → scroll 意图");
                 click("ctl.action.history");
+                break;
+            case 21:
+                // 历史按钮现在真的打开弹层；先关闭，后续宫位点击才不会被遮罩挡住。
+                click("ctl.history.close");
                 break;
             case 22:
                 selftest.expect(
