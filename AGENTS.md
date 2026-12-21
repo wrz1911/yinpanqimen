@@ -21,7 +21,7 @@
 | 验证 | 在用户当前 Wayland 会话里跑并截图 |
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
-| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出、第 48 轮 HistorySource 接口与导出目录；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出、第 48 轮 HistorySource 接口与导出目录、第 49 轮运行时字体切换、第 50 轮 HTTP + SQLite 服务端历史；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -117,7 +117,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   命中/World 不变，无效值报 `scale_invalid` 并回退 1。
 - 应用的 chip / 工具按钮 / 窗口按钮通过 `scale.press` 通道做 0.975 按压缩放。
 - 修正第 44 轮文档残留（README 阶段与旧计数、frame_generation 描述、DEVLOG
-  规模数字、HANDOVER 归档篇数）；第 47 轮后 history 采用记录 25 篇。
+  规模数字、HANDOVER 归档篇数）。
 
 ## 第 46 轮（LAP host-only 与事件订阅验证）
 
@@ -128,13 +128,6 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   验证 host-only 不进入 snapshot，且 `observe.subscribe` 收到 `node.changed`。
 - 验证：AT-SPI smoke、LAP event smoke、selftest 36 行、lap_smoke 30 项通过。
 
-## 第 48 轮（HistorySource 与导出目录）
-
-- `HistorySource` 抽象 save/list/load/remove；`HistoryStore` 实现它，主程序通过
-  接口引用调用，为服务端后端留接缝。
-- 新增 `--export-dir PATH`；默认 `<state-dir>/exports`；persistence smoke 使用自定义
-  导出目录验证。
-
 ## 第 47 轮（本地存盘 / 历史 / 导出）
 
 - `HistoryStore`（`src/history.hpp` / `.cpp`）把 `ViewState::request` 全字段、
@@ -144,6 +137,32 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   `ctl.action.export` 用 `Window::capture_next` 写 PNG；恢复时主题按 `theme_text`
   重建，不依赖原主题文件路径。
 - 新增 `scripts/persistence_smoke.py`：保存两条 → 恢复刻盘 → 删除时盘 → 导出。
+
+## 第 48 轮（HistorySource 与导出目录）
+
+- `HistorySource` 抽象 save/list/load/remove；`HistoryStore` 实现它，主程序通过
+  接口引用调用，为服务端后端留接缝。
+- 新增 `--export-dir PATH`；默认 `<state-dir>/exports`；persistence smoke 使用自定义
+  导出目录验证。
+
+## 第 49 轮（运行时字体切换）
+
+- libliui B-736：`Application::set_fonts` 在运行中挂起 FontSpec，下一帧在
+  `WaylandState::reconfigure_fonts` 中原位重建 Fonts、清 Shaper 缓存、重置 Atlas；
+  `xun::Engine::set_fonts` 重建测量上下文；旧 `LayoutCache` 必须丢弃。
+- 应用快照增加五族 `font_*`；恢复时调用 live `set_fonts`，旧 version 1 文件缺字段
+  按默认字体。`scripts/font_history_smoke.py` 跨进程保存 / 恢复验证。
+- 验证：libliui `core.cpp_application`、`core.text_layout`、`core.xun*`、`core.abi_*`、
+  `core.llm_api_index`；应用 font smoke、selftest、lap smoke。
+
+## 第 50 轮（HTTP + SQLite 服务端历史）
+
+- `HttpHistorySource`（libcurl）实现 `HistorySource`；`--history-url URL` 切换后端；
+  不传时仍用本地 JSON。
+- `scripts/history_server.py`：`GET/POST /v1/history`、`GET/DELETE /v1/history/<id>`；
+  服务端权威、条目不可变、保存新建、删除硬删；客户端写穿，列表刷新可见。
+- `scripts/remote_history_smoke.py` 覆盖保存两条 → 恢复 → 删除 → 服务端核对。
+- 边界：UI 线程同步请求、无认证 / TLS / 离线队列 / 冲突合并。
 
 ## 本项目踩过的坑
 
@@ -177,15 +196,16 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 
 对 libliui / LAP / 巽为风的看法与"前端还缺什么"的清单见
 [`docs/FRAMEWORK-NOTES.md`](docs/FRAMEWORK-NOTES.md)（含已验证 / 推测 / 未验证标
-注）。libliui 更新（B-703…B-735）的复验总表、采用记录与已修条目都在
+注）。libliui 更新（B-703…B-736）的复验总表、采用记录与已修条目都在
 [`docs/history/`](docs/history/README.md)。
 
 逐轮遇到的问题（现象 / 复现 / 定位 / 建议 / 本项目处理）见
 [`docs/USAGE-NOTES.md`](docs/USAGE-NOTES.md)。后端从
 [`docs/HANDOVER.md`](docs/HANDOVER.md) 接手。验证与复现工具：
 `./build/yinpanqimen --selftest`（36 行 ok，含 13 项场景诊断）、`python3 scripts/lap_smoke.py`
-（30 项 LAP 断言）、`./build/yinpanqimen_probe [fill|align|app|terms|history|bench]`、
-`./build/yinpanqimen --stats`。
+（30 项 LAP 断言）、`python3 scripts/persistence_smoke.py`、
+`python3 scripts/font_history_smoke.py`、`python3 scripts/remote_history_smoke.py`、
+`./build/yinpanqimen_probe [fill|align|app|terms|history|bench]`、`./build/yinpanqimen --stats`。
 
 开发过程（每轮做了什么、怎么验证、关键发现）见
 [`docs/DEVLOG.md`](docs/DEVLOG.md)。

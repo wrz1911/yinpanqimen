@@ -69,6 +69,7 @@ set_target_properties(libliui::agency_host PROPERTIES
     INTERFACE_LINK_LIBRARIES libliui::agency)
 
 find_package(nlohmann_json REQUIRED)
+find_package(CURL REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(XKBCOMMON REQUIRED IMPORTED_TARGET xkbcommon)
 
@@ -95,6 +96,7 @@ add_executable(yinpanqimen
     src/terms.cpp
     src/agency.cpp
     src/history.cpp
+    src/history_http.cpp
 )
 yinpanqimen_target(yinpanqimen)
 target_compile_definitions(yinpanqimen PRIVATE
@@ -106,6 +108,7 @@ target_link_libraries(yinpanqimen PRIVATE
     libliui::agency
     Qimen::Core
     nlohmann_json::nlohmann_json
+    CURL::libcurl
     PkgConfig::XKBCOMMON
     ZLIB::ZLIB
     Threads::Threads

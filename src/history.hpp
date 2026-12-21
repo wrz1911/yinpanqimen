@@ -34,6 +34,11 @@ struct ViewSnapshot {
     std::string theme_name = "light";
     bool dark = false;
     std::string theme_text;
+    std::string font_latin;
+    std::string font_cjk;
+    std::string font_numeric;
+    std::string font_lyrics;
+    std::string font_alt;
     std::string title;
     std::string saved_at;
 };
@@ -76,5 +81,10 @@ private:
 
 // XDG_STATE_HOME / HOME/.local/state 下的 yinpanqimen 状态目录。
 std::filesystem::path default_state_dir();
+
+// 公开的快照 JSON 编解码，供 HTTP HistorySource 与测试复用。
+std::string snapshot_to_json(const ViewSnapshot &snapshot);
+std::expected<ViewSnapshot, std::string> snapshot_from_json_text(
+    std::string_view text);
 
 } // namespace yinpanqimen

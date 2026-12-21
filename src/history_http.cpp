@@ -1,0 +1,214 @@
+#include "history_http.hpp"
+
+#include <curl/curl.h>
+
+#include <mutex>
+#include <utility>
+
+#include <nlohmann/json.hpp>
+
+namespace yinpanqimen {
+namespace {
+
+using Json = nlohmann::json;
+
+struct Response {
+    long status = 0;
+    std::string body;
+};
+
+std::once_flag curl_once;
+
+void init_curl() {
+    std::call_once(curl_once, [] { (void)curl_global_init(CURL_GLOBAL_DEFAULT); });
+}
+
+std::size_t write_body(char *data, std::size_t size, std::size_t count,
+                       void *userdata) {
+    if (userdata == nullptr) {
+        return 0;
+    }
+    static_cast<std::string *>(userdata)->append(data, size * count);
+    return size * count;
+}
+
+bool valid_id(std::string_view id) {
+    if (id.empty()) {
+        return false;
+    }
+    for (char c : id) {
+        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                        (c >= '0' && c <= '9') || c == '-' || c == '_' ||
+                        c == '.';
+        if (!ok) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::expected<Response, std::string> request(std::string_view method,
+                                             const std::string &url,
+                                             const std::string &body) {
+    init_curl();
+    CURL *curl = curl_easy_init();
+    if (curl == nullptr) {
+        return std::unexpected("curl_easy_init failed");
+    }
+    Response response;
+    curl_slist *headers = nullptr;
+    headers = curl_slist_append(headers, "Accept: application/json");
+    if (!body.empty()) {
+        headers = curl_slist_append(headers, "Content-Type: application/json");
+    }
+    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 2000L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 8000L);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_body);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response.body);
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    if (method == "POST") {
+        curl_easy_setopt(curl, CURLOPT_POST, 1L);
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body.data());
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE,
+                         static_cast<curl_off_t>(body.size()));
+    } else if (method == "DELETE") {
+        curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "DELETE");
+    }
+    const CURLcode result = curl_easy_perform(curl);
+    if (result != CURLE_OK) {
+        const std::string message = curl_easy_strerror(result);
+        curl_slist_free_all(headers);
+        curl_easy_cleanup(curl);
+        return std::unexpected(std::string("HTTP request failed: ") + message);
+    }
+    (void)curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &response.status);
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+    return response;
+}
+
+std::expected<Json, std::string> parse_json(const Response &response) {
+    if (response.status < 200 || response.status >= 300) {
+        return std::unexpected("HTTP status " +
+                               std::to_string(response.status) +
+                               (response.body.empty()
+                                    ? std::string{}
+                                    : ": " + response.body.substr(0, 200)));
+    }
+    try {
+        return Json::parse(response.body);
+    } catch (const std::exception &error) {
+        return std::unexpected(std::string("invalid server JSON: ") +
+                               error.what());
+    }
+}
+
+std::expected<HistoryEntry, std::string> parse_entry(const Json &node) {
+    if (!node.is_object() || !node.contains("id") ||
+        !node["id"].is_string() || !node.contains("title") ||
+        !node["title"].is_string() || !node.contains("saved_at") ||
+        !node["saved_at"].is_string()) {
+        return std::unexpected("server entry is malformed");
+    }
+    HistoryEntry entry;
+    entry.id = node["id"].get<std::string>();
+    entry.title = node["title"].get<std::string>();
+    entry.saved_at = node["saved_at"].get<std::string>();
+    return entry;
+}
+
+} // namespace
+
+HttpHistorySource::HttpHistorySource(std::string base_url)
+    : base_url_(std::move(base_url)) {
+    while (!base_url_.empty() && base_url_.back() == '/') {
+        base_url_.pop_back();
+    }
+}
+
+std::expected<HistoryEntry, std::string> HttpHistorySource::save(
+    const ViewSnapshot &snapshot) const {
+    Json body;
+    body["snapshot"] = Json::parse(snapshot_to_json(snapshot));
+    const auto response = request("POST", base_url_ + "/v1/history",
+                                  body.dump());
+    if (!response) {
+        return std::unexpected(response.error());
+    }
+    const auto parsed = parse_json(*response);
+    if (!parsed) {
+        return std::unexpected(parsed.error());
+    }
+    if (!parsed->contains("entry")) {
+        return std::unexpected("server response has no entry");
+    }
+    return parse_entry((*parsed)["entry"]);
+}
+
+std::expected<std::vector<HistoryEntry>, std::string> HttpHistorySource::list()
+    const {
+    const auto response = request("GET", base_url_ + "/v1/history", "");
+    if (!response) {
+        return std::unexpected(response.error());
+    }
+    const auto parsed = parse_json(*response);
+    if (!parsed) {
+        return std::unexpected(parsed.error());
+    }
+    if (!parsed->contains("entries") || !(*parsed)["entries"].is_array()) {
+        return std::unexpected("server response has no entries array");
+    }
+    std::vector<HistoryEntry> entries;
+    for (const Json &node : (*parsed)["entries"]) {
+        auto entry = parse_entry(node);
+        if (!entry) {
+            return std::unexpected(entry.error());
+        }
+        entries.push_back(std::move(*entry));
+    }
+    return entries;
+}
+
+std::expected<ViewSnapshot, std::string> HttpHistorySource::load(
+    std::string_view id) const {
+    if (!valid_id(id)) {
+        return std::unexpected("invalid history id");
+    }
+    const auto response =
+        request("GET", base_url_ + "/v1/history/" + std::string(id), "");
+    if (!response) {
+        return std::unexpected(response.error());
+    }
+    const auto parsed = parse_json(*response);
+    if (!parsed) {
+        return std::unexpected(parsed.error());
+    }
+    if (!parsed->contains("snapshot")) {
+        return std::unexpected("server response has no snapshot");
+    }
+    return snapshot_from_json_text((*parsed)["snapshot"].dump());
+}
+
+std::expected<void, std::string> HttpHistorySource::remove(
+    std::string_view id) const {
+    if (!valid_id(id)) {
+        return std::unexpected("invalid history id");
+    }
+    const auto response =
+        request("DELETE", base_url_ + "/v1/history/" + std::string(id), "");
+    if (!response) {
+        return std::unexpected(response.error());
+    }
+    if (response->status < 200 || response->status >= 300) {
+        return std::unexpected("HTTP status " +
+                               std::to_string(response->status) +
+                               (response->body.empty()
+                                    ? std::string{}
+                                    : ": " + response->body.substr(0, 200)));
+    }
+    return {};
+}
+
+} // namespace yinpanqimen

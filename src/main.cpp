@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <set>
 #include <span>
@@ -34,6 +35,7 @@
 #include "agency.hpp"
 #include "backend.hpp"
 #include "history.hpp"
+#include "history_http.hpp"
 #include "intent.hpp"
 #include "leaves.hpp"
 #include "palette.hpp"
@@ -88,6 +90,7 @@ struct Options {
     std::optional<std::string> theme_text;
     std::string state_dir;
     std::string export_dir;
+    std::string history_url;
     bool selftest = false;
     float width = 1440.0f;
     float height = 900.0f;
@@ -266,6 +269,13 @@ bool parse_options(int argc, char **argv, Options &options) {
                 return false;
             }
             options.export_dir = value;
+        } else if (argument == "--history-url") {
+            const char *value = next();
+            if (value == nullptr || *value == '\0') {
+                std::fprintf(stderr, "--history-url needs a URL\n");
+                return false;
+            }
+            options.history_url = value;
         } else if (argument == "--font-latin" ||
                    argument == "--font-cjk" ||
                    argument == "--font-numeric" ||
@@ -352,6 +362,7 @@ bool parse_options(int argc, char **argv, Options &options) {
                          "          [--accent #RRGGBB]\n"
                          "          [--brand #RRGGBB] [--theme-file PATH]\n"
                          "          [--state-dir PATH] [--export-dir PATH]\n"
+                         "          [--history-url URL]\n"
                          "          [--font-latin FAM] [--font-cjk FAM]\n"
                          "          [--font-numeric FAM] [--font-lyrics FAM]\n"
                          "          [--font-alt FAM]\n"
@@ -595,8 +606,15 @@ int main(int argc, char **argv) {
         options.state_dir.empty()
             ? default_state_dir()
             : std::filesystem::path(options.state_dir);
-    HistoryStore local_history_store(state_dir / "history");
-    HistorySource &history_store = local_history_store;
+    std::unique_ptr<HistorySource> history_backend;
+    if (options.history_url.empty()) {
+        history_backend =
+            std::make_unique<HistoryStore>(state_dir / "history");
+    } else {
+        history_backend =
+            std::make_unique<HttpHistorySource>(options.history_url);
+    }
+    HistorySource &history_store = *history_backend;
     std::optional<std::string> pending_export;
     std::uint64_t rebuild_count = 0;
     std::uint64_t needs_rebuild_count = 0;
@@ -769,6 +787,33 @@ int main(int argc, char **argv) {
         }
     }
 
+    const auto apply_fonts = [&](const Options &desired) {
+        const bool custom = has_font_options(desired);
+        libliui_core_font_desc desc{};
+        desc.struct_size = sizeof(desc);
+        if (custom) {
+            desc = font_desc_for(desired);
+        }
+        auto app_fonts = application->set_fonts(desc);
+        if (!app_fonts) {
+            std::fprintf(stderr, "live font setup failed\n");
+            return false;
+        }
+        auto engine_fonts = engine->set_fonts(&desc);
+        if (!engine_fonts) {
+            std::fprintf(stderr, "measurement font setup failed\n");
+            return false;
+        }
+        layout_cache = xun::LayoutCache{};
+        std::fprintf(stderr,
+                     "fonts: latin='%s' cjk='%s' numeric='%s' lyrics='%s' "
+                     "alt='%s'\n",
+                     desired.font_latin.c_str(), desired.font_cjk.c_str(),
+                     desired.font_numeric.c_str(),
+                     desired.font_lyrics.c_str(),
+                     desired.font_alt.c_str());
+        return true;
+    };
     const auto snapshot_now = [&]() {
         ViewSnapshot snapshot;
         snapshot.request = view.request;
@@ -785,6 +830,11 @@ int main(int argc, char **argv) {
         if (theme) {
             snapshot.theme_text = ui::theme_to_text(*theme);
         }
+        snapshot.font_latin = options.font_latin;
+        snapshot.font_cjk = options.font_cjk;
+        snapshot.font_numeric = options.font_numeric;
+        snapshot.font_lyrics = options.font_lyrics;
+        snapshot.font_alt = options.font_alt;
         snapshot.title =
             chart
                 ? chart->solar_text + " " +
@@ -825,6 +875,20 @@ int main(int argc, char **argv) {
         view.crossfade = 0.0f;
         view.previous_display.reset();
         view.dark = snapshot.dark;
+        const bool fonts_changed =
+            options.font_latin != snapshot.font_latin ||
+            options.font_cjk != snapshot.font_cjk ||
+            options.font_numeric != snapshot.font_numeric ||
+            options.font_lyrics != snapshot.font_lyrics ||
+            options.font_alt != snapshot.font_alt;
+        options.font_latin = snapshot.font_latin;
+        options.font_cjk = snapshot.font_cjk;
+        options.font_numeric = snapshot.font_numeric;
+        options.font_lyrics = snapshot.font_lyrics;
+        options.font_alt = snapshot.font_alt;
+        if (fonts_changed && !apply_fonts(options)) {
+            return false;
+        }
         options.dark = snapshot.dark;
         options.theme_name = snapshot.theme_name;
         options.theme_text = snapshot.theme_text;

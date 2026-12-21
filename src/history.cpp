@@ -178,6 +178,11 @@ Json snapshot_json(const ViewSnapshot &snapshot) {
         {"theme_name", snapshot.theme_name},
         {"dark", snapshot.dark},
         {"theme_text", snapshot.theme_text},
+        {"font_latin", snapshot.font_latin},
+        {"font_cjk", snapshot.font_cjk},
+        {"font_numeric", snapshot.font_numeric},
+        {"font_lyrics", snapshot.font_lyrics},
+        {"font_alt", snapshot.font_alt},
     };
     return root;
 }
@@ -199,6 +204,27 @@ bool snapshot_from_json(const Json &root, ViewSnapshot &out) {
         !read_int(root, "selected_palace", out.selected_palace) ||
         !read_str(root, "theme_name", out.theme_name) ||
         !read_str(root, "theme_text", out.theme_text)) {
+        return false;
+    }
+    // Font fields were added after version 1 shipped; absent means defaults.
+    const auto read_optional_font = [&](std::string_view key,
+                                        std::string &out_font) {
+        const auto found = root.find(std::string(key));
+        if (found == root.end() || found->is_null()) {
+            out_font.clear();
+            return true;
+        }
+        if (!found->is_string()) {
+            return false;
+        }
+        out_font = found->get<std::string>();
+        return true;
+    };
+    if (!read_optional_font("font_latin", out.font_latin) ||
+        !read_optional_font("font_cjk", out.font_cjk) ||
+        !read_optional_font("font_numeric", out.font_numeric) ||
+        !read_optional_font("font_lyrics", out.font_lyrics) ||
+        !read_optional_font("font_alt", out.font_alt)) {
         return false;
     }
     const auto request = root.find("request");
@@ -250,6 +276,27 @@ std::string make_id() {
 }
 
 } // namespace
+
+std::string snapshot_to_json(const ViewSnapshot &snapshot) {
+    return snapshot_json(snapshot).dump();
+}
+
+std::expected<ViewSnapshot, std::string> snapshot_from_json_text(
+    std::string_view text) {
+    try {
+        Json root = Json::parse(text.begin(), text.end());
+        ViewSnapshot snapshot;
+        if (!snapshot_from_json(root, snapshot)) {
+            return std::unexpected("history file has unsupported schema");
+        }
+        snapshot.title = root.value("title", snapshot.title);
+        snapshot.saved_at = root.value("saved_at", snapshot.saved_at);
+        return snapshot;
+    } catch (const std::exception &exception) {
+        return std::unexpected(std::string("parse snapshot: ") +
+                               exception.what());
+    }
+}
 
 HistoryStore::HistoryStore(std::filesystem::path root)
     : root_(std::move(root)) {}

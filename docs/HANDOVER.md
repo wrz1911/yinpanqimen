@@ -16,10 +16,10 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 |---|---|
 | 界面 | 六种盘型、顶部信息区、九宫、盘外带、工具列、右栏卡片、术语弹层、心盘布盘编辑器、移星换斗、命理与穿壬参数、主题切换、圆角窗口与外框阴影——都画完了；工具栏四个功能按钮统一为 ui chip |
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零） |
-| 验证 | `--selftest` 36 行 ok（含 13 项场景诊断）、`scripts/lap_smoke.py` 30 项、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
-| 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；本地存盘 / 历史是 `HistoryStore` 最小实现 |
-| 后端待办 | 服务端历史实现、请求参数跨设备、命理流月流日下钻、（需要先画界面的）Mini 模式与设置面板、释义补全 |
-| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–43 轮采用 B-703…B-734，逐轮记录在 [history/](history/README.md)；第 44 轮因能力补齐解锁的项见 §9；第 45 轮节点级缩放见 §10；第 46 轮 LAP host-only / 事件订阅见 §11；第 47 轮本地存盘 / 历史 / 导出见 §12；第 48 轮 HistorySource / 导出目录见 §13 |
+| 验证 | `--selftest` 36 行 ok（含 13 项场景诊断）、`scripts/lap_smoke.py` 30 项、`persistence_smoke.py`、`font_history_smoke.py`、`remote_history_smoke.py`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
+| 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；存盘 / 历史有本地 `HistoryStore` 与 HTTP + SQLite 实现 |
+| 后端待办 | 认证 / 多用户 / TLS、跨设备增量与冲突合并、命理流月流日下钻、（需要先画界面的）Mini 模式与设置面板、释义补全 |
+| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–43 轮采用 B-703…B-734，逐轮记录在 [history/](history/README.md)；第 44 轮因能力补齐解锁的项见 §9；第 45 轮节点级缩放见 §10；第 46 轮 LAP host-only / 事件订阅见 §11；第 47 轮本地存盘 / 历史 / 导出见 §12；第 48 轮 HistorySource / 导出目录见 §13；第 49 轮运行时字体见 §14；第 50 轮 HTTP + SQLite 服务端历史见 §15 |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径；LAP 开启后动画时钟是 World 时间 |
 
 ## 1. 先跑通（十分钟）
@@ -38,6 +38,7 @@ python3 scripts/lap_smoke.py                              # 期望：全部通�
 - libliui 没有安装到系统，CMake 手工声明 imported target，只读引用
   `~/jing/libliui/include` 与它 `build/` 下的 `.so`。libliui 哪天安装了，再换成
   `find_package`。
+- HTTP 历史后端需要系统 libcurl（CMake `find_package(CURL REQUIRED)`）。
 - 依赖 libqimen / tyme4cpp 用 GCC 16 构建，本项目用 Clang 23 链接：已验证可行。
   不要 include `qimen/reflect.h`（它要真正的 reflection，Clang 下编不过）。
 
@@ -97,9 +98,9 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 
 ## 4. 后端待办（建议顺序）
 
-1. **存盘 / 导出 / 历史**已做本地最小实现：`HistoryStore` 存 version 1 JSON，
-   历史弹层可恢复 / 删除，导出用宿主的帧捕获写 PNG；`--state-dir` 控制目录。
-   仍需后端补的是跨设备同步、服务端存储与真正的业务历史。
+1. **存盘 / 导出 / 历史**：本地 `HistoryStore` 存 version 1 JSON；HTTP + SQLite
+   参考服务（`--history-url`）已接入；历史弹层可恢复 / 删除，导出写 PNG。
+   仍需后端补的是认证、多用户、TLS、跨设备增量 / 冲突合并与离线队列。
 2. **命理流月 / 流日下钻**。libqimen 有现成的
    `analysis::build_mingli_view(chart, dayun, year, month, …)`
    （`include/qimen/analysis/mingli_view.h`）；前端现在只有四柱、大运、流年的静态表。
@@ -171,7 +172,7 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 |---|---|
 | [README.md](../README.md) | 界面结构、构建、接口、稳定节点 id、LAP、验证 |
 | [USAGE-NOTES.md](USAGE-NOTES.md) | 仍然有效的问题与结论（按轮次；已修条目在 history/） |
-| [history/README.md](history/README.md) | 已修条目、libliui B-703…B-735 采用记录（25 篇 + 总表 + 逐轮追加）、第 21–43 轮记录 |
+| [history/README.md](history/README.md) | 已修条目、libliui B-703…B-736 采用记录（27 篇 + 总表 + 逐轮追加）、第 21–43 轮记录 |
 | [DEVLOG.md](DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [FRAMEWORK-NOTES.md](FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
 | [AGENTS.md](../AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |
@@ -246,3 +247,24 @@ backdrop 模糊）、求解器自动动画时钟、任意字体家族 / 每 glyp
 - 新增 `--export-dir PATH`；默认 `<state-dir>/exports`。`scripts/persistence_smoke.py`
   使用独立导出目录验证。
 - 验证：persistence smoke、默认 selftest 36 行 ok、lap_smoke 30 项 PASS。
+
+
+## 14. 第 49 轮交接（2026-12-21，运行时字体切换）
+
+- libliui B-736：`Application::set_fonts` 在运行中挂起 FontSpec，下一帧在
+  `WaylandState::reconfigure_fonts` 中原位重建 Fonts、清 Shaper 缓存、重置 Atlas，
+  保留 GPU / 窗口表面；`xun::Engine::set_fonts` 重建测量上下文。
+- 应用快照增加五族 `font_*`；恢复时调用 live `set_fonts`，旧 version 1 文件缺字段
+  按默认字体。`font_history_smoke.py` 覆盖跨进程保存 / 恢复。
+- 验证：libliui `core.cpp_application`、`core.text_layout`、`core.xun*`、
+  `core.abi_*`、`core.llm_api_index`；应用 `font_history_smoke.py`、selftest、lap smoke。
+
+## 15. 第 50 轮交接（2026-12-21，HTTP + SQLite 服务端历史）
+
+- `HttpHistorySource`（libcurl）实现 `HistorySource`；`--history-url URL` 切换后端；
+  本机未传时仍用本地 JSON。
+- `scripts/history_server.py` 是参考服务（Python stdlib + SQLite）：
+  `GET/POST /v1/history`、`GET/DELETE /v1/history/<id>`；条目不可变、保存新建、
+  删除硬删，服务端权威，客户端写穿、列表刷新即可见。
+- `scripts/remote_history_smoke.py` 覆盖保存两条 → 恢复 → 删除 → 服务端核对。
+- 边界：同步请求在 UI 线程、无认证 / TLS / 离线队列 / 冲突合并。

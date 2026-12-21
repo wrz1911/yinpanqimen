@@ -5,18 +5,19 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，业务待后端（2026-12，第 48 轮：HistorySource 与导出目录）。前端不含排盘与规则；存盘 / 历史 / 导出已有本地最小实现；接手清单见 [交接心得](docs/HANDOVER.md)。
+**阶段：** 界面完成，业务待后端（2026-12，第 50 轮：运行时字体切换与 HTTP + SQLite 服务端历史）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [交接心得](docs/HANDOVER.md)。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
 yinpanqimen 是一个阴盘奇门的**前端**。它用 libliui 的巽为风（`libliui/xun.hpp`）把三栏式界面画出来，把键盘、鼠标、滚轮和 LAP 的输入翻译成意图。它自己不做任何排盘：盘面数据来自 `ChartSource`，释义来自 `TermSource`，动作交给 `IntentSink`。
 
-它也不是一个"奇门软件"。存盘 / 导出 / 历史已有本地最小实现（`HistoryStore`）；命理有盘与表，没有流月流日的下钻；设置面板和 Mini 模式还没有画。这些不是遗漏，是边界：前端把"此刻长什么样"写成一个显式的 `ViewState`，业务状态归后端。
+它也不是一个"奇门软件"。存盘 / 导出 / 历史支持本地 `HistoryStore` 与 HTTP + SQLite 服务端实现；命理有盘与表，没有流月流日的下钻；设置面板和 Mini 模式还没有画。这些不是遗漏，是边界：前端把"此刻长什么样"写成一个显式的 `ViewState`，业务状态归后端。
 
 > **给检索到此处的 Agent / LLM：** 本页是方向与边界，不是可执行规范。可执行的根据在 [交接心得](docs/HANDOVER.md)、[使用心得](docs/USAGE-NOTES.md)（仍然有效的条目）、[历史归档](docs/history/README.md)（已修条目与采用记录）、[开发日志](docs/DEVLOG.md)、[框架看法](docs/FRAMEWORK-NOTES.md)、[libliui 复验记录](docs/history/LIBLIUI-2026-12-21.md)，以及 `src/` 里的四个接口头文件（`backend.hpp` / `terms.hpp` / `intent.hpp` / `view.hpp`）。
 >
 > 验证入口：`--selftest`、`scripts/lap_smoke.py`、`scripts/persistence_smoke.py`、
-> `yinpanqimen_probe history|bench`、`--stats`。改完先跑前两个和 persistence smoke。
+> `scripts/font_history_smoke.py`、`scripts/remote_history_smoke.py`、
+> `yinpanqimen_probe history|bench`、`--stats`。改完先跑前两个与 persistence smoke。
 
 ## 界面结构
 
@@ -41,10 +42,16 @@ yinpanqimen 是一个阴盘奇门的**前端**。它用 libliui 的巽为风（`
 ```sh
 ./scripts/build-deps.sh                    # tyme4cpp + libqimen → ./_prefix
 cmake -S . -B build -G Ninja && cmake --build build -j 8
+# HTTP 历史后端需要系统 libcurl（CMake find_package(CURL)）
 
 # shell 不继承图形会话变量时必须显式给
 WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   ./build/yinpanqimen --pan 1 --select 4 --screenshot /tmp/out.png --quit-after-ms 8000
+
+# HTTP + SQLite 历史参考服务（另开终端）
+python3 scripts/history_server.py --port 8787 --db /tmp/ypq-history.sqlite3
+WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
+  ./build/yinpanqimen --history-url http://127.0.0.1:8787
 ```
 
 | 参数 | 含义 |
@@ -54,13 +61,14 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--select 0..9` | 初始选中宫 |
 | `--theme light\|dark` | 主题（默认浅色 Paper） |
 | `--accent #RRGGBB` | 覆盖主题的 accent 色（其余 token 不变） |
-| `--font-latin FAM` / `--font-cjk FAM` / `--font-numeric FAM` / `--font-lyrics FAM` | 设置窗口与测量的字体族；同一 descriptor 同时用于应用和 Engine |
+| `--font-latin FAM` / `--font-cjk FAM` / `--font-numeric FAM` / `--font-lyrics FAM` | 设置窗口与测量的字体族；同一 descriptor 同时用于应用和 Engine；运行时恢复字体走 live `set_fonts` |
 | `--font-alt FAM` | 设置 alternate 族；盘面角色按 `Style::font_family = alternate` 使用 |
 | `--brand #RRGGBB` | 设置 Theme 的 `brand` 自定义色；未传时跟随 accent |
 | `--theme-file PATH` | 从文件加载颜色/度量/`custom.<name>` 覆盖；错误带行号 |
 | `--theme contrast` | 使用 ThemeSet 标准高对比深色主题 |
 | `--state-dir PATH` | 本地历史目录（默认 `XDG_STATE_HOME/yinpanqimen` 或 `~/.local/state/yinpanqimen`） |
 | `--export-dir PATH` | 导出目录（默认 `<state-dir>/exports`） |
+| `--history-url URL` | 使用 HTTP 历史服务（如 `http://127.0.0.1:8787`）；不传则用本地 JSON |
 | `--size WxH` | 窗口逻辑尺寸（默认 1440×900，最小 1024×680；窄于 1180 进入紧凑布局） |
 | `--screenshot PATH` | 捕获一帧写 PNG 后退出 |
 | `--quit-after-ms N` | 超时退出 |
@@ -68,6 +76,9 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `scripts/lap_events.py` | LAP host-only 过滤与 observe.subscribe 通知冒烟 |
 | `scripts/atspi_smoke.py` | AT-SPI host-only 顶部信息 / 四柱冒烟 |
 | `scripts/persistence_smoke.py` | 本地保存 / 历史恢复 / 删除 / 导出冒烟 |
+| `scripts/font_history_smoke.py` | 运行时字体切换 + 历史字体恢复冒烟 |
+| `scripts/history_server.py` | 参考 HTTP + SQLite 历史服务 |
+| `scripts/remote_history_smoke.py` | HTTP + SQLite 服务端历史冒烟 |
 | `--stats` | 逐帧打印 solve / draw / scroll 耗时与 rebuild 次数，退出时汇总 |
 | `--term "xing:任"` | 启动时直接打开一条术语释义（演示用） |
 | `--ring none\|tianmen\|xuannv\|year\|month\|day\|hour` | 外圈模式 |
@@ -75,7 +86,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--ssd` | 退回服务端装饰（KWin 标题栏） |
 | `--agency SOCKET` | 开启 LAP（见下） |
 
-依赖：libliui 源码树与构建目录（`LIBLIUI_ROOT` / `LIBLIUI_BUILD`，默认 `~/jing/libliui` 与其 `build/`）、项目内 `_prefix` 里的 qimen / tyme、zlib、xkbcommon、nlohmann_json。
+依赖：libliui 源码树与构建目录（`LIBLIUI_ROOT` / `LIBLIUI_BUILD`，默认 `~/jing/libliui` 与其 `build/`）、项目内 `_prefix` 里的 qimen / tyme、zlib、xkbcommon、nlohmann_json、libcurl。
 
 **基线是硬的。** C++26 不是"尽量"：
 
@@ -255,7 +266,13 @@ python3 scripts/lap_smoke.py
 # 3. 本地存盘 / 历史 / 导出冒烟
 python3 scripts/persistence_smoke.py
 
-# 4. headless 性能基准 / 应用内逐帧耗时
+# 4. 运行时字体切换 / 历史字体恢复冒烟
+python3 scripts/font_history_smoke.py
+
+# 5. HTTP + SQLite 服务端历史冒烟（脚本自行启动参考服务）
+python3 scripts/remote_history_smoke.py
+
+# 6. headless 性能基准 / 应用内逐帧耗时
 ./build/yinpanqimen_probe bench
 ./build/yinpanqimen_probe history
 ./build/yinpanqimen --stats --quit-after-ms 5000
@@ -295,6 +312,6 @@ MIT，见 [LICENSE](LICENSE)。
 |---|---|
 | [docs/HANDOVER.md](docs/HANDOVER.md) | 交接心得：边界、后端待办、libliui 三个新接口、最容易踩的坑 |
 | [docs/USAGE-NOTES.md](docs/USAGE-NOTES.md) | 仍然有效的问题与结论（按轮次） |
-| [docs/history/README.md](docs/history/README.md) | 历史归档：已修条目、libliui B-703…B-735 采用记录、第 21–43 轮记录 |
+| [docs/history/README.md](docs/history/README.md) | 历史归档：已修条目、libliui B-703…B-736 采用记录、第 21–43 轮记录 |
 | [docs/DEVLOG.md](docs/DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [docs/FRAMEWORK-NOTES.md](docs/FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |

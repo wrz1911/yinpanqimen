@@ -44,6 +44,9 @@
 ## 5. 边界
 
 - 这是本地演示后端，不是完整业务服务；没有跨设备同步、撤销栈或导出内容选项；
-- 主题字体设置（`--font-*`）不进入快照，恢复不改变当前字体；
+- 字体设置从第 49 轮起进入快照；恢复走运行时字体切换，见
+  [`LIBLIUI-2026-12-21-LIVE-FONTS.md`](LIBLIUI-2026-12-21-LIVE-FONTS.md)；
 - 历史弹层没有排序/搜索，坏文件会静默跳过；
-- 历史目录与导出目录已分离（`--state-dir` / `--export-dir`）。
+- 历史目录与导出目录已分离（`--state-dir` / `--export-dir`）；
+- 第 50 轮增加 HTTP + SQLite 服务端实现，见
+  [`LIBLIUI-2026-12-21-HTTP-HISTORY.md`](LIBLIUI-2026-12-21-HTTP-HISTORY.md)。

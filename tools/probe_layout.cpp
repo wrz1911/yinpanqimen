@@ -244,6 +244,11 @@ int main(int argc, char **argv) {
         snapshot.theme_name = "dark";
         snapshot.dark = true;
         snapshot.theme_text = "accent=#112233\nradius=12\n";
+        snapshot.font_latin = "DejaVu Sans";
+        snapshot.font_cjk = "Noto Serif CJK SC";
+        snapshot.font_numeric = "DejaVu Sans Mono";
+        snapshot.font_lyrics = "Noto Serif CJK SC";
+        snapshot.font_alt = "Noto Sans";
         snapshot.title = "probe";
         const auto saved = store.save(snapshot);
         if (!saved) {
@@ -260,6 +265,8 @@ int main(int argc, char **argv) {
                   loaded->rotation == 2 &&
                   loaded->jinkou_difen == 4 &&
                   loaded->theme_name == "dark" &&
+                  loaded->font_cjk == "Noto Serif CJK SC" &&
+                  loaded->font_alt == "Noto Sans" &&
                   std::abs(loaded->side_scroll - 12.5f) < 0.01f;
         const auto removed = store.remove(saved->id);
         const auto after = store.list();

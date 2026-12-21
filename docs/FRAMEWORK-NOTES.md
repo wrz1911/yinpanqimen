@@ -139,7 +139,7 @@
 
 | 项 | 现状 |
 |---|---|
-| 历史 / 存盘 / 导出 | 已有本地 `HistoryStore` 最小实现：保存 / 历史弹层恢复 / 删除 / 导出；服务端同步仍未接 |
+| 历史 / 存盘 / 导出 | 本地 `HistoryStore` 与 HTTP + SQLite `HttpHistorySource` 都已接；认证 / 多用户 / 离线合并仍缺 |
 | 请求参数持久化 / 恢复 | `ViewState::request` 等参数每次从头开始 |
 | 真太阳时 / 时区 | libqimen 不带 |
 | 心盘与命理的写回 | 目前只在 `ViewState` 里草稿 |
@@ -153,3 +153,13 @@
 小窗口诊断已在默认会话验证。）
 （`LayoutCache` 与 solve 耗时已在第 19 轮补测：P-55；LAP 第 11 轮接入、第 19 轮
 冒烟、第 43 轮复验 30 项 PASS。）
+
+
+## 运行时字体（第 49 轮）
+
+- B-736 后 `Application::set_fonts` 可在事件循环/窗口运行中调用；新字体在下一帧应用。
+- 字体对象原位重建，窗口/GPU 表面不重建；调用方需请求一帧、重建 Engine 测量上下文并丢弃
+  `LayoutCache`。
+- 依据：egui 运行时刷新字体图集会替换 `/Fonts` 图像与纹理；HarfBuzz/FreeType 场景下
+  换 face 后必须清 shaping/raster 缓存，否则会复用旧 glyph/atlas。libliui 的
+  `Fonts::reconfigure` + `Shaper::clear_cache` + `Atlas` 重置对应这三层缓存。
