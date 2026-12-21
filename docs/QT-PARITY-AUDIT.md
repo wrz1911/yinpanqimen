@@ -181,3 +181,93 @@ Qt 用 `QSettings` 保存窗口 geometry、splitter 状态；设置弹层有主�
 - 十神/纳音/神煞的术语点击；`TermEntry.blocks` 的编号块渲染；
 - 金口诀坤 2 取局选择器；
 - 单实例激活、窗口尺寸恢复。
+
+## 7. 第 63 轮前端复核（2026-12-21，Qt 预览 + 缺口清点）
+
+> 只扫描、不改功能。预览方式：`~/jing/yinpanqimen-qt/build/app/qimen_app
+> --screenshot /tmp/qt.png --pan N --size 1440x900`（六盘型 + 时盘选中 4 共 7 张；
+> 本机 Wayland 会话可跑，离屏平台会拒绝启动）。对照：`yinpanqimen --pan N
+> --screenshot`（六盘型 + 选中 4）。
+
+### 7.1 Qt 怎么画（读码 + 截图）
+
+- **盘面是 `QWidget` 自绘**：`app/render/board_widget.cpp` 用 `QPainter` 直接画九宫
+  / 四害标记 / 暗干带 / 外圈；空亡圈不用字体字符 `○` 而是自绘圆（规避 Windows
+  字体把 `○` 画小）；寄宫两字按 `QFontMetrics` 算几何压进加宽暗干带；三宫通气用
+  自绘小徽标（`本` 主题色、`先` 先天色、`后` 后天色）并给宫格铺选中底色。
+- **颜色口径**（`detail_documents.cpp` 的图例原文）：盘面以四害着色；人八神固定
+  水色、地八神固定土色、玄女与四维字固定金色；五行色只用于上方信息条与四柱。
+  另有 `theme/wuxing_lookup.cpp` 的单字五行查找表。
+- **控件是自绘控件族**：`panels/` 的 `NativeComboBox` / `NativeList` / `NativeTabView`
+  / `NativeButtonRow` / `NativeMenu` 统一主题；左栏盘型图标是 `QPainter` 画的 20pt
+  线稿（按 dpr 光栅化）；背景走 Vulkan/Wayland 自绘或软件回退
+  （`render/wayland_vulkan_backdrop` / `software_backdrop`）。
+- **文本是文档模型**：`UiDocument`（块 + 带色/粗体/链接的 run）交给
+  `NativeTextView`；宫位详解用 `content::format_detail()` 生成编号块，六页签分别是
+  宫位 / 八神 / 九星 / 八门 / 干支 / 格局（八神/九星/八门/格局页附「武称」段）；
+  链接格式 `term:<key>`（`gong:` / `geju:` 等）。
+- **布局**：`QWidget` 布局器 + `screen_fit` 适配屏幕；`updateResponsiveNav` /
+  `applyMiniMargins` 处理窄窗口与 Mini 留白；窗口 geometry 用 `QSettings` 保存。
+- **大盘表**：命理用 `mingli_tables.cpp` 自己量列宽排四柱/大运·流年列式表；金口诀
+  用 `jinkou_view.cpp`；历史 / 设置 / 关于是 `QDialog` + `Native*` 控件。
+
+新版（libliui 巽为风）是另一条路：Scene 只声明节点与约束，布局由 solver 算，
+自定义叶用 Canvas 画（hairline / ring / swatch / scrim / board.marks / board.fade /
+mini_chart / fx）；文本由巽为风排版与 rich runs 画。所以差距主要是"功能有没有"，
+不是"能不能画出来"。
+
+### 7.2 扫描结果（缺口清点）
+
+**A. 前端可做，后端接口已经留好 —— 16 项**
+
+| # | 缺口 | 已留好的接口 / 现状 |
+|---|---|---|
+| A1 | 历史保存对话框：保存时可改标题 / 备注 | `HistoryMeta` / `update_meta()`；现在直接自动标题 |
+| A2 | 历史列表：★ 收藏、备注、创建时间、收藏切换 | `HistoryEntry::note/favorite`、`update_meta()`；现在只显示 title/saved_at |
+| A3 | 历史列表：按盘型筛选 | `HistoryListQuery::pan_type`；现在只有标题搜索 |
+| A4 | 历史：清空全部 / 按盘型（带确认） | `clear(optional<PanType>)`；未接 |
+| A5 | 历史：导出 / 导入历史 JSON | `export_json()` / `import_json()`；未接 |
+| A6 | 当前盘存档：导出 `.qimen` / 导入存档 | `archive_json()` / `parse_archive()`；工具栏「导出」现在是 PNG，「导入」没有 |
+| A7 | 宫位完整详解页签弹层（提示 / 宫位 / 八神 / 九星 / 八门 / 干支 / 格局）；右键宫位入口 | `TermSource` 已有 `gong:`/`shen:`/`xing:`/`men:`/`gan:`/`geju:`；现在只有「宫位详解 / 格局详解」两个术语弹层 |
+| A8 | 「武称」五表（shen / xing / men / gan_ke_ying / san_qi）进详解 | `TermSource` 已有 `wu_cheng:<table>:<name>`；未接 |
+| A9 | `TermEntry.blocks` 编号块排版（`format_detail` 结构） | `terms.cpp` 已产出 blocks；`scene.cpp` 只画 `paragraphs` |
+| A10 | 命理：十神 / 纳音 / 神煞 点击开术语 | `TermSource` 已有 `shi_shen:`/`na_yin:`/`shen_sha:`；命理卡现在是不可点文本 |
+| A11 | 金口诀坤 2 取局选择器 | `XinPanSource::kun2_options()`；未接 |
+| A12 | 时间：年 / 月 / 日 / 时 / 分下拉 | Qt 是 combo；新版只有 ‹ › 步进器 + 此刻 |
+| A13 | 快捷键：←/↑ 上一时辰、→/↓ 下一时辰、Ctrl+S 存盘、Ctrl+H 历史、Esc 退出 Mini | 新版只处理了 1–6 切盘型与编辑框 Enter/Esc |
+| A14 | 关于对话框；设置里显示配置文件 / 历史文件路径 | Qt 设置右键有「关于」；新版没有 |
+| A15 | 窗口尺寸（geometry）跨启动恢复 | Qt 用 QSettings；新版 `last.json` / `ViewSnapshot` 没有窗口尺寸字段 |
+| A16 | 命理流月列表补节气名 + 日期 | `LiuYueItem.jie / jie_m / jie_d` 已有；列表现在只显示「月 + 干支」 |
+
+**B. 视觉 / 行为差异（Qt 有，新版是另一种做法；要不要对齐由你定）—— 6 项**
+
+| # | 差异 |
+|---|---|
+| B1 | 左栏盘型图标（Qt 20pt 线稿图标；新版文字 + 数字） |
+| B2 | 右栏页签 + 折叠箭头（Qt 详情 / 移星换斗 / 金口诀 页签；新版连续卡片） |
+| B3 | 命理「大运 · 流年」列式表格（Qt 年份为列；新版网格 + 下钻列表，内容已齐） |
+| B4 | 着色口径：Qt 图例是"盘面四害着色、五行色只用于信息条与四柱、人八神水 / 地八神土 / 玄女四维金"；新版宫内干按五行色、人/地八神 text_dim、四维字 accent |
+| B5 | 时间控件形态（Qt 下拉 + 上局/下局 + 朱砂实心「此刻」；新版步进 + 胶囊「此刻」） |
+| B6 | 主题选项（Qt 跟随系统 / 象牙白 / 暗夜黑；新版浅色 / 深色 / contrast） |
+
+**C. 后端 / 服务层仍缺 —— 2 项 + 释义**
+
+| # | 项 | 现状 |
+|---|---|---|
+| C1 | 单实例 / 桌面激活 | Qt 有 sd-varlink `InstanceServer`；新版无（新实例不会激活旧窗口） |
+| C2 | 历史服务生产化 | 多用户隔离、离线队列、冲突合并、增量同步、日期范围过滤（服务端 `from/to`） |
+| C3 | 释义文案 | 玄女说明重写；其余 content 键按前端反馈补 |
+
+**D. libliui / 巽为风（等框架）—— 4 项**：自动动画时钟、任意字体家族 / 每 glyph
+face、毛玻璃、诊断分级 / 聚合。
+
+### 7.3 建议
+
+- **A 组里"A1–A9 + A11"是一批**（都是"库里已有、接口已留好"）：值得一次做完——
+  历史弹层的元数据 / 筛选 / 清空 / 导入导出、存档导入导出、宫位完整详解（页签 +
+  武称 + blocks 排版）、命理术语点击、坤 2 取局。
+- **A10 / A12–A16 是交互增强**：快捷键（A13）、时间下拉（A12）、窗口尺寸（A15）、
+  关于 / 路径（A14）、流月节气（A16）可单独排。
+- **B 组不要顺手做**：B1/B2/B3/B5/B6 是两种 UI 取向，B4 是配色口径；先定要不要
+  向 Qt 对齐再动。
+- C1 单实例与 C2 历史生产化交给后端；C3 释义文案也归后端；真太阳时仍然不做。

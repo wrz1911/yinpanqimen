@@ -82,6 +82,7 @@
 | 60 | 文档归档与交回后端：HANDOVER 的 §9–§24 移入 history/HANDOVER-ROUNDS-44-59.md，AGENTS 逐轮小节移入 history/AGENTS-ROUNDS-44-59.md，MINI-MODE.md 移入 history/；HANDOVER 重写 §4 / §7 / §9（交回后端） | 文档核对 + 链接检查（无代码改动） | 归档后主文档只留当前状态与仍有有效的坑表 |
 | 61 | 心盘 overlay 跨启动（last.json 存操作序列，启动取盘后重放；清空同步清 overlay）；libqimen 命理视图加 `MingLiSelection`、`selected_day_index`、`selected_hour`；前端流日改完整索引、流时可点 | libqimen unit；app selftest / lap_smoke / last_state_smoke / 新 xinpan_persist_smoke；probe mingli/xinpan/history/golden；golden 指纹更新 | overlay 目前只保存当前请求的一份记录；fill 的跨启动重放只由 probe JSON 往返覆盖，未在真实 LAP 中单测；流日重复日号的旧限制已移除 |
 | 62 | Qt 差距 1~4 项接口：TermSource 全量（geju/武称/十神/纳音/神煞/结构块/help:jinkou）；历史元数据/过滤/清空/导入导出/存档/去重/trim + HTTP PATCH/DELETE；XinPanSource + 坤2取局；金口诀时盘+心盘、细项、换将/说明；命理四柱神煞/司令/纳音展示 | libqimen unit；app selftest / lap / persistence / remote / auth / last_state / xinpan_persist；probe terms/history/xinpan/mingli/popup/golden；金口诀切换/说明 LAP 手点 | 历史 UI 未画；TermEntry.blocks 未渲染；玄女说明未重写；金口诀口径按 Qt 改为时盘+心盘 |
+| 63 | 前端复扫 Qt 版：用 qimen_app --screenshot 预览六盘型 + 选中 4，读 board_widget / detail_documents / main_window 的绘制与交互；清点缺口写入 QT-PARITY-AUDIT §7（A 前端可做 16 项 / B 视觉行为差异 6 项 / C 后端 2+释义 / D libliui 4） | Qt 预览 7 张 + 新版 7 张对照 + 代码核对（未改功能） | B 组（图标 / 页签 / 列式表 / 着色口径 / 控件形态 / 主题选项）需用户先定是否对齐 |
 
 ## 现在的规模
 
