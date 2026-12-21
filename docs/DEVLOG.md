@@ -58,6 +58,7 @@
 | 36 | 采用 libliui B-728 UI 控件节点：历史按钮改 Kind::ui + UiRegistry | libliui xun/xun_draw/xun_json + 应用 selftest/lap smoke/截图 | ui 控件进入 Scene/World；尺寸显式，UI 自动测量未接；X-14 自动时钟仍待 |
 | 37 | 采用 libliui B-729：UI button 自动测量 | libliui xun/ABI/API + 应用 selftest/lap smoke/截图 | 历史按钮 Hug 宽由 ui::measure_button 得出；其他 UI 控件仍显式 |
 | 38 | 采用 libliui B-730 Scene 动画值通道 | libliui xun/xun_json + 应用 selftest/lap smoke/截图 | board.fade、nav.select.* 走 Scene 通道；宿主仍推进/重建，无自动时钟 |
+| 39 | 采用 libliui B-731 AnimatedValue 默认响应与 Scene 推进 | libliui motion/xun/ABI/API + 应用 selftest/lap smoke | NavAnim/NodeAnim 单参 advance；Scene::advance 待应用持久化；无自动时钟 |
 
 ## 现在的规模
 

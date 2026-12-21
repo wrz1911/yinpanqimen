@@ -1192,8 +1192,12 @@ int main(int argc, char **argv) {
                 view.hovered_id == nav_id(pan) ? 1.0 : 0.0;
             anim.select.set_target(select_target);
             anim.hover.set_target(hover_target);
-            anim.select.advance(dt, 0.22, 0.10);
-            anim.hover.advance(dt, motion::pace::quick, 0.0);
+            anim.select.response = 0.22;
+            anim.select.bounce = 0.10;
+            anim.select.advance(dt);
+            anim.hover.response = motion::pace::quick;
+            anim.hover.bounce = 0.0;
+            anim.hover.advance(dt);
             if (!anim.select.settled() || !anim.hover.settled()) {
                 animating = true;
             }
@@ -1222,9 +1226,15 @@ int main(int argc, char **argv) {
             anim.hover.set_target(hover_target);
             anim.press.set_target(press_target);
             anim.select.set_target(select_target);
-            anim.hover.advance(dt, animate ? motion::pace::quick : 0.0);
-            anim.press.advance(dt, animate ? motion::pace::snap : 0.0);
-            anim.select.advance(dt, animate ? 0.18 : 0.0);
+            anim.hover.response = animate ? motion::pace::quick : 0.0;
+            anim.hover.bounce = 0.0;
+            anim.hover.advance(dt);
+            anim.press.response = animate ? motion::pace::snap : 0.0;
+            anim.press.bounce = 0.0;
+            anim.press.advance(dt);
+            anim.select.response = animate ? 0.18 : 0.0;
+            anim.select.bounce = 0.0;
+            anim.select.advance(dt);
             const bool settled = anim.hover.settled() &&
                                  anim.press.settled() &&
                                  anim.select.settled();
