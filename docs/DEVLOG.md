@@ -11,7 +11,7 @@
   - `Engine::solve` 的诊断 → 溢出、零尺寸、未知 role；
   - LAP `observe.snapshot` + 自测断言 → 语义状态、交互链路。
 - **纯函数 Scene**：`build_scene(view, chart)` 只写作者值；布局数值用 headless 探针
-  `yinpanqimen_probe` 查（`fill` / `align` / `app` / `terms` 四种场景）。
+  `yinpanqimen_probe` 查（`fill` / `align` / `app` / `terms` / `history` 五种场景）。
 - **单一入口**：鼠标、LAP action、command 都经 `dispatch_target` → `Intent` → sink。
 - **稳定 id**：`nav.pan.*` / `board.palace.*` / `ctl.*` / `popup.*` 贯穿命中、意图、
   World 节点与自测。

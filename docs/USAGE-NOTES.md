@@ -11,7 +11,7 @@
 > 逐轮采用记录在 [history/USAGE-NOTES-ROUNDS-21-43.md](history/USAGE-NOTES-ROUNDS-21-43.md)；
 > 复验总表在 [history/LIBLIUI-2026-12-21.md](history/LIBLIUI-2026-12-21.md)。
 
-复现工具：`./build/yinpanqimen_probe [fill|align|app|bench]`（headless，只 solve
+复现工具：`./build/yinpanqimen_probe [fill|align|app|terms|history|bench]`（headless，只 solve
 并打印节点 box，不需要窗口）；`./build/yinpanqimen --selftest`（注入输入跑交互断言）。
 
 ---

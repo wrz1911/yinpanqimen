@@ -15,7 +15,8 @@ yinpanqimen 是一个阴盘奇门的**前端**。它用 libliui 的巽为风（`
 
 > **给检索到此处的 Agent / LLM：** 本页是方向与边界，不是可执行规范。可执行的根据在 [交接心得](docs/HANDOVER.md)、[使用心得](docs/USAGE-NOTES.md)（仍然有效的条目）、[历史归档](docs/history/README.md)（已修条目与采用记录）、[开发日志](docs/DEVLOG.md)、[框架看法](docs/FRAMEWORK-NOTES.md)、[libliui 复验记录](docs/history/LIBLIUI-2026-12-21.md)，以及 `src/` 里的四个接口头文件（`backend.hpp` / `terms.hpp` / `intent.hpp` / `view.hpp`）。
 >
-> 验证入口只有四个：`--selftest`、`scripts/lap_smoke.py`、`yinpanqimen_probe bench`、`--stats`。改完先跑前两个。
+> 验证入口：`--selftest`、`scripts/lap_smoke.py`、`scripts/persistence_smoke.py`、
+> `yinpanqimen_probe history|bench`、`--stats`。改完先跑前两个和 persistence smoke。
 
 ## 界面结构
 
@@ -98,7 +99,7 @@ src/motion.hpp    动画适配：转发 libliui 的公开 Bezier / Spring / ease
 src/baseline.hpp  C++26 硬基线守卫（被强制包含进每个翻译单元）
 src/png.hpp       窗口捕获 BGRA8 → PNG
 src/agency.cpp    LAP：World 节点投影、action / command / input、render.snapshot
-tools/probe_layout.cpp  headless 布局探针：只 solve 并打印节点 box；`bench` 模式测 solve 耗时
+tools/probe_layout.cpp  headless 布局探针：solve 并打印 box；`bench` 测耗时，`history` 测快照存取
 tools/probe_frame.cpp   窗口边框探针：客户端装饰 + 阴影边距下公开 API 的实际行为
 scripts/lap_smoke.py     LAP 冒烟测试：启动应用，经 LAP 断言 30 项关键交互
 scripts/build-deps.sh    tyme4cpp + libqimen → _prefix
@@ -255,6 +256,7 @@ python3 scripts/persistence_smoke.py
 
 # 4. headless 性能基准 / 应用内逐帧耗时
 ./build/yinpanqimen_probe bench
+./build/yinpanqimen_probe history
 ./build/yinpanqimen --stats --quit-after-ms 5000
 ```
 

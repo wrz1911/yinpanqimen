@@ -123,10 +123,12 @@ target_link_libraries(yinpanqimen_frame_probe PRIVATE
 # headless 布局探针：不开窗口，只 solve 并打印节点 box。
 add_executable(yinpanqimen_probe tools/probe_layout.cpp)
 yinpanqimen_target(yinpanqimen_probe)
-target_sources(yinpanqimen_probe PRIVATE src/scene.cpp src/terms.cpp)
+target_sources(yinpanqimen_probe PRIVATE src/scene.cpp src/terms.cpp
+    src/history.cpp)
 target_include_directories(yinpanqimen_probe PRIVATE src)
 target_link_libraries(yinpanqimen_probe PRIVATE
     libliui::ui
     libliui::core
     Qimen::Core
+    nlohmann_json::nlohmann_json
 )

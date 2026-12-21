@@ -177,7 +177,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 [`docs/USAGE-NOTES.md`](docs/USAGE-NOTES.md)。后端从
 [`docs/HANDOVER.md`](docs/HANDOVER.md) 接手。验证与复现工具：
 `./build/yinpanqimen --selftest`（36 行 ok，含 13 项场景诊断）、`python3 scripts/lap_smoke.py`
-（30 项 LAP 断言）、`./build/yinpanqimen_probe [fill|align|app|terms|bench]`、
+（30 项 LAP 断言）、`./build/yinpanqimen_probe [fill|align|app|terms|history|bench]`、
 `./build/yinpanqimen --stats`。
 
 开发过程（每轮做了什么、怎么验证、关键发现）见

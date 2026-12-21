@@ -7,8 +7,10 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <functional>
 #include <numeric>
 #include <string>
@@ -18,6 +20,7 @@
 #include "libliui/xun.hpp"
 
 #include "backend.hpp"
+#include "history.hpp"
 #include "scene.hpp"
 #include "terms.hpp"
 #include "view.hpp"
@@ -219,6 +222,56 @@ int main(int argc, char **argv) {
                 }
             }
         }
+        return 0;
+    }
+    if (std::strcmp(mode, "history") == 0) {
+        const auto stamp = std::chrono::steady_clock::now()
+                               .time_since_epoch()
+                               .count();
+        const std::filesystem::path root =
+            std::filesystem::temp_directory_path() /
+            ("yinpanqimen-probe-history-" + std::to_string(stamp));
+        yinpanqimen::HistoryStore store(root);
+        yinpanqimen::ViewSnapshot snapshot;
+        snapshot.request.time = {2026, 9, 23, 14, 0, 0};
+        snapshot.request.pan_type = qimen::PanType::Ke;
+        snapshot.request.custom_ju = 3;
+        snapshot.jinkou_difen = 4;
+        snapshot.rotation = 2;
+        snapshot.ring_mode = 3;
+        snapshot.selected_palace = 4;
+        snapshot.side_scroll = 12.5f;
+        snapshot.theme_name = "dark";
+        snapshot.dark = true;
+        snapshot.theme_text = "accent=#112233\nradius=12\n";
+        snapshot.title = "probe";
+        const auto saved = store.save(snapshot);
+        if (!saved) {
+            std::fprintf(stderr, "history save failed: %s\n",
+                         saved.error().c_str());
+            return 1;
+        }
+        const auto listed = store.list();
+        const auto loaded = store.load(saved->id);
+        bool ok = listed.has_value() && listed->size() == 1 &&
+                  loaded.has_value() &&
+                  loaded->request.pan_type == qimen::PanType::Ke &&
+                  loaded->selected_palace == 4 &&
+                  loaded->rotation == 2 &&
+                  loaded->jinkou_difen == 4 &&
+                  loaded->theme_name == "dark" &&
+                  std::abs(loaded->side_scroll - 12.5f) < 0.01f;
+        const auto removed = store.remove(saved->id);
+        const auto after = store.list();
+        ok = ok && removed.has_value() && after.has_value() &&
+             after->empty();
+        std::error_code error;
+        std::filesystem::remove_all(root, error);
+        if (!ok) {
+            std::fprintf(stderr, "history probe failed\n");
+            return 1;
+        }
+        std::printf("history probe passed: %s\n", saved->id.c_str());
         return 0;
     }
     xun::Scene scene = align_mode ? make_align_scene() : make_fill_scene();
