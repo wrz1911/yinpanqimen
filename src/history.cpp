@@ -346,6 +346,7 @@ Json snapshot_json(const ViewSnapshot &snapshot) {
         {"show_life_stage", snapshot.show_life_stage},
         {"show_earth_deity", snapshot.show_earth_deity},
         {"show_human_deity", snapshot.show_human_deity},
+        {"deity_defaults_v2", snapshot.deity_defaults_v2},
         {"selected_palace", snapshot.selected_palace},
         {"side_scroll", snapshot.side_scroll},
         {"theme_name", snapshot.theme_name},
@@ -467,6 +468,16 @@ bool snapshot_from_json(const Json &root, ViewSnapshot &out) {
         !shutter("show_human_deity", out.show_human_deity) ||
         !shutter("dark", out.dark)) {
         return false;
+    }
+    {
+        const auto marker = root.find("deity_defaults_v2");
+        if (marker == root.end() || marker->is_null()) {
+            out.deity_defaults_v2 = false;
+        } else if (!marker->is_boolean()) {
+            return false;
+        } else {
+            out.deity_defaults_v2 = marker->get<bool>();
+        }
     }
     const auto scroll = root.find("side_scroll");
     if (scroll == root.end() || !scroll->is_number()) {

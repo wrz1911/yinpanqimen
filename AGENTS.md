@@ -164,7 +164,7 @@ ROUNDS-21-43 / 44-59、[`DEVLOG.md`](docs/history/DEVLOG.md)。
 [`docs/history/USAGE-NOTES.md`](docs/history/USAGE-NOTES.md)。**第 78 轮起后端同时
 接手前端**：完整操作手册见 [`docs/BACKEND-HANDOFF.md`](docs/BACKEND-HANDOFF.md)，
 交接心得与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md)。验证与复现工具：
-`./build/yinpanqimen --selftest`（79 行 ok，含 27 项场景诊断）、`python3 scripts/lap_smoke.py`
+`./build/yinpanqimen --selftest`（80 行 ok，含 27 项场景诊断）、`python3 scripts/lap_smoke.py`
 （76 项 LAP 断言）、`python3 scripts/persistence_smoke.py`、
 `python3 scripts/font_history_smoke.py`、`python3 scripts/remote_history_smoke.py`、
 `python3 scripts/async_history_smoke.py`、`python3 scripts/settings_smoke.py`、

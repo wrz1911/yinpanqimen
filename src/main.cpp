@@ -792,26 +792,28 @@ int main(int argc, char **argv) {
             }
         }
         if (!saved_theme_applied) {
-        if (!options.theme_file.empty()) {
-            auto loaded = ui::load_theme_file(theme, options.theme_file);
-            if (!loaded) {
-                std::fprintf(stderr,
-                             "theme file error at line %zu: %s\n",
-                             loaded.error().line,
-                             loaded.error().message.c_str());
-                return std::nullopt;
+            if (!options.theme_file.empty()) {
+                auto loaded = ui::load_theme_file(theme, options.theme_file);
+                if (!loaded) {
+                    std::fprintf(stderr,
+                                 "theme file error at line %zu: %s\n",
+                                 loaded.error().line,
+                                 loaded.error().message.c_str());
+                    return std::nullopt;
+                }
+                theme = std::move(*loaded);
             }
-            theme = std::move(*loaded);
-        }
-        if (options.accent) {
-            auto custom = theme.with_color(ui::ThemeColor::accent,
-                                           *options.accent);
-            if (!custom) {
-                return std::nullopt;
+            if (options.accent) {
+                auto custom = theme.with_color(ui::ThemeColor::accent,
+                                               *options.accent);
+                if (!custom) {
+                    return std::nullopt;
+                }
+                theme = std::move(*custom);
             }
-            theme = std::move(*custom);
         }
-        // 四害配色（按 Qt 版口径，light/dark 两套）；--theme-file 仍可覆盖。
+        // 四害配色（按 Qt 版口径，light/dark 两套）。旧版保存的 theme_text
+        // 可能没有 custom.sihai.*；缺失时补默认值，已有自定义色则保留。
         {
             struct SihaiColor {
                 const char *name;
@@ -828,6 +830,9 @@ int main(int argc, char **argv) {
             }};
             const bool dark_theme = theme.is_dark();
             for (const SihaiColor &entry : sihai_colors) {
+                if (theme.custom_color(entry.name)) {
+                    continue;
+                }
                 const auto parsed = parse_hex_color(
                     dark_theme ? entry.dark : entry.light);
                 if (!parsed) {
@@ -858,7 +863,6 @@ int main(int argc, char **argv) {
             }
             theme = std::move(*custom);
         }
-        }
         return std::move(theme);
     };
     auto theme_created = make_theme(options.dark);
@@ -888,8 +892,12 @@ int main(int argc, char **argv) {
         view.rotation = startup_snapshot->rotation;
         view.ring_mode = static_cast<RingMode>(startup_snapshot->ring_mode);
         view.show_life_stage = startup_snapshot->show_life_stage;
-        view.show_earth_deity = startup_snapshot->show_earth_deity;
-        view.show_human_deity = startup_snapshot->show_human_deity;
+        // 旧 last.json 没有 deity_defaults_v2：人 / 地八神按新默认关闭；
+        // 新存盘保留用户的开关状态。
+        view.show_earth_deity = startup_snapshot->deity_defaults_v2 &&
+                                startup_snapshot->show_earth_deity;
+        view.show_human_deity = startup_snapshot->deity_defaults_v2 &&
+                                startup_snapshot->show_human_deity;
         view.selected_palace = startup_snapshot->selected_palace;
         view.side_scroll = startup_snapshot->side_scroll;
         view.side_scroll_target = startup_snapshot->side_scroll;
@@ -1345,6 +1353,7 @@ int main(int argc, char **argv) {
         snapshot.show_life_stage = view.show_life_stage;
         snapshot.show_earth_deity = view.show_earth_deity;
         snapshot.show_human_deity = view.show_human_deity;
+        snapshot.deity_defaults_v2 = true;
         snapshot.selected_palace = view.selected_palace;
         snapshot.side_scroll = view.side_scroll;
         snapshot.theme_name = view.theme_name;
@@ -1380,8 +1389,10 @@ int main(int argc, char **argv) {
         view.rotation = snapshot.rotation;
         view.ring_mode = static_cast<RingMode>(snapshot.ring_mode);
         view.show_life_stage = snapshot.show_life_stage;
-        view.show_earth_deity = snapshot.show_earth_deity;
-        view.show_human_deity = snapshot.show_human_deity;
+        view.show_earth_deity = snapshot.deity_defaults_v2 &&
+                                snapshot.show_earth_deity;
+        view.show_human_deity = snapshot.deity_defaults_v2 &&
+                                snapshot.show_human_deity;
         view.selected_palace = snapshot.selected_palace;
         view.side_scroll = snapshot.side_scroll;
         view.side_scroll_target = snapshot.side_scroll;
@@ -4162,6 +4173,9 @@ int main(int argc, char **argv) {
                 // 悬停断言紧跟注入：真实鼠标也在这个窗口上，隔帧检查会被它盖掉。
                 selftest.expect(view.hovered_id == "nav.pan.ke",
                                 "悬停左栏「刻盘」→ hovered_id");
+                selftest.expect(!view.show_earth_deity &&
+                                    !view.show_human_deity,
+                                "人八神 / 地八神默认关闭");
                 click("nav.pan.ke");
                 break;
             case 7:

@@ -230,8 +230,8 @@ struct ViewState {
     // 外圈模式与三个显示开关（工具列）。
     RingMode ring_mode = RingMode::tianmen;
     bool show_life_stage = true;
-    bool show_earth_deity = true;
-    bool show_human_deity = true;
+    bool show_earth_deity = false;
+    bool show_human_deity = false;
 
     // 移星换斗：0 = 不转，1–7 = 顺转 N 宫。
     int rotation = 0;

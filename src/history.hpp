@@ -52,8 +52,10 @@ struct ViewSnapshot {
     int rotation = 0;
     int ring_mode = 0;
     bool show_life_stage = true;
-    bool show_earth_deity = true;
-    bool show_human_deity = true;
+    bool show_earth_deity = false;
+    bool show_human_deity = false;
+    // 旧快照（无此字段）按 Qt 默认把人 / 地八神归零；新存盘置 true 后保留用户开关。
+    bool deity_defaults_v2 = false;
     int selected_palace = 0;
     float side_scroll = 0.0f;
     std::string theme_name = "light";
