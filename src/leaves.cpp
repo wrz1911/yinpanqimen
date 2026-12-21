@@ -414,6 +414,18 @@ struct CenteredText {
     }
 };
 
+// 长生注音：节点 box 是干字所在行，文字画在它上方；不占布局高度。
+libliui_result draw_palace_stage(libliui_core_canvas *canvas,
+                                 const xun::SolvedNode &node) {
+    if (node.text_content.empty() || !node.style.text) {
+        return LIBLIUI_RESULT_OK;
+    }
+    const libliui_text_style style = to_c_text_style(*node.style.text);
+    return libliui_core_canvas_draw_text(
+        canvas, node.box.x, node.box.y - 2.0f, node.text_content.data(),
+        static_cast<std::uint32_t>(node.text_content.size()), &style);
+}
+
 libliui_result draw_board_marks(libliui_core_canvas *canvas,
                                 const xun::SolvedNode &node,
                                 const ui::Theme &theme,
@@ -1015,6 +1027,12 @@ void register_leaves(xun::DrawResources &resources, const ui::Theme &theme,
         [&theme](libliui_core_canvas *canvas,
                  const xun::SolvedNode &node) -> libliui_result {
             return draw_ring(canvas, node, theme);
+        });
+    (void)resources.leaves.add(
+        "ypq.palace.stage",
+        [](libliui_core_canvas *canvas,
+           const xun::SolvedNode &node) -> libliui_result {
+            return draw_palace_stage(canvas, node);
         });
     (void)resources.leaves.add(
         "ypq.swatch",

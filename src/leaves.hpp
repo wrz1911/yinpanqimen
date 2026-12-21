@@ -23,6 +23,7 @@ namespace yinpanqimen {
 //   ypq.fx             通用反馈层：按节点 Style 画填充 / 描边，透明度取 style.opacity
 //   ypq.board.fade     盘面淡入遮罩（按节点 opacity）
 //   ypq.board.marks    盘外标记：四边暗干 + 四角驿马（按盘面几何自己定位）
+//   ypq.palace.stage   宫内长生注音：按节点 box 上方绘制，不参与宫格排版
 //
 // theme、chart 与 view 的引用必须在 resources 存活期间保持有效。
 void register_leaves(libliui::xun::DrawResources &resources,

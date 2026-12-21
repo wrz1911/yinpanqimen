@@ -506,19 +506,12 @@ Node stem_symbols(const std::string &id, int palace, const std::string &text,
                   qimen::SiHai second_state, bool with_stage,
                   std::optional<ui::ThemeColor> uniform_color = std::nullopt,
                   float text_scale = 1.0f) {
-    Node column = make_node(id, Kind::column);
-    hug_size(column);
-    gap_px(column, 1.0f);
-    column.layout.align_x = Align::start;
-    if (with_stage) {
-        const std::string stage =
-            std::string(qimen::changsheng::for_stem(palace, text));
-        if (!stage.empty()) {
-            Node note = make_text(id + ".stage", stage, "ypq.palace.stage");
-            single_line(note);
-            push(column, std::move(note));
-        }
-    }
+    // 长生注音不参与行高与垂直对齐：用 1px 绘制层画在字上方，
+    // 这样天盘干 / 九星能严格按同一中线对齐，地盘干 / 八门也能贴宫底。
+    Node cell = make_node(id, Kind::overlay);
+    fill_width(cell);
+    cell.layout.height = SizeSpec::hug();
+    cell.layout.align_x = Align::start;
 
     Node row = make_node(id + ".chars", Kind::row);
     hug_size(row);
@@ -541,15 +534,32 @@ Node stem_symbols(const std::string &id, int palace, const std::string &text,
         }
         push(row, std::move(ch_node));
     }
-    push(column, std::move(row));
-    return column;
+    push(cell, std::move(row));
+    if (with_stage) {
+        const std::string stage =
+            std::string(qimen::changsheng::for_stem(palace, text));
+        if (!stage.empty()) {
+            Node note = make_leaf(id + ".stage", "ypq.palace.stage");
+            note.text = stage;
+            note.role_name = "ypq.palace.stage";
+            fill_width(note);
+            note.layout.height = SizeSpec::fixed(Length::px(1.0f));
+            note.layout.align_y = Align::start;
+            note.hit_transparent = true;
+            push(cell, std::move(note));
+        }
+    }
+    return cell;
 }
 
 Node palace_line(const std::string &id, std::optional<Node> left,
-                 std::optional<Node> middle, std::optional<Node> right) {
+                 std::optional<Node> middle, std::optional<Node> right,
+                 Align vertical) {
     Node line = make_node(id, Kind::row);
     fill_width(line);
-    line.layout.height = SizeSpec::fill();
+    line.layout.height = SizeSpec::hug();
+    // 行内槽位按 vertical 对齐；行自身在宫内层里的位置由 place_row 控制。
+    line.layout.align_y = vertical;
     const auto fill_slot = [&](const char *suffix, Align align,
                                std::optional<Node> &content) {
         Node cell = slot(id + suffix, align);
@@ -625,7 +635,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
         push(cell, std::move(selected));
     }
 
-    Node inner = make_node(id + ".inner", Kind::column);
+    Node inner = make_node(id + ".inner", Kind::overlay);
     fill_size(inner);
     // 衬页模式内容区更矮：宫内上下 padding 再收 2px。
     const float pad_y =
@@ -669,8 +679,17 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
         kong = std::move(holder);
     }
 
-    push(inner,
-         palace_line(id + ".row1",
+    // inner 是 overlay：父 overlay 的 align_y 对所有子节点生效，不能给三个
+    // 行分别指定 top/center/bottom。每行先包一层 fill 的 overlay，把行放在
+    // 各自的层里，再由层的 align_y 决定它在宫内的垂直位置。
+    const auto place_row = [&inner](Node line, Align vertical, const char *key) {
+        Node layer = make_node(line.id + "." + key, Kind::overlay);
+        fill_size(layer);
+        layer.layout.align_y = vertical;
+        push(layer, std::move(line));
+        push(inner, std::move(layer));
+    };
+    place_row(palace_line(id + ".row1",
                      symbol(id + ".deity", palace.deity.value_or(""),
                             symbol_role),
                      symbol(id + ".corner",
@@ -678,9 +697,8 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                                 ? chart.xuan_nv_corners[index]
                                 : std::string(),
                             "ypq.palace.corner"),
-                     std::move(kong)));
-    push(inner,
-         palace_line(id + ".row2",
+                     std::move(kong), Align::start), Align::start, "layer");
+    place_row(palace_line(id + ".row2",
                      stem_symbols(id + ".heaven",
                                   number, palace.heaven_stem.value_or(""),
                                   symbol_role, palace.heaven_state,
@@ -696,9 +714,9 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                                   : std::optional<ui::ThemeColor>(
                                         ui::ThemeColor::water)),
                      symbol(id + ".star", palace.star.value_or(""),
-                            symbol_role)));
-    push(inner,
-         palace_line(id + ".row3",
+                            symbol_role), Align::center),
+               Align::center, "layer");
+    place_row(palace_line(id + ".row3",
                      stem_symbols(id + ".earth",
                                   number, palace.earth_stem.value_or(""),
                                   symbol_role, palace.earth_state,
@@ -721,7 +739,8 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                              gate.style.custom_text_color = "sihai.po";
                          }
                          return gate;
-                     }()));
+                     }(), Align::end),
+               Align::end, "layer");
     push(cell, std::move(inner));
     return cell;
 }
@@ -1144,7 +1163,16 @@ Node make_center_header(const ViewState &view, const qimen::ChartData &chart) {
 // 九宫网格（盘面主体）。交叉淡化时旧盘也用它建一份带前缀的副本。
 Node make_board_grid(const ViewState &view, const qimen::ChartData &chart) {
     Node grid = make_node("board.grid", Kind::grid);
-    fill_size(grid);
+    if (view.mini) {
+        // Mini 只保留盘面与顶栏：按可用高度取正方形，避免被宽窗口压扁；
+        // 左右留白由 board overlay 居中。
+        grid.layout.width = SizeSpec::hug();
+        grid.layout.height = SizeSpec::fill();
+        grid.layout.aspect = 1.0f;
+        grid.layout.align_x = Align::center;
+    } else {
+        fill_size(grid);
+    }
     grid.layout.columns = 3;
     gap_px(grid, palette::kBoardGap);
     // 盘外带：内层暗干带；有外圈（天门地户 / 穿壬十二位）时再加一层外圈带。
@@ -1190,6 +1218,9 @@ Node make_center(const ViewState &view, const qimen::ChartData &chart) {
     // 标记由 custom leaf 画在 grid 之上。
     Node board = make_node("board", Kind::overlay);
     fill_size(board);
+    // overlay 的 align_x 对所有子层生效：Mini 的正方形 grid 靠它水平居中；
+    // 完整模式下 grid 铺满，不受影响。
+    board.layout.align_x = Align::center;
     push(board, make_board_grid(view, chart));
 
     if (!view.compact()) {

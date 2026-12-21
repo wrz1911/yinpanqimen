@@ -4195,6 +4195,29 @@ int main(int argc, char **argv) {
                     selftest.expect(gan != nullptr && zhi != nullptr &&
                                         zhi->box.y > gan->box.y,
                                     "四柱干支竖排");
+                    const xun::SolvedNode *inner =
+                        xun::find_node(plan->root, "board.palace.4.inner");
+                    const xun::SolvedNode *row2 =
+                        xun::find_node(plan->root, "board.palace.4.row2");
+                    const xun::SolvedNode *row3 =
+                        xun::find_node(plan->root, "board.palace.4.row3");
+                    if (inner != nullptr && row2 != nullptr &&
+                        row3 != nullptr) {
+                        const float inner_center =
+                            inner->content.y + inner->content.height * 0.5f;
+                        const float row2_center =
+                            row2->box.y + row2->box.height * 0.5f;
+                        const float inner_bottom =
+                            inner->content.y + inner->content.height;
+                        const float row3_bottom =
+                            row3->box.y + row3->box.height;
+                        selftest.expect(
+                            std::abs(inner_center - row2_center) < 1.0f,
+                            "天盘干 / 九星垂直居中");
+                        selftest.expect(
+                            std::abs(inner_bottom - row3_bottom) < 1.0f,
+                            "地盘干 / 八门贴宫底");
+                    }
                 }
                 click("nav.pan.ke");
                 break;
@@ -4362,10 +4385,17 @@ int main(int argc, char **argv) {
             case 61:
                 click("ctl.mini");
                 break;
-            case 64:
+            case 64: {
                 selftest.expect(view.mini, "点 Mini → mini 模式");
+                const xun::SolvedNode *grid =
+                    xun::find_node(plan->root, "board.grid");
+                selftest.expect(
+                    grid != nullptr &&
+                        std::abs(grid->box.width - grid->box.height) < 1.0f,
+                    "Mini 宫格保持正方形");
                 click("ctl.mini");
                 break;
+            }
             case 67:
                 selftest.expect(!view.mini, "再点 Mini → 回到完整模式");
                 break;
