@@ -389,3 +389,10 @@ libliui 侧缓存与动画通道问题记在 FRAMEWORK-NOTES。Mini 真实合成
 - C1：转发 `XDG_ACTIVATION_TOKEN`；KWin 未最小化激活成功，最小化无 token 不恢复；
 - libliui B-741 自动动画时钟；前端接入；
 - TLS 自签握手 smoke、ASan/UBSan selftest/probe 通过。
+
+
+## 15. 第 76 轮：B4 命理面板模型 + 公共 Markdown
+
+- libqimen `MingLiPanel` 提供 Qt 右栏命理页五张表的语义化富文本模型；不含 Qt/颜色/像素；
+- app `MingLiSource::panel` + probe 已接；前端仍待画；
+- libliui B-742 将轻量 Markdown 公共化，景保留兼容包装；Markdown 不做命理表协议。

@@ -8,6 +8,7 @@
 
 #include <utility>
 
+#include <qimen/analysis/mingli_panel.h>
 #include <qimen/analysis/mingli_table.h>
 #include <qimen/analysis/mingli_view.h>
 #include <qimen/engine/chart_data_factory.h>
@@ -175,6 +176,8 @@ public:
     view(const qimen::ChartData &chart, const MingLiQuery &query) = 0;
     virtual std::expected<qimen::analysis::MingLiTable, std::string>
     table(const qimen::ChartData &chart, const MingLiQuery &query) = 0;
+    virtual std::expected<qimen::analysis::MingLiPanel, std::string>
+    panel(const qimen::ChartData &chart, const MingLiQuery &query) = 0;
 };
 
 class QimenMingLiSource final : public MingLiSource {
@@ -187,6 +190,11 @@ public:
     std::expected<qimen::analysis::MingLiTable, std::string>
     table(const qimen::ChartData &chart, const MingLiQuery &query) override {
         return qimen::analysis::build_mingli_table(chart, selection(query),
+                                                   query.current_year);
+    }
+    std::expected<qimen::analysis::MingLiPanel, std::string>
+    panel(const qimen::ChartData &chart, const MingLiQuery &query) override {
+        return qimen::analysis::build_mingli_panel(chart, selection(query),
                                                    query.current_year);
     }
 

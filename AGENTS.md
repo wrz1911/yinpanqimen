@@ -253,6 +253,17 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   persistence、last_state、single_instance、tls_history；app selftest / lap / golden；
   `build-asan` 下 selftest / probe golden / probe history 通过（detect_leaks=0）。
 
+## 第 76 轮（B4 命理面板模型 + 公共 Markdown）
+
+- libqimen 新增 `MingLiPanel` / `build_mingli_panel`：主表、大运 · 流年、流月、流日、流时；
+  输出语义化 run（tone/size/bold/link）、单元格（blocks/selected/link/span）与 notes；
+  `MingLiSource::panel` 已在 app 暴露，`probe mingli` 输出 `panel_tables/cells/runs`。
+- 前端尚未用 `MingLiPanel`；不要用 Markdown 代替命理表格。
+- libliui B-742：实现移到 `include/libliui/ui/markdown.hpp`（公共 `libliui::ui::markdown`），
+  `examples/jing/markdown.hpp` 是注入 `jing-copy-code:` 的兼容包装；公共 `Options` 控制
+  indent/after/body role+color/code copy link/label。轻量 Markdown 仍不支持斜体/HTML/
+  引用式链接/转义。
+
 ## 本项目踩过的坑
 
 1. ~~**`board.marks` 挡住命中**~~（已修，B-703）：盘外暗干 / 驿马 leaf 覆盖整个

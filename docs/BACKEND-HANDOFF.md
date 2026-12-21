@@ -45,6 +45,13 @@ B1/B2/B4/B5 已对齐、B6 保留我们的、B3 交后端）。剩下的待办�
 > 校验 YYYY-MM-DD，写进 `HistoryListQuery.from/to`）；C1 单实例 / C3 文案无需前端改动，
 > `single_instance_smoke` / `offline_outbox_smoke` 通过。前端侧已无待接项。
 >
+> **第 76 轮后端 / libliui 进展**：libqimen 新增 `MingLiPanel`（`include/qimen/analysis/mingli_panel.h`）
+> 与 `build_mingli_panel`，输出主表 / 大运·流年 / 流月 / 流日 / 流时五张语义化富文本表；
+> `MingLiSource::panel` 已暴露，`probe mingli` 输出 `panel_tables/cells/runs`。前端尚未按
+> 该模型改右栏渲染。libliui 将轻量 Markdown 提升为公共 `libliui/ui/markdown.hpp`，
+> 景保留 `examples/jing/markdown.hpp` 兼容包装；Markdown 仅用于说明文本，不替代
+> `MingLiPanel` 的表格模型。
+>
 > **第 75 轮后端 / libliui 进展**：C2 删除写 tombstone 并在 `since` 响应返回 `removed`；
 > `HttpHistorySource` outbox 增加 5s 后台重试，读写增加内存缓存回退（断线时列表 / 打开
 > 历史仍可用），`CURL_CA_BUNDLE` / `SSL_CERT_FILE` 显式传给 libcurl；C1 第二实例转发
@@ -93,6 +100,26 @@ struct MingLiTable {
   流年复用 `ctl.mingli.drill.pick.*`）；这部分已经交付。
 - 验收：`MingLiSource` 有 `table(...)`（或等价）；用现有测试风格给单测；在
   `MingLiTable` 里选中态与大运/流年选择一致（和 `MingLiQuery` 的 `dayun/year` 对齐）。
+
+### P0 — B4：命理右栏格式化面板（2026-12-21，已落后端，前端待接）
+
+Qt 版右栏「命理」页的 `MingLiView` 是五张带富文本格式的表；新前端不搬 Qt 控件，改为
+libqimen 出**语义化文档模型**，前端按当前主题映射样式并画成 xun 节点。
+
+- 类型与构建器：`~/jing/libqimen/include/qimen/analysis/mingli_panel.h` /
+  `build_mingli_panel(chart, selection, current_year)`；五张表为
+  `main / dayun / month / day / hour`；
+- 富文本：`MingLiPanelRun` 带 `tone`（normal/muted/accent/gold/五行/吉凶）、`size`
+  （body/small/tiny/large）、`bold`、`optional<MingLiLink>`；`MingLiPanelCell` 带
+  `blocks`、`row_span/col_span`、`selected`、整格链接；`MingLiLinkKind` 为
+  `term/dayun/year/month/day/hour`；`day` 的 value 是 `MingLiDayView::days` 下标；
+- libqimen 不输出 Qt 类型、RGB 或像素；前端负责字号、颜色、标签列比例与表格密度；
+- 应用侧已接 `MingLiSource::panel`，`probe mingli` 输出
+  `panel_tables=5 panel_cells=205 panel_runs=372`（当前测试盘）；
+- **前端下一步**：右栏 `命理` 页用此模型替掉当前卡片式拼接，保留现有 `ctl.mingli.*`
+  选择语义；不要用 Markdown 代替表格；
+- 公共 Markdown：libliui B-742 的 `libliui/ui/markdown.hpp` 可用于说明/帮助等普通文本，
+  景的 `examples/jing/markdown.hpp` 只是兼容包装；当前 yinpanqimen 不依赖它。
 
 ### P1 — C1：单实例 / 桌面激活
 

@@ -17,7 +17,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零）；HTTP 历史操作异步化；Mini 可双击中宫或点工具栏按钮切换 |
 | 验证 | `--selftest` 78 行 ok（含 27 项场景诊断）、`scripts/lap_smoke.py` 77 项、`persistence/font/remote/async/settings/last_state/xinpan_persist/auth/atspi/lap_events smoke`、`probe mingli|xinpan|terms|history|popups|golden`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；存盘 / 历史有本地 `HistoryStore` 与 HTTP + SQLite 实现 |
-| 后端待办 | 完整交接清单见 [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md)（第 67 轮；第 68–75 轮：B3、C1 单实例 + token、C2 日期/增量/唯一签名/tombstone/outbox/离线缓存/本地锁、C3 已做）。仍待：C2 真正多端合并 / 多写者读一致性、C1 参数转发与 KWin 最小化恢复（无桌面 token 时）、libliui 其余 D 组 |
+| 后端待办 | 完整交接清单见 [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md)（第 67 轮；第 68–76 轮：B3、B4 命理面板模型、C1 单实例 + token、C2 日期/增量/唯一签名/tombstone/outbox/离线缓存/本地锁、C3 已做）。仍待：C2 真正多端合并 / 多写者读一致性、C1 参数转发与 KWin 最小化恢复（无桌面 token 时）、前端接 `MingLiPanel`、libliui 其余 D 组 |
 | libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–56 轮采用 libliui B-703…B-737，逐轮记录在 [history/](history/README.md)（总表 [LIBLIUI-2026-12-21.md](history/LIBLIUI-2026-12-21.md)） |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径；LAP 开启后动画时钟是 World 时间 |
 
@@ -124,7 +124,11 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
    `MingLiTableYear`，`build_mingli_table`）+ `MingLiSource::table`；列 = 小运 + 最多
    9 步大运，每列挂流年（年份 / 干支 / 年龄 / 十神 / 神煞）与选中列/年。前端第 71 轮
    已按模型改成列式表格（见 §18）。
-7. **B 组其余决定记事**：B1 左栏线稿图标、B2 右栏页签 + 折叠箭头（我们的实现）、
+7. **命理右栏格式化面板（B4，2026-12-21）**。第 76 轮 libqimen 新增 `MingLiPanel`
+   （主表 / 大运·流年 / 流月 / 流日 / 流时，语义色/字号/链接/选中态/跨度）与
+   `build_mingli_panel`；`MingLiSource::panel` 已在 app 暴露；**前端待接渲染**。
+   不复用 Markdown 作为表格协议；libliui B-742 的公共轻量 Markdown 留给说明文本。
+8. **B 组其余决定记事**：B1 左栏线稿图标、B2 右栏页签 + 折叠箭头（我们的实现）、
    B4 配色按 Qt 口径、B5 顶部时间改下拉（A12 随之完成）、B6 主题保留我们的——均已在
    第 65 轮落地，见 §13。
 
@@ -531,3 +535,19 @@ A16）：
 - **验证**：libliui 全量 160 项 ctest；app selftest / lap / golden；offline_outbox /
   auth_history / async_history / remote_history / persistence / last_state /
   single_instance / tls_history smoke；`probe history/mingli`。
+
+
+## 22. 第 76 轮完成（2026-12-21，B4 命理右栏面板模型 + 公共 Markdown）
+
+- **libqimen B4**：新增 `include/qimen/analysis/mingli_panel.h` / `src/analysis/mingli_panel.cpp`
+  与 `build_mingli_panel`；输出主表、大运 · 流年、流月、流日、流时五张语义化富文本表，
+  运行级 `tone/size/bold/link`、单元格级 `blocks/selected/link/row_span/col_span`，以及
+  `notes`；不依赖 Qt/颜色/像素，不使用 Markdown。
+- **app**：`MingLiSource::panel` / `QimenMingLiSource::panel`；`probe mingli` 输出
+  `panel_tables=5 panel_cells=205 panel_runs=372`。前端尚未按 panel 渲染。
+- **libliui B-742**：轻量 Markdown 从 `examples/jing` 提升为公共
+  `include/libliui/ui/markdown.hpp`，`libliui::ui::markdown::Options` 支持通用选项与可选
+  代码复制链接；景的 `examples/jing/markdown.hpp` 变为兼容包装，仍注入
+  `jing-copy-code:` 链接。公共实现不硬编码景行为；支持范围仍为轻量 Markdown。
+- **验证**：libqimen ctest 3 项（含 ABI 文档与面板单测）；app 构建 / probe mingli；
+  libliui `jing.markdown` 与全量测试；公共 API 测试覆盖无应用链接及自定义复制链接。

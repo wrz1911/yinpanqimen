@@ -604,6 +604,23 @@ int main(int argc, char **argv) {
             std::fprintf(stderr, "mingli table unavailable\n");
             return 1;
         }
+        auto panel = source.panel(*chart, query);
+        if (!panel || panel->tables.empty()) {
+            std::fprintf(stderr, "mingli panel unavailable\n");
+            return 1;
+        }
+        std::size_t panel_cells = 0;
+        std::size_t panel_runs = 0;
+        for (const auto &panel_table : panel->tables) {
+            for (const auto &row : panel_table.rows) {
+                panel_cells += row.size();
+                for (const auto &cell : row) {
+                    for (const auto &block : cell.blocks) {
+                        panel_runs += block.runs.size();
+                    }
+                }
+            }
+        }
         std::size_t table_years = 0;
         bool table_ten_god = false;
         for (const auto &column : table->columns) {
@@ -612,13 +629,14 @@ int main(int argc, char **argv) {
                 table_ten_god = table_ten_god || !year.ten_god.empty();
             }
         }
-        std::printf("mingli dayun=%zu years=%zu months=%zu days=%zu hours=%zu selected_day=%d hour=%d table_columns=%zu table_years=%zu selected_dayun=%d selected_year=%d ten_god=%d\n",
+        std::printf("mingli dayun=%zu years=%zu months=%zu days=%zu hours=%zu selected_day=%d hour=%d table_columns=%zu table_years=%zu selected_dayun=%d selected_year=%d ten_god=%d panel_tables=%zu panel_cells=%zu panel_runs=%zu\n",
                     view->dayun.dayuns.size(), view->dayun.years.size(),
                     view->month->months.size(), view->day->days.size(),
                     view->hour->hours.size(), view->day->selected_day_index,
                     view->hour->selected_hour, table->columns.size(),
                     table_years, table->selected_dayun, table->selected_year,
-                    table_ten_god ? 1 : 0);
+                    table_ten_god ? 1 : 0, panel->tables.size(), panel_cells,
+                    panel_runs);
         return 0;
     }
     if (std::strcmp(mode, "xinpan") == 0) {
