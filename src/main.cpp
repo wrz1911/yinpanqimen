@@ -1015,6 +1015,17 @@ int main(int argc, char **argv) {
                     seed_scene_channels(check_scene);
                     const auto solved = engine->solve(
                         *theme, check_scene, xun::Viewport{width, height});
+                    if (solved && !solved->diagnostics.empty()) {
+                        for (const xun::Diagnostic &diagnostic :
+                             solved->diagnostics) {
+                            std::fprintf(stderr,
+                                         "    %s: %s (need %.0f, have %.0f)\n",
+                                         diagnostic.node.c_str(),
+                                         diagnostic.message.c_str(),
+                                         diagnostic.required,
+                                         diagnostic.available);
+                        }
+                    }
                     selftest.expect(
                         solved.has_value() && solved->diagnostics.empty(),
                         "场景诊断: 命理下钻 " +
@@ -1588,8 +1599,22 @@ int main(int argc, char **argv) {
                 draft.cell.deity = data.deity.value_or("");
                 draft.cell.star = data.star.value_or("");
                 draft.cell.gate = data.gate.value_or("");
-                draft.cell.heaven_stem = data.heaven_stem.value_or("");
-                draft.cell.earth_stem = data.earth_stem.value_or("");
+                // 寄宫的两字干拆成第一字 + 第二字（编辑第二字用）。
+                const auto split_stem =
+                    [](const std::optional<std::string> &stem,
+                       std::string &first, std::string &second) {
+                        if (!stem || stem->empty()) {
+                            return;
+                        }
+                        first = qimen::utf8::at_str(*stem, 0);
+                        if (qimen::utf8::count(*stem) > 1) {
+                            second = qimen::utf8::at_str(*stem, 1);
+                        }
+                    };
+                split_stem(data.heaven_stem, draft.cell.heaven_stem,
+                           draft.cell.heaven_stem2);
+                split_stem(data.earth_stem, draft.cell.earth_stem,
+                           draft.cell.earth_stem2);
                 view.xinpan = draft;
             }
             rebuild();
@@ -2037,6 +2062,42 @@ int main(int argc, char **argv) {
         case Intent::Kind::cycle_param: {
             qimen::ChartDataOptions &request = view.request;
             const int direction = intent.value < 0 ? -1 : 1;
+            if (intent.target.starts_with("ctl.mingli.drill.pick.")) {
+                const std::string_view prefix = "ctl.mingli.drill.pick.";
+                const std::string rest =
+                    intent.target.substr(prefix.size());
+                const std::size_t dot = rest.find('.');
+                if (dot != std::string::npos) {
+                    const std::string kind = rest.substr(0, dot);
+                    const int value = std::atoi(rest.substr(dot + 1).c_str());
+                    MingLiDrill &drill = view.mingli_drill;
+                    const qimen::analysis::MingLiViewData *data =
+                        view.mingli_drill_view ? &*view.mingli_drill_view
+                                               : nullptr;
+                    const int default_year =
+                        data != nullptr ? data->dayun.selected_year
+                                        : view.request.now_year;
+                    if (kind == "dayun") {
+                        drill.dayun = std::clamp(value, 0, 9);
+                        drill.year = 0;
+                    } else if (kind == "year") {
+                        drill.year = value;
+                    } else if (kind == "month") {
+                        if (drill.year <= 0) {
+                            drill.year = default_year;
+                        }
+                        drill.month = std::clamp(value, 1, 12);
+                        drill.day = 0;
+                    } else if (kind == "day") {
+                        if (drill.year <= 0) {
+                            drill.year = default_year;
+                        }
+                        drill.day = std::max(1, value);
+                    }
+                }
+                rebuild();
+                break;
+            }
             if (intent.target.starts_with("ctl.mingli.drill.")) {
                 step_mingli_drill(intent.target, direction);
                 rebuild();
@@ -2125,7 +2186,20 @@ int main(int argc, char **argv) {
                 [](const std::array<std::string_view, 9> &all) {
                     return std::span<const std::string_view>(all).first(8);
                 };
-            if (intent.target.find("deity") != std::string::npos) {
+            const auto cycle_optional =
+                [&cycle](std::string &value,
+                         std::span<const std::string_view> options) {
+                    std::vector<std::string_view> all(options.begin(),
+                                                      options.end());
+                    all.emplace_back(); // 空 = 不设第二字
+                    cycle(value, all);
+                };
+            if (intent.target.find("heaven_stem2") != std::string::npos) {
+                cycle_optional(cell.heaven_stem2, qimen::names::kHeavenStems);
+            } else if (intent.target.find("earth_stem2") !=
+                       std::string::npos) {
+                cycle_optional(cell.earth_stem2, qimen::names::kHeavenStems);
+            } else if (intent.target.find("deity") != std::string::npos) {
                 cycle(cell.deity,
                       first8(chart->yin_yang == "阴"
                                  ? qimen::names::kDeityAbbrYin
@@ -2313,6 +2387,10 @@ int main(int argc, char **argv) {
         } else if (target.starts_with("ctl.tool.")) {
             sink(Intent{.kind = Intent::Kind::toggle_display,
                         .target = target});
+        } else if (target.starts_with("ctl.mingli.drill.pick.")) {
+            sink(Intent{.kind = Intent::Kind::cycle_param,
+                        .target = target,
+                        .value = 0});
         } else if (target.starts_with("ctl.mingli.drill.")) {
             if (target.ends_with(".prev") || target.ends_with(".next")) {
                 sink(Intent{.kind = Intent::Kind::cycle_param,
@@ -2941,11 +3019,16 @@ int main(int argc, char **argv) {
                                     view.xinpan->palace == 4,
                                 "心盘选中巽4 → 布盘草稿");
                 click("ctl.xinpan.star.next");
+                click("ctl.xinpan.heaven_stem2.next");
                 break;
             case 40:
                 selftest.expect(view.xinpan.has_value() &&
                                     !view.xinpan->cell.star.empty(),
                                 "点九星 › → edit_xinpan 意图 → 草稿九星改变");
+                selftest.expect(
+                    view.xinpan.has_value() &&
+                        !view.xinpan->cell.heaven_stem2.empty(),
+                    "点天盘次干 › → 寄宫第二字改变");
                 click("ctl.xinpan.apply");
                 break;
             case 43:

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -1210,19 +1211,27 @@ Node make_drill_stepper(const ViewState &view, const std::string &key,
     return row;
 }
 
-Node make_drill_grid(
-    const std::string &id, int columns,
-    const std::vector<std::pair<std::string, bool>> &cells) {
+struct DrillCell {
+    std::string text;
+    bool selected = false;
+    std::string target; // 空 = 不可点
+};
+
+Node make_drill_grid(const std::string &id, int columns,
+                     const std::vector<DrillCell> &cells) {
     Node grid = make_node(id, Kind::grid);
     fill_width(grid);
     grid.layout.height = SizeSpec::hug();
     grid.layout.columns = static_cast<std::size_t>(columns);
     gap_px(grid, 4.0f);
     for (std::size_t at = 0; at < cells.size(); ++at) {
-        Node cell = make_text(id + "." + std::to_string(at), cells[at].first,
-                              "ypq.label");
+        const DrillCell &source = cells[at];
+        const std::string cell_id =
+            source.target.empty() ? id + "." + std::to_string(at)
+                                  : source.target;
+        Node cell = make_text(cell_id, source.text, "ypq.label");
         single_line(cell);
-        if (cells[at].second) {
+        if (source.selected) {
             cell.style.text_color = ui::ThemeColor::accent;
         }
         push(grid, std::move(cell));
@@ -1277,22 +1286,39 @@ void push_mingli_drill(const ViewState &view, std::vector<Node> &content) {
         content.push_back(std::move(note));
     }
 
-    content.push_back(make_text(id + ".dayun.title", "大运 · 流年",
-                                "ypq.label"));
-    std::vector<std::pair<std::string, bool>> year_cells;
+    // 大运：点选直跳（小运 + 各步）。
+    content.push_back(make_text(id + ".dayun.list.title", "大运", "ypq.label"));
+    std::vector<DrillCell> dayun_cells;
+    dayun_cells.push_back(
+        DrillCell{"小运", data->dayun.visual_yun == 0,
+                  "ctl.mingli.drill.pick.dayun.0"});
+    for (std::size_t at = 0; at < data->dayun.dayuns.size(); ++at) {
+        const qimen::DaYunItem &item = data->dayun.dayuns[at];
+        dayun_cells.push_back(DrillCell{
+            std::to_string(at + 1) + " " + std::to_string(item.start_year) +
+                " " + item.gan_zhi + " " + item.ten_god,
+            data->dayun.visual_yun == static_cast<int>(at + 1),
+            "ctl.mingli.drill.pick.dayun." + std::to_string(at + 1)});
+    }
+    if (!dayun_cells.empty()) {
+        content.push_back(make_drill_grid(id + ".dayuns", 2, dayun_cells));
+    }
+
+    content.push_back(make_text(id + ".years.title", "流年", "ypq.label"));
+    std::vector<DrillCell> year_cells;
     const qimen::analysis::MingLiDayunYear *selected_year = nullptr;
     for (const qimen::analysis::MingLiDayunYear &item : data->dayun.years) {
         const bool selected = item.year == data->dayun.selected_year;
         if (selected) {
             selected_year = &item;
         }
-        year_cells.emplace_back(std::to_string(item.year) + " " + item.gan_zhi +
-                                    " " + std::to_string(item.age) + " 岁",
-                                selected);
+        year_cells.push_back(DrillCell{
+            std::to_string(item.year) + " " + item.gan_zhi + " " +
+                std::to_string(item.age) + " 岁",
+            selected, "ctl.mingli.drill.pick.year." + std::to_string(item.year)});
     }
     if (!year_cells.empty()) {
-        content.push_back(make_drill_grid(id + ".years", 2,
-                                          year_cells));
+        content.push_back(make_drill_grid(id + ".years", 2, year_cells));
     }
     if (selected_year != nullptr && !selected_year->shen_sha.empty()) {
         std::string shen_sha;
@@ -1312,27 +1338,34 @@ void push_mingli_drill(const ViewState &view, std::vector<Node> &content) {
 
     if (data->month) {
         content.push_back(make_text(id + ".month.title", "流月", "ypq.label"));
-        std::vector<std::pair<std::string, bool>> month_cells;
+        std::vector<DrillCell> month_cells;
         for (const qimen::LiuYueItem &item : data->month->months) {
             const std::string month =
                 (item.solar_m < 10 ? "0" : "") +
                 std::to_string(item.solar_m);
-            month_cells.emplace_back(month + " " + item.gz,
-                                     item.solar_m == data->month->selected_month &&
-                                         data->month->selected_month > 0);
+            month_cells.push_back(DrillCell{
+                month + " " + item.gz,
+                item.solar_m == data->month->selected_month &&
+                    data->month->selected_month > 0,
+                "ctl.mingli.drill.pick.month." + std::to_string(item.solar_m)});
         }
         if (!month_cells.empty()) {
-            content.push_back(make_drill_grid(id + ".months", 3,
-                                              month_cells));
+            content.push_back(
+                make_drill_grid(id + ".months", 3, month_cells));
         }
     }
     if (data->day) {
         content.push_back(make_text(id + ".day.title", "流日", "ypq.label"));
-        std::vector<std::pair<std::string, bool>> day_cells;
+        std::vector<DrillCell> day_cells;
+        // 流日按节气跨月时同一日号会出现两次：只给第一次出现的那格跳转 id。
+        std::set<int> seen_days;
         for (const qimen::LiuRiItem &item : data->day->days) {
-            day_cells.emplace_back(
+            const bool first = seen_days.insert(item.d).second;
+            day_cells.push_back(DrillCell{
                 std::to_string(item.d) + " " + item.gz,
-                item.d == data->day->selected_day && data->day->selected_day > 0);
+                item.d == data->day->selected_day && data->day->selected_day > 0,
+                first ? "ctl.mingli.drill.pick.day." + std::to_string(item.d)
+                      : std::string{}});
         }
         if (!day_cells.empty()) {
             content.push_back(make_drill_grid(id + ".days", 4, day_cells));
@@ -1340,15 +1373,14 @@ void push_mingli_drill(const ViewState &view, std::vector<Node> &content) {
     }
     if (data->hour) {
         content.push_back(make_text(id + ".hour.title", "流时", "ypq.label"));
-        std::vector<std::pair<std::string, bool>> hour_cells;
+        std::vector<DrillCell> hour_cells;
         for (const qimen::LiuShiItem &item : data->hour->hours) {
             const std::string hour =
                 (item.hour < 10 ? "0" : "") + std::to_string(item.hour);
-            hour_cells.emplace_back(hour + " " + item.gz, false);
+            hour_cells.push_back(DrillCell{hour + " " + item.gz, false, {}});
         }
         if (!hour_cells.empty()) {
-            content.push_back(make_drill_grid(id + ".hours", 4,
-                                              hour_cells));
+            content.push_back(make_drill_grid(id + ".hours", 4, hour_cells));
         }
     }
 }
@@ -1965,12 +1997,14 @@ Node make_xinpan_card(const ViewState &view, const qimen::ChartData &chart) {
         const char *label;
         std::string value;
     };
-    const std::array<Field, 5> fields{{
+    const std::array<Field, 7> fields{{
         {"deity", "八神", draft.cell.deity},
         {"star", "九星", draft.cell.star},
         {"gate", "八门", draft.cell.gate},
-        {"heaven_stem", "天盘干", draft.cell.heaven_text()},
-        {"earth_stem", "地盘干", draft.cell.earth_text()},
+        {"heaven_stem", "天盘干", draft.cell.heaven_stem},
+        {"heaven_stem2", "天盘次干", draft.cell.heaven_stem2},
+        {"earth_stem", "地盘干", draft.cell.earth_stem},
+        {"earth_stem2", "地盘次干", draft.cell.earth_stem2},
     }};
     for (const Field &field : fields) {
         const std::string row_id = std::string("ctl.xinpan.") + field.key;
@@ -1982,7 +2016,7 @@ Node make_xinpan_card(const ViewState &view, const qimen::ChartData &chart) {
         gap_px(row, 6.0f);
         Node label = make_text(std::string("xinpan.") + field.key + ".label",
                                field.label, "ypq.label");
-        label.layout.width = SizeSpec::fixed(Length::px(48.0f));
+        label.layout.width = SizeSpec::fixed(Length::px(58.0f));
         push(row, std::move(label));
         push(row, make_chip(view, row_id + ".prev", "‹", 7.0f));
         Node value = make_text(std::string("xinpan.") + field.key + ".value",

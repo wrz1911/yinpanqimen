@@ -18,7 +18,7 @@ yinpanqimen 是一个阴盘奇门的**前端**。它用 libliui 的巽为风（`
 > 验证入口：`--selftest`、`scripts/lap_smoke.py`、`scripts/persistence_smoke.py`、
 > `scripts/font_history_smoke.py`、`scripts/remote_history_smoke.py`、
 > `scripts/async_history_smoke.py`、`scripts/settings_smoke.py`、`scripts/last_state_smoke.py`、
-> `scripts/auth_history_smoke.py`、`yinpanqimen_probe mingli|xinpan|history|popups|bench`、`--stats`。改完先跑前两个与 persistence smoke。
+> `scripts/auth_history_smoke.py`、`yinpanqimen_probe mingli|xinpan|history|popups|golden|bench`、`--stats`。改完先跑前两个与 persistence smoke。
 
 ## 界面结构
 
@@ -74,7 +74,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--size WxH` | 窗口逻辑尺寸（默认 1440×900，最小 1024×680；窄于 1180 或矮于 740 进入紧凑布局） |
 | `--screenshot PATH` | 捕获一帧写 PNG 后退出 |
 | `--quit-after-ms N` | 超时退出 |
-| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（47 行 ok，含 20 项场景诊断） |
+| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（48 行 ok，含 20 项场景诊断） |
 | `scripts/lap_events.py` | LAP host-only 过滤与 observe.subscribe 通知冒烟 |
 | `scripts/atspi_smoke.py` | AT-SPI host-only 顶部信息 / 四柱冒烟 |
 | `scripts/persistence_smoke.py` | 本地保存 / 历史恢复 / 删除 / 导出冒烟 |
@@ -117,9 +117,9 @@ src/motion.hpp    动画适配：转发 libliui 的公开 Bezier / Spring / ease
 src/baseline.hpp  C++26 硬基线守卫（被强制包含进每个翻译单元）
 src/png.hpp       窗口捕获 BGRA8 → PNG
 src/agency.cpp    LAP：World 节点投影、action / command / input、render.snapshot
-tools/probe_layout.cpp  headless 布局探针：solve 并打印 box；`bench` 测耗时，`history`/`mingli`/`xinpan` 测后端，`popups` 查弹层诊断
+tools/probe_layout.cpp  headless 布局探针：solve 并打印 box；`bench` 测耗时，`history`/`mingli`/`xinpan` 测后端，`popups` 查弹层诊断，`golden` 比 `tests/golden/layout.json` 的节点指纹与诊断
 tools/probe_frame.cpp   窗口边框探针：客户端装饰 + 阴影边距下公开 API 的实际行为
-scripts/lap_smoke.py     LAP 冒烟测试：启动应用，经 LAP 断言 36 项关键交互
+scripts/lap_smoke.py     LAP 冒烟测试：启动应用，经 LAP 断言 44 项关键交互
 scripts/build-deps.sh    tyme4cpp + libqimen → _prefix
 ```
 
@@ -202,10 +202,11 @@ struct Intent {
 | `ctl.gender` | 命理性别 |
 | `ctl.mingli.<year\|month\|day\|hour\|minute>.<prev\|next>` | 命理出生时间步进 |
 | `ctl.mingli.drill.<dayun\|year\|month\|day>.<prev\|next>` | 命理下钻：大运 / 流年 / 流月 / 流日 |
+| `ctl.mingli.drill.pick.<dayun\|year\|month\|day>.<value>` | 命理下钻列表点选（大运 0 小运 / 1..9、流年、流月、流日；流日跨月重复日号只第一次可点） |
 | `ctl.name` | 命理姓名（点击进入编辑，Enter 提交 / Esc 取消） |
 | `ctl.cr.<yongshen\|guiren\|nianming\|shike\|ziju>` | 穿壬起课参数（循环） |
 | `ctl.rot.<1..7>` | 移星换斗（再点同一个 = 还原） |
-| `ctl.xinpan.<deity\|star\|gate\|heaven_stem\|earth_stem>.<prev\|next>` | 心盘布盘草稿 |
+| `ctl.xinpan.<deity\|star\|gate\|heaven_stem\|heaven_stem2\|earth_stem\|earth_stem2>.<prev\|next>` | 心盘布盘草稿（stem2 = 寄宫第二字，可为空） |
 | `ctl.xinpan.<apply\|fill\|clear>` | 应用 / 以此宫推算全盘 / 清除 |
 | `ctl.jinkou.<0..11>` | 金口诀十二课 |
 | `ctl.sub.<0..12>` | 山向副盘缩略图 |
@@ -266,11 +267,11 @@ struct Intent {
 ## 验证
 
 ```sh
-# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（47 行 ok，含 20 项场景诊断）
+# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（48 行 ok，含 20 项场景诊断）
 WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   ./build/yinpanqimen --selftest --quit-after-ms 25000
 
-# 2. LAP 冒烟：启动应用，经 LAP 断言 36 项关键交互（约 10 s）
+# 2. LAP 冒烟：启动应用，经 LAP 断言 44 项关键交互（约 10 s）
 python3 scripts/lap_smoke.py
 
 # 3. 本地存盘 / 历史 / 导出冒烟
@@ -298,6 +299,7 @@ python3 scripts/auth_history_smoke.py
 ./build/yinpanqimen_probe bench
 ./build/yinpanqimen_probe history
 ./build/yinpanqimen_probe popups
+./build/yinpanqimen_probe golden        # 比 tests/golden/layout.json；改动后 --write 更新
 ./build/yinpanqimen --stats --quit-after-ms 5000
 ```
 

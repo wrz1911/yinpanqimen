@@ -189,8 +189,10 @@ def main() -> int:
             check("穿壬自选局改变", ok, f"{before} → {n.get('ctl.cr.ziju', {}).get('name')}")
 
             check("command pan.switch 6", lap.command("pan.switch", pan=6))
-            ok, n = lap.wait(lambda n: "ctl.name" in n
-                             and len([i for i in n if i.startswith("ctl.mingli.")]) == 27)
+            ok, n = lap.wait(
+                lambda n: "ctl.name" in n and len([
+                    i for i in n if i.startswith("ctl.mingli.")
+                    and "drill.pick" not in i]) == 27)
             check("命理步进器齐全（15 个出生 + 4 个下钻组 + 8 个下钻按钮）与姓名按钮", ok)
             year_before = n.get("ctl.mingli.year", {}).get("name")
             check("act ctl.mingli.year.next", lap.act("ctl.mingli.year.next"))
@@ -217,6 +219,23 @@ def main() -> int:
             check("命理下钻流年改变", ok,
                   f"{drill_before} → {n.get('ctl.mingli.drill.year', {}).get('name')}")
 
+            # 点选直跳：点流月列表里的 6 月 → 选择生效且流日列表出现。
+            month_before = n.get("ctl.mingli.drill.month", {}).get("name")
+            check("act ctl.mingli.drill.pick.month.6",
+                  lap.act("ctl.mingli.drill.pick.month.6"))
+            ok, n = lap.wait(
+                lambda n: n.get("ctl.mingli.drill.month", {}).get("name") != month_before
+                and "ctl.mingli.drill.pick.day.15" in n)
+            check("命理下钻流月点选 → 流日列表出现", ok,
+                  f"{month_before} → {n.get('ctl.mingli.drill.month', {}).get('name')}")
+            day_before = n.get("ctl.mingli.drill.day", {}).get("name")
+            check("act ctl.mingli.drill.pick.day.15",
+                  lap.act("ctl.mingli.drill.pick.day.15"))
+            ok, n = lap.wait(
+                lambda n: n.get("ctl.mingli.drill.day", {}).get("name") != day_before)
+            check("命理下钻流日点选", ok,
+                  f"{day_before} → {n.get('ctl.mingli.drill.day', {}).get('name')}")
+
             # Mini：左右栏从 World 消失 / 回来（窗口尺寸由应用自己改）。
             check("act ctl.mini", lap.act("ctl.mini"))
             ok, n = lap.wait(
@@ -226,6 +245,26 @@ def main() -> int:
             check("act ctl.mini（还原）", lap.act("ctl.mini"))
             ok, n = lap.wait(lambda n: any(i.startswith("nav.pan.") for i in n))
             check("Mini 还原左右栏", ok)
+
+            # 双击中宫切换 Mini（注入真实路径的 double_click）。
+            def center(nodes: dict, node: str):
+                x, y, w, h = nodes[node]["bounds"]
+                return float(x) + float(w) * 0.5, float(y) + float(h) * 0.5
+
+            cx, cy = center(n, "board.palace.5")
+            check("注入双击中宫", lap.inject({
+                "type": "pointer", "phase": "press", "button": "left",
+                "x": cx, "y": cy, "double_click": True}))
+            ok, n = lap.wait(
+                lambda n: not any(i.startswith("nav.") or i.startswith("side.")
+                                  for i in n))
+            check("双击中宫 → Mini", ok)
+            cx, cy = center(n, "board.palace.5")
+            check("注入双击中宫（还原）", lap.inject({
+                "type": "pointer", "phase": "press", "button": "left",
+                "x": cx, "y": cy, "double_click": True}))
+            ok, n = lap.wait(lambda n: any(i.startswith("nav.pan.") for i in n))
+            check("双击中宫 → 还原", ok)
 
             # 窗口状态用快照判断：LAP 截图在客户端做 PNG 编码要 3–4 秒，轮询截图
             # 看不到中间状态；快照 0.2 秒一次，够用。

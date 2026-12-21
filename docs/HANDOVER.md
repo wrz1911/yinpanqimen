@@ -16,7 +16,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 |---|---|
 | 界面 | 六种盘型、顶部信息区、九宫、盘外带、工具列、右栏卡片、术语弹层、心盘布盘编辑器、移星换斗、命理与穿壬参数、主题切换、圆角窗口与外框阴影——都画完了；工具栏功能按钮统一为 ui chip；新增设置弹层 |
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零）；HTTP 历史操作异步化 |
-| 验证 | `--selftest` 47 行 ok（含 20 项场景诊断）、`scripts/lap_smoke.py` 36 项、`persistence/font/remote/async/settings/last_state/auth smoke`、`probe mingli|xinpan|history|popups`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
+| 验证 | `--selftest` 48 行 ok（含 20 项场景诊断）、`scripts/lap_smoke.py` 44 项、`persistence/font/remote/async/settings/last_state/auth smoke`、`probe mingli|xinpan|history|popups`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；存盘 / 历史有本地 `HistoryStore` 与 HTTP + SQLite 实现 |
 | 后端待办 | 历史服务生产化（多用户隔离 / 离线队列 / 冲突合并 / 增量同步）、心盘 overlay 跨启动、玄女说明重写与其余释义键 |
 | libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–43 轮采用 B-703…B-734，逐轮记录在 [history/](history/README.md)；第 44 轮因能力补齐解锁的项见 §9；第 45 轮节点级缩放见 §10；第 46 轮 LAP host-only / 事件订阅见 §11；第 47 轮本地存盘 / 历史 / 导出见 §12；第 48 轮 HistorySource / 导出目录见 §13；第 49 轮运行时字体见 §14；第 50 轮 HTTP + SQLite 服务端历史见 §15；第 51 轮异步历史与设置面板见 §16；第 52 轮公共字体枚举 API 见 §17 |
@@ -339,10 +339,10 @@ settings / atspi / lap_events）按用户要求未重复运行。
 | 历史弹层搜索 / 分页界面 | 已完成（第 58 轮，§23） |
 | 设置面板入口 | 已完成只读展示（第 58 轮，§23） |
 | 年 / 月 / 日 / 时 / 分下拉 | 只有 ‹ › 步进器与"此刻" |
-| 寄宫第二字编辑 | 心盘编辑器只有八神 / 九星 / 八门 / 天盘干 / 地盘干五个字段 |
+| 寄宫第二字编辑 | 已完成（第 59 轮，§24）：`heaven_stem2` / `earth_stem2` 两个字段，10 干 + 空 |
 | `Layout::shrink_text` | 未接；最小尺寸仍 1024×680（小窗口诊断已归零） |
 | ui 控件 | 只接了 `button` / `chip` |
-| headless 布局回归 | 没有 golden JSON（固定 Scene + viewport → box / 诊断） |
+| headless 布局回归 | 已完成（第 59 轮，§24）：`yinpanqimen_probe golden`（12 个状态 × 3 档尺寸，节点 id 指纹 + 诊断，`tests/golden/layout.json`） |
 
 ### C. libliui / 巽为风（等框架）
 
@@ -410,4 +410,19 @@ settings / atspi / lap_events）按用户要求未重复运行。
 还没做的（留给下一轮）：真实双击中宫的最小化验证、Mini 的无障碍文案、历史弹层的日期
 范围过滤、心盘 overlay 跨启动持久化（后端）、玄女说明重写（后端）、年/月/日/时/分下拉、
 寄宫第二字编辑、`shrink_text`、headless golden JSON。
+
+## 24. 第 59 轮交接（2026-12-21，前端：寄宫第二字、下钻点选、双击中宫验证、golden）
+
+| 项 | 做法 | 验证 |
+|---|---|---|
+| 寄宫第二字 | 心盘草稿加载时把 `data.heaven_stem` / `earth_stem` 的两字干拆成第一 / 第二字；编辑器 5 字段 → 7 字段（`heaven_stem2` / `earth_stem2`，显示"天盘次干 / 地盘次干"）；`edit_xinpan` 对 stem2 走「10 干 + 空」循环，写回仍由 `apply_xinpan_cell` 拼 `heaven_text()` | selftest 点 `ctl.xinpan.heaven_stem2.next` 后期望草稿第二字非空；golden 的 `state.xinpan` 含 7 字段且 0 诊断 |
+| 命理下钻点选直跳 | 大运 / 流年 / 流月 / 流日列表的格子变成可点节点：`ctl.mingli.drill.pick.<dayun\|year\|month\|day>.<value>`；另加"大运"列表（小运 + 各步）。流日按节气跨月时同一日号会出现两次 → 只给第一次出现的那格跳转 id（`std::set<int> seen_days`），避免 `duplicate node id` | `lap_smoke`：点流月 6 月 → 流日列表出现；点流日 15 日 → 值变；selftest 诊断矩阵 3 档仍 0 |
+| 双击中宫 | 无障碍描述：`board.palace.5` 的 World description 加「单击选中，双击切换 Mini」；`input.inject` 的 `double_click` 字段走与真实输入同一条 `inject_pointer` 路径 | `lap_smoke`：注入 `double_click` 到中宫 → nav/side 节点消失；再双击 → 回来（共 4 项） |
+| headless golden | `yinpanqimen_probe golden [--write] [PATH]`：6 盘型 + 6 个状态（Mini / 术语弹层 / 历史搜索分页 / 设置 / 提示 / 心盘编辑器）× 3 档尺寸，输出每个状态的**节点数、节点 id 指纹（FNV-1a）、诊断清单**；默认比 `tests/golden/layout.json`，`--write` 更新。探针主题补上 `brand` 自定义色（与 app 一致），否则选中框的 `fx.sel` 会报 custom token 缺失 | `golden` 通过（12 case × 3 尺寸、0 诊断）；`probe popups` 0 诊断；六盘型 × 3 档尺寸 app 诊断 0 |
+
+测试数字：`--selftest` 48 行 ok（20 项场景诊断）；`lap_smoke.py` 44 项 PASS。
+
+还没做的（下一轮）：年 / 月 / 日 / 时 / 分下拉、`Layout::shrink_text`、更多 ui 控件、
+历史日期范围过滤（需要服务端 `from/to`）、流时选中（`MingLiHourView` 没有选中项）、
+心盘 overlay 跨启动持久化（后端）、玄女说明重写（后端）。
 

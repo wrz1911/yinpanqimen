@@ -37,4 +37,7 @@ Mini 模式不新增盘面/业务字段：盘面数据仍由 `ChartData` 提供�
 - 入口：工具栏 `ctl.mini`（非紧凑显示；Mini 且宽 ≥ 1180 显示"完整"）+ 双击中宫
   `board.palace.5`（`PointerEvent::double_click`）。
 - 窗口：进入 Mini 时缩到 1200×680，退出恢复原尺寸（截图 / 自测模式不动窗口）。
-- 仍未做：右键菜单 / 命令入口与无障碍文案；真实窗口下双击与合成器约束的端到端验证。
+- 无障碍：`board.palace.5` 的 World description 带「单击选中，双击切换 Mini」。
+- 已验证：LAP 注入 `double_click`（与真实输入同一条 `inject_pointer` 路径）到中宫 →
+  左右栏节点消失 / 回来（第 59 轮 `lap_smoke`）。
+- 仍未做：右键菜单 / 命令入口；真实鼠标双击与合成器约束的人工验证。

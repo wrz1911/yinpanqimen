@@ -437,7 +437,12 @@ void AgencyRuntime::sync(const xun::Plan &plan, const ViewState &view,
                 }
                 value = on ? "on" : "off";
             }
-            set_node(target, "yinpanqimen", "button", name, node.id, value,
+            // 中宫双击切换 Mini：在 description 里给读屏 / AT-SPI 提示。
+            std::string description = node.id;
+            if (target == "board.palace.5") {
+                description += "；单击选中，双击切换 Mini";
+            }
+            set_node(target, "yinpanqimen", "button", name, description, value,
                      node.box, flags, {"invoke"});
             seen.insert(target);
         } else if (node.id == "side.scroll") {

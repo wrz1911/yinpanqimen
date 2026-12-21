@@ -11,16 +11,21 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <numeric>
 #include <string>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 #include "libliui/ui/theme.hpp"
 #include "libliui/xun.hpp"
 
 #include "backend.hpp"
 #include "history.hpp"
+#include "palette.hpp"
 #include "scene.hpp"
 #include "terms.hpp"
 #include "view.hpp"
@@ -120,6 +125,12 @@ int main(int argc, char **argv) {
     if (!theme) {
         std::fprintf(stderr, "theme creation failed\n");
         return 1;
+    }
+    // 与 app 一致：没有 --brand 时 brand 跟随 accent（盘面选中框用 custom token）。
+    if (const auto accent = theme->color(ui::ThemeColor::accent)) {
+        if (auto themed = theme->with_custom_color("brand", *accent)) {
+            theme = std::move(*themed);
+        }
     }
     auto engine = xun::Engine::create();
     if (!engine) {
@@ -266,6 +277,215 @@ int main(int argc, char **argv) {
             return 1;
         }
         std::printf("popup layout probe passed\n");
+        return 0;
+    }
+    if (std::strcmp(mode, "golden") == 0) {
+        // headless 布局回归：固定 Scene / viewport → 节点 id 集合的指纹 + 诊断。
+        // 指纹不随字体度量漂移（只记录 id 与诊断），专门抓结构/布局回归。
+        bool write = false;
+        std::filesystem::path path = "tests/golden/layout.json";
+        for (int at = 2; at < argc; ++at) {
+            if (std::strcmp(argv[at], "--write") == 0) {
+                write = true;
+            } else {
+                path = argv[at];
+            }
+        }
+        yinpanqimen::QimenChartSource chart_source;
+        yinpanqimen::QimenMingLiSource mingli_source;
+        const auto collect_ids = [&](const auto &self,
+                                     const xun::SolvedNode &node,
+                                     std::vector<std::string> &ids) -> void {
+            ids.push_back(node.id);
+            for (const xun::SolvedNode &child : node.children) {
+                self(self, child, ids);
+            }
+        };
+        const auto fingerprint = [](const std::vector<std::string> &ids) {
+            std::uint64_t hash = 1469598103934665603ULL;
+            for (const std::string &id : ids) {
+                for (const char c : id) {
+                    hash ^= static_cast<unsigned char>(c);
+                    hash *= 1099511628211ULL;
+                }
+                hash ^= 0xff;
+                hash *= 1099511628211ULL;
+            }
+            return hash;
+        };
+        const auto sizes = std::array{
+            std::pair{1440.0f, 900.0f}, std::pair{1100.0f, 720.0f},
+            std::pair{1024.0f, 680.0f}};
+        nlohmann::json cases = nlohmann::json::object();
+        const auto add_case = [&](const std::string &name,
+                                  const yinpanqimen::ViewState &view,
+                                  const qimen::ChartData &chart) {
+            nlohmann::json entry = nlohmann::json::object();
+            for (const auto &[width, height] : sizes) {
+                yinpanqimen::ViewState sized = view;
+                sized.viewport_width = width;
+                sized.viewport_height = height;
+                xun::Scene scene = yinpanqimen::build_scene(sized, chart);
+                yinpanqimen::seed_scene_channels(scene);
+                const auto solved = engine->solve(*theme, scene,
+                                                  xun::Viewport{width, height});
+                nlohmann::json item;
+                if (!solved) {
+                    item["solve"] = false;
+                } else {
+                    std::vector<std::string> ids;
+                    collect_ids(collect_ids, solved->root, ids);
+                    std::ranges::sort(ids);
+                    item["solve"] = true;
+                    item["node_count"] = ids.size();
+                    item["nodes_fingerprint"] =
+                        std::to_string(fingerprint(ids));
+                    nlohmann::json diagnostics = nlohmann::json::array();
+                    for (const xun::Diagnostic &diagnostic :
+                         solved->diagnostics) {
+                        diagnostics.push_back(
+                            nlohmann::json{{"node", diagnostic.node},
+                                           {"message", diagnostic.message}});
+                    }
+                    item["diagnostics"] = std::move(diagnostics);
+                }
+                entry[std::to_string(static_cast<int>(width)) + "x" +
+                      std::to_string(static_cast<int>(height))] = item;
+            }
+            cases[name] = std::move(entry);
+        };
+        nlohmann::json document;
+        document["version"] = 1;
+        qimen::ChartDataOptions shi_options;
+        shi_options.time = {2026, 9, 23, 14, 0, 0};
+        shi_options.pan_type = qimen::PanType::Shi;
+        shi_options.now_year = 2026;
+        std::optional<qimen::ChartData> shi_chart;
+        for (const qimen::PanType pan : yinpanqimen::palette::pan_types) {
+            qimen::ChartDataOptions options;
+            options.time = {2026, 9, 23, 14, 0, 0};
+            options.pan_type = pan;
+            options.now_year = 2026;
+            options.degree = 0;
+            options.shanxiang_year = 2026;
+            options.mingli_time = qimen::CivilTime{1990, 5, 20, 8, 30, 0};
+            options.gender = "乾造";
+            options.name = "测试";
+            const auto chart = chart_source.fetch(options, -1);
+            if (!chart) {
+                std::fprintf(stderr, "golden fetch failed\n");
+                return 1;
+            }
+            yinpanqimen::ViewState view;
+            view.request = options;
+            if (pan == qimen::PanType::MingLi) {
+                view.mingli_drill =
+                    yinpanqimen::MingLiDrill{.dayun = 1,
+                                             .year = 2026,
+                                             .month = 6,
+                                             .day = 15};
+                const yinpanqimen::MingLiQuery query{
+                    .dayun = 1, .year = 2026, .month = 6, .day = 15,
+                    .current_year = 2026};
+                if (auto drilled = mingli_source.view(*chart, query)) {
+                    view.mingli_drill_view = std::move(*drilled);
+                }
+            }
+            if (pan == qimen::PanType::Shi) {
+                shi_chart = *chart;
+            }
+            add_case(std::string(qimen::pan_type_save_mode(pan)), view,
+                     *chart);
+        }
+        if (shi_chart) {
+            yinpanqimen::ViewState base;
+            base.request = shi_options;
+            base.selected_palace = 4;
+            {
+                yinpanqimen::ViewState mini = base;
+                mini.mini = true;
+                add_case("state.mini", mini, *shi_chart);
+            }
+            {
+                yinpanqimen::ViewState term = base;
+                term.term = yinpanqimen::TermPopup{
+                    .key = "shen:符", .title = "八神", .paragraphs = {"示例"}};
+                add_case("state.term", term, *shi_chart);
+            }
+            {
+                yinpanqimen::ViewState history = base;
+                history.history = std::vector<yinpanqimen::HistoryEntry>{
+                    {.id = "20261221-100000-001", .title = "2026-09-23 时盘"},
+                    {.id = "20261221-100001-002", .title = "2026-09-23 刻盘"}};
+                history.history_total = 20;
+                history.history_page = 1;
+                history.history_query = "2026";
+                history.history_search_editing = true;
+                history.history_search_buffer = "2026";
+                add_case("state.history", history, *shi_chart);
+            }
+            {
+                yinpanqimen::ViewState settings = base;
+                settings.settings = yinpanqimen::SettingsPopup{"示例"};
+                settings.export_dir_label = "/tmp/example-state/exports";
+                settings.history_token_label = "（本地不需要）";
+                add_case("state.settings", settings, *shi_chart);
+            }
+            {
+                yinpanqimen::ViewState notice = base;
+                notice.notice = yinpanqimen::Notice{"已保存"};
+                add_case("state.notice", notice, *shi_chart);
+            }
+            {
+                qimen::ChartDataOptions xin_options = shi_options;
+                xin_options.pan_type = qimen::PanType::Xin;
+                if (const auto xin_chart = chart_source.fetch(xin_options, -1)) {
+                    yinpanqimen::ViewState xin;
+                    xin.request = xin_options;
+                    xin.selected_palace = 4;
+                    yinpanqimen::XinPanDraft draft;
+                    draft.palace = 4;
+                    draft.cell.deity = "值符";
+                    draft.cell.star = "天辅";
+                    draft.cell.gate = "杜门";
+                    draft.cell.heaven_stem = "戊";
+                    draft.cell.heaven_stem2 = "己";
+                    draft.cell.earth_stem = "丙";
+                    draft.cell.earth_stem2 = "丁";
+                    xin.xinpan = draft;
+                    add_case("state.xinpan", xin, *xin_chart);
+                }
+            }
+        }
+        document["cases"] = std::move(cases);
+        const std::string text = document.dump(2) + "\n";
+        if (write) {
+            std::error_code error;
+            if (!path.parent_path().empty()) {
+                std::filesystem::create_directories(path.parent_path(), error);
+            }
+            std::ofstream out(path);
+            out << text;
+            std::printf("golden written: %s (%zu cases)\n", path.c_str(),
+                        document["cases"].size());
+            return 0;
+        }
+        std::ifstream in(path, std::ios::binary);
+        if (!in) {
+            std::fprintf(stderr,
+                         "golden missing: %s（先跑 golden --write %s）\n",
+                         path.c_str(), path.c_str());
+            return 1;
+        }
+        const std::string expected((std::istreambuf_iterator<char>(in)),
+                                   std::istreambuf_iterator<char>());
+        if (expected != text) {
+            std::fprintf(stderr, "golden mismatch: %s（确认是有意改动后 --write 更新）\n",
+                         path.c_str());
+            return 1;
+        }
+        std::printf("golden probe passed: %s (%zu cases)\n", path.c_str(),
+                    document["cases"].size());
         return 0;
     }
     if (std::strcmp(mode, "mingli") == 0) {
