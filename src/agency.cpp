@@ -282,7 +282,8 @@ void AgencyRuntime::set_node(const std::string &id, const char *parent,
                              const std::string &description,
                              const std::string &value, const xun::Box &box,
                              std::uint32_t flags,
-                             std::initializer_list<const char *> actions) {
+                             std::initializer_list<const char *> actions,
+                             float origin_x, float origin_y) {
     // set_node 会复制字符串；这里只需要保证调用期间指针有效。
     strings_.push_back(id);
     strings_.push_back(name);
@@ -299,8 +300,8 @@ void AgencyRuntime::set_node(const std::string &id, const char *parent,
     desc.name = strings_[strings_.size() - 3].c_str();
     desc.description = strings_[strings_.size() - 2].c_str();
     desc.value = strings_[strings_.size() - 1].c_str();
-    desc.bounds[0] = box.x;
-    desc.bounds[1] = box.y;
+    desc.bounds[0] = box.x + origin_x;
+    desc.bounds[1] = box.y + origin_y;
     desc.bounds[2] = box.width;
     desc.bounds[3] = box.height;
     desc.flags = flags;
@@ -310,8 +311,8 @@ void AgencyRuntime::set_node(const std::string &id, const char *parent,
 }
 
 void AgencyRuntime::sync(const xun::Plan &plan, const ViewState &view,
-                         const qimen::ChartData &chart,
-                         const xun::Plan *popup) {
+                         const qimen::ChartData &chart, const xun::Plan *popup,
+                         float origin_x, float origin_y) {
     if (world_ == nullptr) {
         return;
     }

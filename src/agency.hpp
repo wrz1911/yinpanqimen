@@ -52,7 +52,8 @@ public:
     // 把当前 Plan / 视图状态投影成 World 节点；消失的节点会被移除。
     void sync(const libliui::xun::Plan &plan, const ViewState &view,
               const qimen::ChartData &chart,
-              const libliui::xun::Plan *popup = nullptr);
+              const libliui::xun::Plan *popup = nullptr,
+              float origin_x = 0.0f, float origin_y = 0.0f);
 
     // UI 线程 tick：推进 World 时间、轮询 server。
     void tick();
@@ -78,7 +79,8 @@ private:
     void set_node(const std::string &id, const char *parent, const char *role,
                   const std::string &name, const std::string &description,
                   const std::string &value, const libliui::xun::Box &box,
-                  std::uint32_t flags, std::initializer_list<const char *> actions);
+                  std::uint32_t flags, std::initializer_list<const char *> actions,
+                  float origin_x = 0.0f, float origin_y = 0.0f);
 
     libliui_agency_host *host_ = nullptr;
     libliui_agency_world *world_ = nullptr;

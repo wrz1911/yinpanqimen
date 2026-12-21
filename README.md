@@ -42,7 +42,8 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--quit-after-ms N` | 超时退出 |
 | `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路 |
 | `--term "xing:任"` | 启动时直接打开一条术语释义（演示用） |
-| `--ring 0\|1` | 外圈：0 天门地户，1 玄女十二字环 |
+| `--ring none\|tianmen\|xuannv\|year\|month\|day\|hour` | 外圈模式 |
+| `--sheet` | 窗口内衬页（内缩 + 圆角 + 投影），近似"圆角窗口 + 外框阴影" |
 
 依赖：libliui 源码树与构建目录（`LIBLIUI_ROOT` / `LIBLIUI_BUILD`，默认
 `~/jing/libliui` 与其 `build/`）、项目内 `_prefix` 里的 qimen / tyme、zlib。

@@ -96,6 +96,9 @@ struct ViewState {
     // 窗口内容宽度（逻辑像素）。窄于 1180 时进入紧凑布局。
     float viewport_width = 1440.0f;
 
+    // 衬页内缩（--sheet）：Scene 根节点的内边距。
+    float sheet_inset = 0.0f;
+
     [[nodiscard]] bool compact() const { return viewport_width < 1180.0f; }
 
     // 主题：默认浅色（Paper）。

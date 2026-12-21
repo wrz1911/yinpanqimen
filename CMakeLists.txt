@@ -97,6 +97,14 @@ target_link_libraries(yinpanqimen PRIVATE
     Threads::Threads
 )
 
+# 窗口边框探针：客户端装饰 + 阴影边距下公开 API 的实际行为。
+add_executable(yinpanqimen_frame_probe tools/probe_frame.cpp)
+target_include_directories(yinpanqimen_frame_probe PRIVATE src)
+target_link_libraries(yinpanqimen_frame_probe PRIVATE
+    libliui::core
+    ZLIB::ZLIB
+)
+
 # headless 布局探针：不开窗口，只 solve 并打印节点 box。
 add_executable(yinpanqimen_probe tools/probe_layout.cpp)
 target_sources(yinpanqimen_probe PRIVATE src/scene.cpp src/terms.cpp)

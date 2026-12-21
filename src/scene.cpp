@@ -461,7 +461,10 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
 
     Node cell = make_node(id, Kind::column);
     fill_size(cell);
-    pad(cell, kPalacePadX, kPalacePadY, kPalacePadX, kPalacePadY);
+    // 衬页模式内容区更矮：宫内上下 padding 再收 2px。
+    const float pad_y =
+        view.sheet_inset > 0.0f ? kPalacePadY - 2.0f : kPalacePadY;
+    pad(cell, kPalacePadX, pad_y, kPalacePadX, pad_y);
     cell.style.fill = ui::ThemeColor::surface;
     cell.state_style.hover = Style{.fill = ui::ThemeColor::elevated};
     cell.state_style.selected = Style{.fill = ui::ThemeColor::hover,
@@ -1729,6 +1732,10 @@ xun::Scene build_scene(const ViewState &view, const qimen::ChartData &chart) {
 
     Node root = make_node("root", Kind::column);
     fill_size(root);
+    if (view.sheet_inset > 0.0f) {
+        pad(root, view.sheet_inset, view.sheet_inset, view.sheet_inset,
+            view.sheet_inset);
+    }
     scene.root = std::move(root);
 
     push(scene.root, make_toolbar(view, chart));

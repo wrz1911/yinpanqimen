@@ -23,6 +23,7 @@
 
 #include "libliui/core/application.hpp"
 #include "libliui/core/canvas.hpp"
+#include "libliui/core/path.hpp"
 #include "libliui/core/window.hpp"
 #include "libliui/ui/theme.hpp"
 #include "libliui/xun.hpp"
@@ -62,6 +63,7 @@ struct Options {
     std::string screenshot;
     std::string term;
     std::string agency;
+    bool sheet = false;
     RingMode ring_mode = RingMode::tianmen;
     unsigned quit_after_ms = 0;
     qimen::PanType pan = qimen::PanType::Shi;
@@ -160,6 +162,8 @@ bool parse_options(int argc, char **argv, Options &options) {
                 return false;
             }
             options.term = value;
+        } else if (argument == "--sheet") {
+            options.sheet = true;
         } else if (argument == "--agency") {
             const char *value = next();
             if (value == nullptr) {
@@ -195,7 +199,7 @@ bool parse_options(int argc, char **argv, Options &options) {
                          "usage: %s [--pan 1..6] [--time \"YYYY-MM-DD HH:MM\"]\n"
                          "          [--select 0..9] [--theme light|dark]\n"
                          "          [--size WxH] [--screenshot PATH]\n"
-                         "          [--term \"xing:任\"] [--agency SOCKET]\n"
+                         "          [--term \"xing:任\"] [--agency SOCKET] [--sheet]\n"
                          "          [--quit-after-ms N]\n"
                          "          [--selftest]\n",
                          argv[0]);
@@ -379,6 +383,8 @@ int main(int argc, char **argv) {
     }
     std::optional<ui::Theme> theme = std::move(*theme_created);
     bool theme_dirty = false;
+    // --sheet：窗口内衬页（内缩 + 圆角 + 投影），近似"圆角窗口 + 外框阴影"。
+    const float sheet_inset = options.sheet ? 14.0f : 0.0f;
     auto engine = xun::Engine::create();
     if (!engine) {
         std::fprintf(stderr, "xun engine creation failed\n");
@@ -392,6 +398,7 @@ int main(int argc, char **argv) {
     view.selected_palace = options.selected_palace;
     view.dark = options.dark;
     view.ring_mode = options.ring_mode;
+    view.sheet_inset = options.sheet ? 14.0f : 0.0f;
 
     QimenChartSource source;
     QimenTermSource terms;
@@ -951,6 +958,7 @@ int main(int argc, char **argv) {
     AgencyRuntime agency;
     xun::Viewport last_viewport{1440.0f, 900.0f};
 
+
     // action / command 之后立即把新状态投影进 World，不等下一帧——
     // 否则 Agent 紧跟着取的 observe.snapshot 看不到刚才的变化。
     const auto refresh_world = [&]() {
@@ -1054,11 +1062,29 @@ int main(int argc, char **argv) {
         }
 
         last_viewport = xun::Viewport{size->width, size->height};
+        const libliui::core::Rect sheet{0.0f, 0.0f, size->width, size->height};
         if (const auto background = theme->color(ui::ThemeColor::bg)) {
-            (void)canvas.fill_rect({0.0f, 0.0f, size->width, size->height},
-                                   *background, 0.0f);
+            if (sheet_inset > 0.0f) {
+                // 衬页外的底色略深，衬页本身用窗口底色。
+                if (const auto backdrop = theme->color(ui::ThemeColor::line)) {
+                    (void)canvas.fill_rect(
+                        {0.0f, 0.0f, size->width, size->height}, *backdrop,
+                        0.0f);
+                }
+                const libliui::core::Rect inner{
+                    sheet_inset, sheet_inset, size->width - 2.0f * sheet_inset,
+                    size->height - 2.0f * sheet_inset};
+                libliui_color shadow{0.0f, 0.0f, 0.0f, 0.30f};
+                (void)libliui_core_canvas_draw_shadow(
+                    canvas.native_handle(),
+                    libliui_rect{inner.x, inner.y, inner.width, inner.height},
+                    shadow, 14.0f, 16.0f);
+                (void)canvas.fill_rect(inner, *background, 14.0f);
+            } else {
+                (void)canvas.fill_rect(sheet, *background, 0.0f);
+            }
         }
-        auto solved = engine->solve(*theme, scene, {size->width, size->height});
+        auto solved = engine->solve(*theme, scene, last_viewport);
         if (!solved) {
             return;
         }
@@ -1077,18 +1103,38 @@ int main(int argc, char **argv) {
                     diagnostic.required, diagnostic.available);
             }
         }
+        // 衬页：内缩由 Scene 根节点的内边距完成，这里只做圆角裁剪
+        // （不用画布 translate——不同绘制路径对变换的处理不一致）。
+        std::optional<libliui::core::Path> clip_path;
+        bool clipped = false;
+        if (sheet_inset > 0.0f) {
+            if (auto created = libliui::core::Path::create()) {
+                clip_path = std::move(*created);
+            }
+            if (clip_path &&
+                clip_path->rounded_rect(
+                    libliui::core::Rect{sheet_inset, sheet_inset,
+                                        size->width - 2.0f * sheet_inset,
+                                        size->height - 2.0f * sheet_inset},
+                    14.0f)) {
+                clipped = static_cast<bool>(
+                    libliui::core::push_clip_path(canvas, *clip_path));
+            }
+        }
         (void)xun::draw_plan(canvas.native_handle(), *solved, resources);
 
         // 浮层是独立的 Scene：单独 solve，叠加绘制在主场景之上。
         std::optional<xun::Plan> overlay_plan;
         if (view.term) {
-            auto overlay = engine->solve(*theme, popup_scene,
-                                         {size->width, size->height});
+            auto overlay = engine->solve(*theme, popup_scene, last_viewport);
             if (overlay) {
                 (void)xun::draw_plan(canvas.native_handle(), *overlay,
                                      resources);
                 overlay_plan = std::move(*overlay);
             }
+        }
+        if (clipped) {
+            (void)libliui::core::pop_clip_path(canvas);
         }
 
         if (agency.active()) {
@@ -1332,11 +1378,13 @@ int main(int argc, char **argv) {
             }
             return;
         }
-        const xun::HitResult hit = engine->hit_test(*plan, event.x, event.y);
+        const float px = event.x;
+        const float py = event.y;
+        const xun::HitResult hit = engine->hit_test(*plan, px, py);
         std::string target = interactive_id(hit.hit ? hit.node : "");
         if (hit.hit && (hit.node == "board.marks" ||
                         hit.node == "board.fade")) {
-            const int palace = palace_at(*plan, event.x, event.y);
+            const int palace = palace_at(*plan, px, py);
             target = palace == 0 ? std::string()
                                  : "board.palace." + std::to_string(palace);
         }
@@ -1387,7 +1435,7 @@ int main(int argc, char **argv) {
             const std::string term_key =
                 hit.hit && (hit.node == "board.marks" ||
                             hit.node == "board.fade")
-                    ? term_key_at(*plan, event.x, event.y, display, view)
+                    ? term_key_at(*plan, px, py, display, view)
                     : term_key_of(hit.hit ? hit.node : "", display, view);
             if (std::getenv("YPQ_DEBUG") != nullptr) {
                 std::fprintf(stderr, "dbg press node=%s term_key=%s\n",
@@ -1405,11 +1453,10 @@ int main(int argc, char **argv) {
         }
         case PointerEventType::scroll: {
             const xun::SolvedNode *side = xun::find_node(plan->root, "side");
-            const bool in_side = side != nullptr &&
-                                 event.x >= side->box.x &&
-                                 event.x < side->box.x + side->box.width &&
-                                 event.y >= side->box.y &&
-                                 event.y < side->box.y + side->box.height;
+            const bool in_side = side != nullptr && px >= side->box.x &&
+                                 px < side->box.x + side->box.width &&
+                                 py >= side->box.y &&
+                                 py < side->box.y + side->box.height;
             if (in_side) {
                 sink(Intent{.kind = Intent::Kind::scroll,
                             .target = "side.scroll",

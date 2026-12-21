@@ -543,3 +543,45 @@
 - `case Intent::Kind::edit_name:` 里没有 `{` 却补了 `}`，把整个 switch 提前关掉；
   编译报 "'case' statement not in switch statement"。与 P-21 同一个坑。
 
+---
+
+## 第 16 轮 · 窗口四角圆角 + 外框阴影
+
+目标：主窗口四角圆角、外框带阴影。结论：**目前框架层做不到**，应用层只能做近似。
+复现工具：`./build/yinpanqimen_frame_probe [ssd|csd] [png|none] [alpha]`。
+
+### L-08 窗口 surface 无法透明（已验证，框架缺口）
+
+- **已验证可行的部分**：`set_decoration_mode(client_side)` + `set_shadow(margin,
+  resize_border)` 生效——surface 变成"内容 + 2×margin"，`Canvas::size()` 仍报
+  **内容尺寸**，画布原点在 surface 原点，所以内容盒是 `(margin, margin, w, h)`；
+  最大化 / 平铺 / 全屏时边距自动消失。
+- **卡住的地方**：未绘区域是**不透明黑**。证据：
+  1. `capture_next` 的角像素 `(0,0,0,255)`；
+  2. 整幅画 50% 黑之后捕获 alpha 仍是 255；
+  3. `spectacle` 桌面截图里 CSD 窗口的边距区与圆角外是纯黑，阴影看不见。
+- **线索**：`src/core/detail/gfx/renderer.cpp` 内部 render pass 的清屏值是
+  `{1,1,1,0}`，swapchain 在支持时用 `VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR`——
+  两者都是为透明准备的，但最终输出被强制成不透明（`Renderer::draw` 的 `clear`
+  参数 / `Kind::present` 图元）。公开 Canvas 没有 `clear(color)` 入口。
+- **需要框架做的**：让窗口可以选择"透明输出"（保留 alpha 到 present），或给公开
+  Canvas 一个 `clear(color)` / `Window::Options::transparent`。改动应集中在呈现
+  阶段；应用侧只需要"边距区不画 + 画阴影"。
+- **顺带**：CSD 下公开 API 没有移动 / 缩放 / 最小化 / 最大化入口（只有
+  `set_fullscreen`），自绘标题栏只能做关闭按钮；窗口移动要靠合成器快捷键。
+
+### P-48 近似方案：窗口内"衬页"（已实现，`--sheet`）
+
+- 在窗口内容里画一张内缩的圆角衬页（内缩 14px、圆角 14、投影），四周是略深的
+  底色；标题栏与窗口外框仍由合成器画。视觉上接近"圆角 + 阴影"，但窗口本身
+  仍是矩形。
+- 实现：内缩写成 Scene 根节点的内边距（`view.sheet_inset`），画布只做路径裁剪，
+  指针 / IME / World bounds 都不用换算。
+- 第一版用的是画布 `translate(inset)` + 路径裁剪，画面里矩形与文字错位。原因是
+  我漏了配对的 `save()`（`restore()` 把状态栈弹空了），**不是**变换在不同绘制
+  路径上不一致——隔离测试（`yinpanqimen_frame_probe ssd out.png xform`）里
+  `translate(100,50)` 之后 `fill_rect(10,10,40,40)` 落在 (110,60)–(149,99)，
+  `draw_text(10, baseline 90)` 落在 x≈113、基线≈139，两者都正确。
+- 衬页让内容区少 28px 高，宫内行高差 2px（57 条 warning）；衬页模式下把宫内
+  上下 padding 从 4 收到 2 即可归零。
+
