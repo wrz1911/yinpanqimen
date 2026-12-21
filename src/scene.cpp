@@ -579,7 +579,12 @@ Node stem_symbols(const std::string &id, int palace, const std::string &text,
             Node note = make_leaf(id + ".stage", "ypq.palace.stage");
             note.text = stage;
             note.role_name = "ypq.palace.stage";
-            fill_width(note);
+            // 注音只在竿字宽度内居中，不把干字推到槽位中央。
+            const float glyph_width =
+                28.0f * text_scale * static_cast<float>(count) +
+                (count > 1 ? 2.0f * static_cast<float>(count - 1) : 0.0f);
+            note.layout.width =
+                SizeSpec::fixed(Length::px(std::max(1.0f, glyph_width)));
             note.layout.height = SizeSpec::fixed(Length::px(1.0f));
             note.layout.align_y = Align::start;
             note.hit_transparent = true;

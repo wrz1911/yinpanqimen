@@ -12,6 +12,7 @@
 #include "libliui/ui/chip.hpp"
 
 #include <qimen/constants/names.h>
+#include <qimen/constants/sihai.h>
 #include <qimen/utf8.h>
 
 #include "palette.hpp"
@@ -421,9 +422,55 @@ libliui_result draw_palace_stage(libliui_core_canvas *canvas,
         return LIBLIUI_RESULT_OK;
     }
     const libliui_text_style style = to_c_text_style(*node.style.text);
+    float width = 0.0f;
+    const libliui_result measured = libliui_core_canvas_measure_text(
+        canvas, node.text_content.data(),
+        static_cast<std::uint32_t>(node.text_content.size()), &style,
+        &width);
+    if (measured != LIBLIUI_RESULT_OK) {
+        return measured;
+    }
+    const float x = node.box.x + (node.box.width - width) * 0.5f;
     return libliui_core_canvas_draw_text(
-        canvas, node.box.x, node.box.y - 2.0f, node.text_content.data(),
+        canvas, x, node.box.y - 2.0f, node.text_content.data(),
         static_cast<std::uint32_t>(node.text_content.size()), &style);
+}
+
+
+std::optional<core::Color> hidden_stem_color(const ui::Theme &theme,
+                                             qimen::SiHai state) {
+    const char *name = nullptr;
+    switch (state) {
+    case qimen::SiHai::Xing:
+        name = "sihai.xing";
+        break;
+    case qimen::SiHai::Mu:
+        name = "sihai.mu";
+        break;
+    case qimen::SiHai::XingMu:
+        name = "sihai.xingmu";
+        break;
+    case qimen::SiHai::Po:
+        name = "sihai.po";
+        break;
+    case qimen::SiHai::Kong:
+        name = "sihai.kong";
+        break;
+    case qimen::SiHai::Ma:
+        name = "sihai.ma";
+        break;
+    case qimen::SiHai::None:
+        break;
+    }
+    if (name != nullptr) {
+        if (const auto custom = theme.custom_color(name)) {
+            return *custom;
+        }
+    }
+    if (const auto text = theme.color(ui::ThemeColor::text)) {
+        return *text;
+    }
+    return std::nullopt;
 }
 
 libliui_result draw_board_marks(libliui_core_canvas *canvas,
@@ -475,8 +522,8 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
         }
     }
 
-    const auto dim_style =
-        ui::text_style(theme, ui::TextRole::caption, ui::ThemeColor::text_dim);
+    const auto hidden_style =
+        ui::text_style(theme, ui::TextRole::body, ui::ThemeColor::text);
     const auto ring_style =
         ui::text_style(theme, ui::TextRole::micro, ui::ThemeColor::text_dim);
     const auto horse_style = ui::text_style(
@@ -491,7 +538,7 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
                                                   : ui::ThemeColor::text_dim);
     const auto ring_main_style =
         ui::text_style(theme, ui::TextRole::micro, ring_color);
-    if (!dim_style || !ring_style || !horse_style || !ring_main_style) {
+    if (!hidden_style || !ring_style || !horse_style || !ring_main_style) {
         return LIBLIUI_RESULT_INTERNAL;
     }
 
@@ -507,8 +554,6 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
         }
         return text;
     };
-    const CenteredText dim = make_text(*dim_style);
-    const CenteredText ring_text = make_text(*ring_style);
     core::TextStyle horse_base = *horse_style;
     if (const auto ma = theme.custom_color("sihai.ma")) {
         horse_base.color = *ma;
@@ -535,11 +580,47 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
     const auto hidden = [&](int palace) {
         return chart.hidden_stems[static_cast<std::size_t>(palace - 1)];
     };
-    // 寄宫暗干有两个字，带宽放不下 caption，换 micro。
+    // 暗干按字着四害色（无四害用正文色），并与暗干带一起放大。
     const auto draw_hidden = [&](int palace, float x, float y) {
         const std::string &text = hidden(palace);
-        return qimen::utf8::count(text) > 1 ? ring_text.draw(text, x, y)
-                                            : dim.draw(text, x, y);
+        if (text.empty()) {
+            return LIBLIUI_RESULT_OK;
+        }
+        struct Piece {
+            std::string ch;
+            CenteredText text;
+            float width = 0.0f;
+        };
+        std::vector<Piece> pieces;
+        float total = 0.0f;
+        const std::size_t count = qimen::utf8::count(text);
+        for (std::size_t index = 0; index < count; ++index) {
+            const std::string ch = qimen::utf8::at_str(text, index);
+            core::TextStyle style = *hidden_style;
+            if (const auto color = hidden_stem_color(
+                    theme, qimen::sihai::for_hidden_stem(palace, ch))) {
+                style.color = *color;
+            }
+            Piece piece{ch, make_text(style), 0.0f};
+            if (libliui_core_canvas_measure_text(
+                    canvas, piece.ch.data(),
+                    static_cast<std::uint32_t>(piece.ch.size()),
+                    &piece.text.style, &piece.width) != LIBLIUI_RESULT_OK) {
+                return LIBLIUI_RESULT_INTERNAL;
+            }
+            total += piece.width;
+            pieces.push_back(std::move(piece));
+        }
+        float cursor = x - total * 0.5f;
+        for (const Piece &piece : pieces) {
+            const libliui_result result =
+                piece.text.draw(piece.ch, cursor + piece.width * 0.5f, y);
+            if (result != LIBLIUI_RESULT_OK) {
+                return result;
+            }
+            cursor += piece.width;
+        }
+        return LIBLIUI_RESULT_OK;
     };
     libliui_result result = draw_hidden(9, column_center(1), top);
     if (result != LIBLIUI_RESULT_OK) {
