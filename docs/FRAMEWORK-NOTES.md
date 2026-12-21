@@ -144,7 +144,7 @@ Mini 模式、设置弹层、历史弹层（搜索 + 分页）、存盘 / 导出
 | 自动动画时钟 | 通道值仍由宿主推进；没有"求解器自己走时钟"的入口 |
 | 任意字体家族 / 每 glyph face | 只有 default / alternate 两个角色 |
 | 毛玻璃 | 没有 backdrop 模糊；节点级缩放已在第 45 轮通过 `Style::scale` 接入按压缩放 |
-| LayoutCache 与动画通道 | 缓存 key 只含 Style 静态字段与通道名、不含通道值；复用会把 `ResolvedStyle`（opacity / mix / scale）冻住（第 72 轮盘面发灰根因）。前端帧内 solve 现已不传 cache；建议 libliui 把通道值纳入 key 或提供逐帧缓存选项 |
+| LayoutCache 与动画通道 | **已修**：libliui B-740 将引用通道的当前值纳入 key（opacity / mix / scale / scroll）；前端第 74 轮恢复传长期 cache，真实启动不再发灰 |
 
 ### C. 需要后端补的
 

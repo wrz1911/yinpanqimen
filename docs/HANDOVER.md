@@ -182,7 +182,7 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 | golden 更新 | `yinpanqimen_probe golden` 比 `tests/golden/layout.json`；有意改结构后 `--write` 更新，探针主题要带 `brand` 自定义色 | [第 59 轮](history/HANDOVER-ROUNDS-44-59.md) |
 | 巽为风边界 | 22 个语义色（可覆盖）、9 个 TextRole、字体族限于五族 + alternate 两角色；`custom` 节点两个轴都要显式尺寸；`row` 的 Fill 是"剩余空间"不是铺满 | AGENTS.md |
 | agency 泵饿死主循环 | 每 16ms 无条件 `post(agency_tick)`：tick 慢于 16ms 时主循环 `process_posts` 排不空，帧 / 窗口事件全被饿死（术语淡出不完成、Mini 还原不动、最大化不动、退出卡住）。同一时刻最多挂一个 tick（`agency_tick_pending`）+ 退出先置 `stopping` 停泵 | 第 66 轮 |
-| 帧内 solve 别传长期 LayoutCache | libliui LayoutCache 的 key 只含 Style 静态字段与通道名、不含动画通道值；Scene 不重建只更新 `scene.animations` 时缓存会返回旧 `ResolvedStyle`（`board.fade` opacity 卡 0.885 → 真实启动盘面发灰）。前端帧内 solve 与 `refresh_world` 已改传 `nullptr`（solve ≈1.0 ms）；待 libliui 修复（缓存键纳入通道值或缓存只存布局）。复现 / 修法 / 验收见 BACKEND-HANDOFF §3.6 | 第 72 轮 |
+| 帧内 solve 别传长期 LayoutCache（已修 B-740） | 第 72 轮发现 libliui 缓存 key 不含动画通道值，Scene 不重建只推进 `scene.animations` 时会复用旧 `ResolvedStyle`（`board.fade` 卡 0.885 → 真实启动盘面发灰）；当时前端帧内 solve 传 `nullptr` 规避。第 74 轮 libliui B-740 把引用通道当前值纳入 key，前端恢复 `&layout_cache`；`--stats` 616 entries / 210 hits、盘面 min L≈8 | 第 72 / 74 轮 |
 
 ## 7. 没验证过的
 
@@ -486,3 +486,18 @@ A16）：
 - **给 libliui / 巽为风侧的交接**：根因定位、复现步骤、建议修法与验收建议已写进
   [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md) §3.6（前端当前用 `nullptr` 规避）。
 
+
+
+## 20. 第 74 轮完成（2026-12-21，libliui B-740 修复 + 前端恢复缓存）
+
+- 前端反馈：真实启动盘面发灰，根因是 `xun::LayoutCache` 只把动画通道名写入 key，
+  Scene 不重建、只推进 `scene.animations` 时命中旧 `ResolvedStyle`。
+- libliui 侧（`1e21018`，B-740）：`cache_key` 现在纳入节点 / 状态样式 / role recipe
+  引用的 `opacity_channel`、`scale_channel`、`*_mix.amount_channel`、
+  `Layout::scroll_*_channel` 当前值，并标记 `env.animations` 存在性；新增 `core.xun`
+  回归（同 Scene 同 cache 只改通道值）。
+- 前端侧：`src/main.cpp` 两处 `engine->solve` 恢复传 `&layout_cache`；缓存声明补
+  B-740 注释。libliui 全量 160 项测试通过；app selftest / lap_smoke / probe golden
+  通过；`--stats` 616 entries / 210 hits；真实启动 LAP 截图盘面 min L≈8。
+- libliui 文档：B-740 已记入 DECISIONS / TESTING §324 / IMPLEMENTATION-STATUS；
+  FRAMEWORK-NOTES 的 LayoutCache 缺口标记为已修。

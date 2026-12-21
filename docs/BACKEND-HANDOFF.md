@@ -4,7 +4,8 @@
 > 下面是你接下来要做的事、哪些约定不能破、怎么验证。
 > 仓库：`~/jing/yinpanqimen`（GitHub `wrz1911/yinpanqimen`）。
 > 第 68–70 轮后端完成 B3/C1/C2/C3 后，第 71 轮前端已接上 B3 列式表格与 C2 日期范围 UI
-> （见下方「第 71 轮前端进展」）。
+> （见下方「第 71 轮前端进展」）。第 74 轮 libliui B-740 修复 LayoutCache 动画通道缓存，
+> 前端帧内 solve 恢复传 `&layout_cache`。
 > 背景与细节：[HANDOVER.md](HANDOVER.md)、[DEVLOG.md](DEVLOG.md)、
 > [QT-PARITY-AUDIT.md](QT-PARITY-AUDIT.md)、[AGENTS.md](../AGENTS.md)。
 
@@ -195,7 +196,14 @@ offset,pan_type})` / `load` / `remove` / `update_meta(id, HistoryMeta{title,note
 - `fill(XinPanFillInput)` 用于「推算全盘」；`remember` / `forget` / `fetch` 与 overlay
   持久化沿用第 61 轮实现。
 
-### 3.6 libliui 侧待修：LayoutCache 与动画通道（第 72 轮，请转 libliui / 巽为风侧）
+### 3.6 libliui 已修：LayoutCache 与动画通道（B-740，2026-12-21）
+
+**修复状态**：libliui `1e21018`（B-740）已把节点 / 状态样式 / role recipe 引用的
+`opacity_channel`、`scale_channel`、`*_mix.amount_channel`、`Layout::scroll_*_channel`
+当前值纳入 `cache_key`，并保留 `env.animations` 存在性标记；新增 `core.xun` 回归。
+前端第 74 轮已恢复帧内 solve 与 `refresh_world` 传 `&layout_cache`；
+`--stats` 实测 616 entries / 210 hits，真实启动盘面 min L≈8（不发灰）。
+以下保留第 72 轮排障记录。
 
 **现象（已复现）**：真实启动（动画模式）后九宫盘面整块蒙灰、符号变浅；`--screenshot` /
 `--selftest`（`animate=false`）看不出来；LAP 实时截图能复现。
@@ -225,9 +233,8 @@ offset,pan_type})` / `load` / `remove` / `update_meta(id, HistoryMeta{title,note
 2. 直接看代码：`cache_key` 中不出现 `animations` 或通道值；`measure` 命中时复用旧
    `Measure.style`。
 
-**前端当前规避（已提交 9b05e73，第 72 轮）**：帧内 solve 不传长期 `LayoutCache`
-（solve ≈1.0 ms，原 ≈0.9 ms；整帧 ≈2.7 ms，可接受）；`--screenshot` / selftest 的
-check_state 仍用独立缓存。**不要在帧内 solve 再传长期 cache**，除非 libliui 修复。
+**前端曾用规避（9b05e73，第 72 轮）**：帧内 solve 不传长期 `LayoutCache`；
+第 74 轮在 libliui B-740 修复后恢复传 cache（本仓库 `src/main.cpp` 两处 solve）。
 
 **建议 libliui 修法（任一）**：
 
@@ -236,10 +243,9 @@ check_state 仍用独立缓存。**不要在帧内 solve 再传长期 cache**，
 - 或缓存只保存布局（测量尺寸 / 位置），`ResolvedStyle` 每次 solve 重新解析；
 - 或给 `solve` 提供「不使用缓存」的显式选项 / 动画帧自动绕过缓存。
 
-**修复后的验收建议**：给 libliui 加一个最小回归：Scene 不变、只改 `animations`
-通道值，连续两次 solve 后目标节点的 `ResolvedStyle.opacity` 应等于当前通道值；前端
-恢复传 `&layout_cache` 后，`--stats` 的 solve 应回到 ≈0.9 ms 且真实启动盘面不发灰；
-现有 selftest / lap_smoke / probe golden / 全部 smoke 通过。
+**验收**：libliui `core.xun` 已加回归（同一 Scene、同一 cache，只改通道值，第二次
+solve 的 `ResolvedStyle.opacity` 跟随当前值）；前端恢复传 `&layout_cache` 后
+`--stats` 缓存有命中、真实启动盘面不发灰；selftest / lap_smoke / probe golden 通过。
 
 ## 4. 验证与复现
 

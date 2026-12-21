@@ -231,6 +231,15 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   真实启动 LAP 截图盘面 min L=21（修前 104）。
 - 给 libliui 侧的定位 / 复现 / 修法 / 验收已写到 `docs/BACKEND-HANDOFF.md` §3.6。
 
+## 第 74 轮（libliui B-740 + 前端恢复 LayoutCache）
+
+- 前端反馈盘面发灰：`LayoutCache` key 只含 Style 静态字段与通道名，Scene 不重建
+  只推进 animations 时复用旧 `ResolvedStyle`。
+- libliui `1e21018` B-740：key 纳入节点 / 状态样式 / role recipe 引用的
+  `opacity/scale/mix amount/scroll` 通道当前值 + animations 存在性；`core.xun` 回归。
+- 前端两处 `engine->solve` 恢复传 `&layout_cache`；`--stats` 有命中，真实启动盘面
+  min L≈8；selftest / lap_smoke / probe golden 通过。
+
 ## 本项目踩过的坑
 
 1. ~~**`board.marks` 挡住命中**~~（已修，B-703）：盘外暗干 / 驿马 leaf 覆盖整个

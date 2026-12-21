@@ -958,6 +958,7 @@ int main(int argc, char **argv) {
     std::uint64_t rebuild_count = 0;
     std::uint64_t needs_rebuild_count = 0;
     // 布局缓存：悬停 / 按下等只改少数节点的帧不必全量重算。
+    // libliui B-740 起缓存键包含动画通道当前值，动画帧也可安全复用。
     xun::LayoutCache layout_cache;
     xun::DrawResources resources;
     std::optional<xun::Plan> plan;
@@ -3548,7 +3549,7 @@ int main(int argc, char **argv) {
         if (!agency.active() || !chart) {
             return;
         }
-        auto solved = engine->solve(*theme, scene, last_viewport, nullptr);
+        auto solved = engine->solve(*theme, scene, last_viewport, &layout_cache);
         if (!solved) {
             return;
         }
@@ -3865,7 +3866,7 @@ int main(int argc, char **argv) {
             }
         }
         const auto t_frame = std::chrono::steady_clock::now();
-        auto solved = engine->solve(*theme, scene, last_viewport, nullptr);
+        auto solved = engine->solve(*theme, scene, last_viewport, &layout_cache);
         if (!solved) {
             return;
         }
