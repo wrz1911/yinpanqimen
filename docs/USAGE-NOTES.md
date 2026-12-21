@@ -5,7 +5,7 @@
 > 标注：**已验证** = 亲手复现并确认；**推测** = 读源码/文档得出，未复现；
 > **未验证** = 没跑过。
 >
-> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接、B-722 字体族入口、B-723 诊断/采用、B-724 grid fill、B-725 alternate 字体、B-726 AnimatedValue、B-727 Theme 自定义/文件、B-728 UI 控件节点、B-729 UI 自动测量、B-730 Scene 动画值通道、B-731 AnimatedValue 默认响应/Scene 推进、第 40 轮 Scene 导航通道持久化与宫位 ID 修正、B-732 UI chip 自动测量；
+> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接、B-722 字体族入口、B-723 诊断/采用、B-724 grid fill、B-725 alternate 字体、B-726 AnimatedValue、B-727 Theme 自定义/文件、B-728 UI 控件节点、B-729 UI 自动测量、B-730 Scene 动画值通道、B-731 AnimatedValue 默认响应/Scene 推进、第 40 轮 Scene 导航通道持久化与宫位 ID 修正、B-732 UI chip 自动测量、B-733 ThemeSet 多套命名主题；
 > 下面带"已修 / 部分修 / 未采用"的标题是这一轮复验后的状态。完整对照与复现命令见
 > [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。
 
@@ -105,7 +105,9 @@
   主题复制并覆盖一个基础颜色 token；派生 token 仍不可直接写。应用新增
   `--accent #RRGGBB` 使用它；不传选项时视觉不变。
 - B-720 又把全部 22 个颜色 token 与 10 个度量 token 变成可覆盖；B-727 增加
-  命名自定义色与 `--theme-file` 逐行覆盖；仍没有多套命名主题或从空主题
+  命名自定义色与 `--theme-file` 逐行覆盖；B-733 增加 ThemeSet（standard：
+  contrast/dark/light），`--theme contrast` 可选；仍没有任意命名主题文件
+  section 或从空主题
   开始的入口。
 
 ### L-02 字体族不可选（已验证；B-722/B-725 部分修，应用级五族 + 按节点 alternate）
@@ -1121,3 +1123,16 @@ UI chip，宽度 Hug、高度 28，id 仍为 `ctl.action.save`。
 验证：默认 `--selftest` PASS（70 帧，0 diagnostics）；`scripts/lap_smoke.py`
 30 项 PASS；截图确认存盘按钮对齐；libliui `core.xun`、ABI/API 通过。详见
 [`LIBLIUI-2026-12-21-UI-CHIP.md`](LIBLIUI-2026-12-21-UI-CHIP.md)。
+
+---
+
+## 第 42 轮 · B-733 ThemeSet 多套命名主题
+
+libliui 在 `8773f99` 增加 `ThemeSet`，`standard()` 提供 contrast/dark/light。
+应用 `--theme` 增加 `contrast`；`make_theme` 从标准 ThemeSet 按名 clone 基础
+主题，再叠加 theme file/accent/brand；运行时主题按钮切回 light/dark。
+
+验证：默认 `--selftest` PASS（70 帧，0 diagnostics）；`--theme contrast --selftest`
+PASS（70 帧，0 diagnostics）；contrast 截图成功；`scripts/lap_smoke.py` 30 项
+PASS；libliui `ui.theme_cpp` 通过。详见
+[`LIBLIUI-2026-12-21-THEME-SET.md`](LIBLIUI-2026-12-21-THEME-SET.md)。

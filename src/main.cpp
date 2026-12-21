@@ -74,6 +74,7 @@ struct Options {
     qimen::CivilTime time{2026, 9, 23, 14, 0, 0};
     int selected_palace = 0;
     bool dark = false;
+    std::string theme_name = "light";
     std::optional<libliui::core::Color> accent;
     std::string font_latin;
     std::string font_cjk;
@@ -205,10 +206,16 @@ bool parse_options(int argc, char **argv, Options &options) {
             const std::string_view theme = value != nullptr ? value : "";
             if (theme == "dark") {
                 options.dark = true;
+                options.theme_name = "dark";
             } else if (theme == "light") {
                 options.dark = false;
+                options.theme_name = "light";
+            } else if (theme == "contrast") {
+                options.dark = true;
+                options.theme_name = "contrast";
             } else {
-                std::fprintf(stderr, "--theme expects light|dark\n");
+                std::fprintf(stderr,
+                             "--theme expects light|dark|contrast\n");
                 return false;
             }
         } else if (argument == "--accent") {
@@ -322,7 +329,7 @@ bool parse_options(int argc, char **argv, Options &options) {
         } else {
             std::fprintf(stderr,
                          "usage: %s [--pan 1..6] [--time \"YYYY-MM-DD HH:MM\"]\n"
-                         "          [--select 0..9] [--theme light|dark]\n"
+                         "          [--select 0..9] [--theme light|dark|contrast]\n"
                          "          [--accent #RRGGBB]\n"
                          "          [--brand #RRGGBB] [--theme-file PATH]\n"
                          "          [--font-latin FAM] [--font-cjk FAM]\n"
@@ -462,13 +469,25 @@ int main(int argc, char **argv) {
             return 1;
         }
     }
-    const auto make_theme = [&options](bool dark) -> std::optional<ui::Theme> {
-        auto created = ui::Theme::create(dark ? ui::ThemeKind::dark
-                                              : ui::ThemeKind::light);
-        if (!created) {
+    const auto standard_themes = ui::ThemeSet::standard();
+    if (!standard_themes) {
+        std::fprintf(stderr, "standard theme set failed\n");
+        return 1;
+    }
+    const auto make_theme = [&options, &standard_themes](
+                                bool dark) -> std::optional<ui::Theme> {
+        const std::string name =
+            dark ? (options.theme_name == "contrast" ? "contrast" : "dark")
+                 : "light";
+        const ui::Theme *base = standard_themes->find(name);
+        if (base == nullptr) {
             return std::nullopt;
         }
-        ui::Theme theme = std::move(*created);
+        auto cloned = base->clone();
+        if (!cloned) {
+            return std::nullopt;
+        }
+        ui::Theme theme = std::move(*cloned);
         if (!options.theme_file.empty()) {
             auto loaded = ui::load_theme_file(theme, options.theme_file);
             if (!loaded) {
@@ -1015,6 +1034,7 @@ int main(int argc, char **argv) {
                 view.show_human_deity = !view.show_human_deity;
             } else if (target == "ctl.theme") {
                 view.dark = !view.dark;
+                options.theme_name = view.dark ? "dark" : "light";
                 theme_dirty = true;
             } else if (target == "ctl.tool.clear") {
                 if (const auto fresh =
@@ -1096,6 +1116,7 @@ int main(int argc, char **argv) {
             }
         } else if (target == "ctl.theme") {
             view.dark = !view.dark;
+            options.theme_name = view.dark ? "dark" : "light";
             theme_dirty = true;
             rebuild();
         } else if (target.starts_with("ctl.rot.")) {
