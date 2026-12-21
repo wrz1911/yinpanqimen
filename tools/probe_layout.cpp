@@ -34,6 +34,46 @@ namespace {
 
 namespace ui = libliui::ui;
 namespace xun = libliui::xun;
+namespace core = libliui::core;
+
+// 与 app 一致的命名自定义色：brand 跟随 accent + 四害色（sihai.*）。
+void add_qimen_custom_colors(ui::Theme &theme) {
+    if (const auto accent = theme.color(ui::ThemeColor::accent)) {
+        if (auto themed = theme.with_custom_color("brand", *accent)) {
+            theme = std::move(*themed);
+        }
+    }
+    struct SihaiColor {
+        const char *name;
+        const char *light;
+        const char *dark;
+    };
+    static constexpr std::array<SihaiColor, 6> sihai{{
+        {"sihai.xing", "#8E2A9E", "#D08CE8"},
+        {"sihai.mu", "#9A4A08", "#E8945A"},
+        {"sihai.xingmu", "#0A6FA8", "#57B9FF"},
+        {"sihai.po", "#C0392B", "#E0705F"},
+        {"sihai.kong", "#6F685D", "#8E877B"},
+        {"sihai.ma", "#C0392B", "#E0705F"},
+    }};
+    const auto parse = [](const char *text) {
+        unsigned int value = 0;
+        if (std::sscanf(text, "#%6x", &value) != 1) {
+            return core::Color{0.0f, 0.0f, 0.0f, 1.0f};
+        }
+        return core::Color{static_cast<float>((value >> 16) & 0xFF) / 255.0f,
+                           static_cast<float>((value >> 8) & 0xFF) / 255.0f,
+                           static_cast<float>(value & 0xFF) / 255.0f, 1.0f};
+    };
+    const bool dark = theme.is_dark();
+    for (const SihaiColor &entry : sihai) {
+        if (auto themed =
+                theme.with_custom_color(entry.name, parse(dark ? entry.dark
+                                                               : entry.light))) {
+            theme = std::move(*themed);
+        }
+    }
+}
 
 using xun::Kind;
 using xun::Length;
@@ -126,12 +166,8 @@ int main(int argc, char **argv) {
         std::fprintf(stderr, "theme creation failed\n");
         return 1;
     }
-    // 与 app 一致：没有 --brand 时 brand 跟随 accent（盘面选中框用 custom token）。
-    if (const auto accent = theme->color(ui::ThemeColor::accent)) {
-        if (auto themed = theme->with_custom_color("brand", *accent)) {
-            theme = std::move(*themed);
-        }
-    }
+    // 与 app 一致：brand 跟随 accent + 四害自定义色。
+    add_qimen_custom_colors(*theme);
     auto engine = xun::Engine::create();
     if (!engine) {
         std::fprintf(stderr, "engine creation failed\n");
@@ -239,12 +275,7 @@ int main(int argc, char **argv) {
              "2026-12-21T00:00:00Z"}};
         view.history_activity = yinpanqimen::HistoryActivity::listing;
         view.notice = yinpanqimen::Notice{"保存失败：HTTP status 500", true};
-        if (const auto accent = theme->color(ui::ThemeColor::accent)) {
-            if (auto branded =
-                    theme->with_custom_color("brand", *accent)) {
-                theme = std::move(*branded);
-            }
-        }
+        add_qimen_custom_colors(*theme);
         bool failed = false;
         for (const auto &[width, height] :
              {std::pair{1440.0f, 900.0f}, std::pair{1024.0f, 680.0f}}) {
@@ -425,6 +456,20 @@ int main(int argc, char **argv) {
                             .kind = yinpanqimen::TermBlockKind::gap,
                             .height = 6.0}}};
                 add_case("state.term", term, *shi_chart);
+            }
+            {
+                yinpanqimen::ViewState rotation = base;
+                rotation.side_tab = "rotation";
+                add_case("state.side_rotation", rotation, *shi_chart);
+                yinpanqimen::ViewState jinkou = base;
+                jinkou.side_tab = "jinkou";
+                add_case("state.side_jinkou", jinkou, *shi_chart);
+                yinpanqimen::ViewState collapsed = base;
+                collapsed.side_collapsed = {"side.detail", "side.legend"};
+                add_case("state.side_collapsed", collapsed, *shi_chart);
+                yinpanqimen::ViewState picker = base;
+                picker.time_picker = "hour";
+                add_case("state.time_picker", picker, *shi_chart);
             }
             {
                 yinpanqimen::ViewState detail = base;

@@ -23,7 +23,8 @@
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
 | 时间口径 | 不做真太阳时 / 时区换算；直接用输入的时辰 / 本地时间 |
 | 多用户 | **不做**——这是单用户排盘程序；历史服务的多用户隔离 / 多租户不列入待办 |
-| 交接 | 前端功能到第 19 轮；第 21–64 轮（libliui 采用、后端 MVP、前端 UI 与收尾）逐轮记录见 [`docs/DEVLOG.md`](docs/DEVLOG.md) / [`docs/HANDOVER.md`](docs/HANDOVER.md) 与 [`docs/history/`](docs/history/README.md)；当前后端待办与坑见 HANDOVER |
+| B 组视觉/行为（20:20 决定） | B1 图标对齐 Qt；B2 页签 + 折叠按 Qt 类似、我们的实现；B3 命理列式表格交后端模块；B4 配色按 Qt 口径；B5 时间改下拉；B6 主题选项保留我们的 |
+| 交接 | 前端功能到第 19 轮；第 21–65 轮（libliui 采用、后端 MVP、前端 UI 与收尾）逐轮记录见 [`docs/DEVLOG.md`](docs/DEVLOG.md) / [`docs/HANDOVER.md`](docs/HANDOVER.md) 与 [`docs/history/`](docs/history/README.md)；当前后端待办与坑见 HANDOVER |
 
 ## 环境与构建
 
@@ -128,6 +129,24 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 - 验证：selftest / lap_smoke / persistence / remote / auth / async / settings /
   font_history / last_state / xinpan_persist / atspi / lap_events / probe golden+popups。
 
+## 第 65 轮（B 组按用户决定收口）
+
+- B1 图标：`ypq.icon.<mode>` 6 个叶子用 Canvas 基本图元拼 Qt 线稿；图标颜色走
+  `style.text` 通道（`fill` 会被引擎先铺成方块）。
+- B2：`side_tabs_for` / `default_side_tab` + `push_side_card`；`ctl.side.tab.<key>`、
+  `ctl.side.collapse.<side.*>`；切盘型清页签 / 折叠 / 滚动。移星换斗 7 张缩略盘只在
+  其页签里出现（lap_smoke 先切页签）。
+- B4：主题加 `sihai.{xing,mu,xingmu,po,kong,ma}` 自定义色（light/dark 按 Qt 值；探针
+  主题也加）；天/地盘干按四害、门迫 po、空亡 kong、驿马 ma；人八神水 / 地八神土 /
+  四维字与玄女金（metal）/ 穿壬 accent；天门地户只给月将末字按五行着色；图例改 Qt 文案。
+- B5（A12）：时间字段改「值 + ▾」chip（`ctl.field.<name>.pick`）→ 居中选项面板
+  `time.picker` / `ctl.time.option.<n>`；`set_time_value` clamp；Esc / 遮罩关闭。
+  `ctl.time.now` 与自选局 ‹ › 保留。
+- 退出卡住修复：`stopping` 原子标记，所有退出路径先停 agency 泵再 `stop()`（否则
+  16 ms 补投的 agency_tick 让 `process_posts` 排不空，quit 检查永远轮不到）。
+- 验证：selftest 56 行（26 项诊断）；lap_smoke 52 项；probe golden 17 cases；10 个
+  smoke 全过；golden --write 已提交。
+
 ## 本项目踩过的坑
 
 1. ~~**`board.marks` 挡住命中**~~（已修，B-703）：盘外暗干 / 驿马 leaf 覆盖整个
@@ -166,8 +185,8 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 逐轮遇到的问题（现象 / 复现 / 定位 / 建议 / 本项目处理）见
 [`docs/USAGE-NOTES.md`](docs/USAGE-NOTES.md)。后端从
 [`docs/HANDOVER.md`](docs/HANDOVER.md) 接手。验证与复现工具：
-`./build/yinpanqimen --selftest`（50 行 ok，含 22 项场景诊断）、`python3 scripts/lap_smoke.py`
-（44 项 LAP 断言）、`python3 scripts/persistence_smoke.py`、
+`./build/yinpanqimen --selftest`（56 行 ok，含 26 项场景诊断）、`python3 scripts/lap_smoke.py`
+（52 项 LAP 断言）、`python3 scripts/persistence_smoke.py`、
 `python3 scripts/font_history_smoke.py`、`python3 scripts/remote_history_smoke.py`、
 `python3 scripts/async_history_smoke.py`、`python3 scripts/settings_smoke.py`、
 `python3 scripts/last_state_smoke.py`、`python3 scripts/auth_history_smoke.py`、`python3 scripts/xinpan_persist_smoke.py`、

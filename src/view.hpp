@@ -201,6 +201,13 @@ struct ViewState {
     // 心盘坤 2 取局的两个选项（「2局 → 戊X」/「5局 → X戊」），由 XinPanSource 给。
     std::array<std::string, 2> xinpan_kun2_options{};
 
+    // 右栏页签（"" = 按盘型默认页）与被折叠起来的卡片 id（side.*）。
+    std::string side_tab;
+    std::vector<std::string> side_collapsed;
+    // 顶部时间下拉：打开中的字段（year/month/day/hour/minute，"" = 关闭）。
+    std::string time_picker;
+    float time_picker_scroll = 0.0f;
+
     // 设置弹层里展示的路径与令牌状态（宿主填）。
     std::string export_dir_label;
     std::string history_token_label;

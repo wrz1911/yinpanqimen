@@ -84,11 +84,12 @@
 | 62 | Qt 差距 1~4 项接口：TermSource 全量（geju/武称/十神/纳音/神煞/结构块/help:jinkou）；历史元数据/过滤/清空/导入导出/存档/去重/trim + HTTP PATCH/DELETE；XinPanSource + 坤2取局；金口诀时盘+心盘、细项、换将/说明；命理四柱神煞/司令/纳音展示 | libqimen unit；app selftest / lap / persistence / remote / auth / last_state / xinpan_persist；probe terms/history/xinpan/mingli/popup/golden；金口诀切换/说明 LAP 手点 | 历史 UI 未画；TermEntry.blocks 未渲染；玄女说明未重写；金口诀口径按 Qt 改为时盘+心盘 |
 | 63 | 前端复扫 Qt 版：用 qimen_app --screenshot 预览六盘型 + 选中 4，读 board_widget / detail_documents / main_window 的绘制与交互；清点缺口写入 QT-PARITY-AUDIT §7（A 前端可做 16 项 / B 视觉行为差异 6 项 / C 后端 2+释义 / D libliui 4） | Qt 预览 7 张 + 新版 7 张对照 + 代码核对（未改功能） | B 组（图标 / 页签 / 列式表 / 着色口径 / 控件形态 / 主题选项）需用户先定是否对齐 |
 | 64 | 前端 Qt 缺口收口 A1–A9 + A11：存盘对话框（标题/备注、去重）、收藏/备注/筛选/清空、历史 JSON 与 .qimen 存档导入导出、宫位完整详解页签 + 武称 + blocks 排版（右键宫位入口）、坤 2 取局；文本编辑统一 text_focus/text_buffer | 7 个 smoke 适配对话框流程；settings_smoke 适配去重；selftest 50 行（22 项诊断）；lap_smoke 44 项；probe golden 13 cases / popups；LAP 手测各新控件 | 历史/存档导入导出走导出目录固定文件名（无文件选择框）；libliui 无字重，粗体用 accent 近似；A10 / A12–A16 仍待排 |
+| 65 | B 组按用户决定收口：左栏 6 个线稿图标（Canvas 叶子）、右栏页签（详情/移星换斗/向角度选局/金口诀/命理）+ 卡片 ▼/▶ 折叠、Qt 着色口径（四害自定义色 sihai.* / 人八神水 / 地八神土 / 玄女与四维字金 / 外圈地支五行 / 图例）、顶部时间下拉（A12，年 1900–2100）；B3 列式表格交后端；修长 LAP 会话退出卡住（agency 泵停止标记） | selftest 56 行（26 项诊断）；lap_smoke 52 项；probe golden 17 cases / popups；10 个 smoke 全过；LAP 手测/截图 | 时间下拉是居中弹层不是 popover；B3 待后端 MingLiTable；A10/A13–A16 仍待排 |
 
 ## 现在的规模
 
-- 源码（src + tools）约 13000 行；Scene 时盘 1440×900 635 个 solved 节点（golden 数据，各盘型 400–780），World 节点随盘型约 70–90。
-- 自测 48 行 ok（含 20 项场景诊断）；LAP 冒烟 44 项、8 个 command；使用心得
+- 源码（src + tools）约 13900 行；Scene 时盘 1440×900 490 个 solved 节点（golden 数据，右栏只画当前页签，各盘型按页签不同），World 节点随盘型与页签约 60–160。
+- 自测 56 行 ok（含 26 项场景诊断）；LAP 冒烟 52 项、8 个 command；使用心得
   [USAGE-NOTES.md](USAGE-NOTES.md) 74 条仍在有效期（另有 18 条已修条目与第 21–43 轮
   记录在 [history/](history/README.md)）。
 

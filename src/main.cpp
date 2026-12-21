@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -721,6 +722,36 @@ int main(int argc, char **argv) {
             }
             theme = std::move(*custom);
         }
+        // 四害配色（按 Qt 版口径，light/dark 两套）；--theme-file 仍可覆盖。
+        {
+            struct SihaiColor {
+                const char *name;
+                const char *light;
+                const char *dark;
+            };
+            static constexpr std::array<SihaiColor, 6> sihai_colors{{
+                {"sihai.xing", "#8E2A9E", "#D08CE8"},
+                {"sihai.mu", "#9A4A08", "#E8945A"},
+                {"sihai.xingmu", "#0A6FA8", "#57B9FF"},
+                {"sihai.po", "#C0392B", "#E0705F"},
+                {"sihai.kong", "#6F685D", "#8E877B"},
+                {"sihai.ma", "#C0392B", "#E0705F"},
+            }};
+            const bool dark_theme = theme.is_dark();
+            for (const SihaiColor &entry : sihai_colors) {
+                const auto parsed = parse_hex_color(
+                    dark_theme ? entry.dark : entry.light);
+                if (!parsed) {
+                    continue;
+                }
+                auto custom =
+                    theme.with_custom_color(entry.name, *parsed);
+                if (!custom) {
+                    return std::nullopt;
+                }
+                theme = std::move(*custom);
+            }
+        }
         if (options.brand) {
             auto custom = theme.with_custom_color("brand", *options.brand);
             if (!custom) {
@@ -1130,6 +1161,17 @@ int main(int argc, char **argv) {
                 .title = "2026-09-23 时盘", .note = "示例备注",
                 .auto_title = "2026-09-23 14:00:00 时盘"};
             check_state(save_view, "存盘对话框");
+            ViewState picker_view = view;
+            picker_view.time_picker = "hour";
+            check_state(picker_view, "时间下拉");
+            ViewState tab_view = view;
+            tab_view.side_tab = "rotation";
+            check_state(tab_view, "右栏·移星换斗页签");
+            tab_view.side_tab = "jinkou";
+            check_state(tab_view, "右栏·金口诀页签");
+            tab_view.side_tab = "detail";
+            tab_view.side_collapsed = {"side.detail", "side.legend"};
+            check_state(tab_view, "右栏·折叠卡片");
             ViewState detail_view = view;
             DetailPopup detail_popup;
             detail_popup.palace = 4;
@@ -1226,6 +1268,10 @@ int main(int argc, char **argv) {
         view.selected_palace = snapshot.selected_palace;
         view.side_scroll = snapshot.side_scroll;
         view.side_scroll_target = snapshot.side_scroll;
+        view.side_tab.clear();
+        view.side_collapsed.clear();
+        view.time_picker.clear();
+        view.time_picker_scroll = 0.0f;
         view.hovered_id.clear();
         view.pressed_id.clear();
         view.anims.clear();
@@ -2071,6 +2117,34 @@ int main(int argc, char **argv) {
     };
 
     // 演示用 mock 控制器：只改 ViewState，不含业务。
+    // 顶部时间字段：日数上限与直接设值（下拉选值用）。
+    const auto day_limit = [](const qimen::CivilTime &time) {
+        static constexpr std::array<int, 12> days{31, 28, 31, 30, 31, 30,
+                                                  31, 31, 30, 31, 30, 31};
+        int limit = days[static_cast<std::size_t>(time.month - 1)];
+        const bool leap = (time.year % 4 == 0 && time.year % 100 != 0) ||
+                          time.year % 400 == 0;
+        if (leap && time.month == 2) {
+            limit = 29;
+        }
+        return limit;
+    };
+    const auto set_time_value = [&](const std::string &field, int value) {
+        qimen::CivilTime &time = view.request.time;
+        if (field == "year") {
+            time.year = std::clamp(value, 1900, 2200);
+        } else if (field == "month") {
+            time.month = std::clamp(value, 1, 12);
+        } else if (field == "day") {
+            time.day = std::clamp(value, 1, day_limit(time));
+        } else if (field == "hour") {
+            time.hour = std::clamp(value, 0, 23);
+        } else if (field == "minute") {
+            time.minute = std::clamp(value, 0, 59);
+        }
+        time.day = std::clamp(time.day, 1, day_limit(time));
+        view.request.now_year = time.year;
+    };
     const IntentSink sink = [&](const Intent &intent) {
         switch (intent.kind) {
         case Intent::Kind::window_control:
@@ -2080,6 +2154,8 @@ int main(int argc, char **argv) {
             view.selected_palace = 0;
             view.side_scroll = 0.0f;
             view.side_scroll_target = 0.0f;
+            view.side_tab.clear();
+            view.side_collapsed.clear();
             view.xinpan.reset();
             view.term.reset();
             rebuild();
@@ -2177,6 +2253,66 @@ int main(int argc, char **argv) {
                     view.detail->scroll = 0.0f;
                 }
                 rebuild();
+            } else if (intent.target.starts_with("ctl.field.") &&
+                       intent.target.ends_with(".pick")) {
+                const std::string field = intent.target.substr(
+                    10, intent.target.size() - 10 - 5);
+                if (view.time_picker == field) {
+                    view.time_picker.clear();
+                } else {
+                    view.time_picker = field;
+                    view.time_picker_scroll = 0.0f;
+                    view.term.reset();
+                    view.detail.reset();
+                    view.history.reset();
+                    view.settings.reset();
+                    view.history_save.reset();
+                }
+                rebuild();
+                if (request_frame_cb) {
+                    request_frame_cb();
+                }
+            } else if (intent.target == "ctl.time.picker.close" ||
+                       intent.target == "ctl.time.picker.scrim" ||
+                       intent.target == "ctl.time.picker.center") {
+                view.time_picker.clear();
+                rebuild();
+            } else if (intent.target.starts_with("ctl.time.option.")) {
+                if (!view.time_picker.empty()) {
+                    const int value = std::atoi(
+                        intent.target
+                            .substr(std::string_view("ctl.time.option.").size())
+                            .c_str());
+                    set_time_value(view.time_picker, value);
+                    view.time_picker.clear();
+                    rebuild();
+                    if (request_frame_cb) {
+                        request_frame_cb();
+                    }
+                }
+            } else if (intent.target.starts_with("ctl.side.tab.")) {
+                view.side_tab = intent.target.substr(
+                    std::string_view("ctl.side.tab.").size());
+                view.side_scroll = 0.0f;
+                view.side_scroll_target = 0.0f;
+                rebuild();
+                if (request_frame_cb) {
+                    request_frame_cb();
+                }
+            } else if (intent.target.starts_with("ctl.side.collapse.")) {
+                const std::string card = intent.target.substr(
+                    std::string_view("ctl.side.collapse.").size());
+                const auto found = std::find(view.side_collapsed.begin(),
+                                             view.side_collapsed.end(), card);
+                if (found != view.side_collapsed.end()) {
+                    view.side_collapsed.erase(found);
+                } else {
+                    view.side_collapsed.push_back(card);
+                }
+                rebuild();
+                if (request_frame_cb) {
+                    request_frame_cb();
+                }
             } else if (intent.target == "ctl.mini") {
                 toggle_mini();
             } else if (intent.target == "ctl.settings.close" ||
@@ -3012,13 +3148,19 @@ int main(int argc, char **argv) {
                         .target = target,
                         .value = palace});
         } else if (target.starts_with("ctl.field.")) {
-            sink(Intent{.kind = Intent::Kind::step_field,
-                        .target = target,
-                        .value = target.ends_with(".prev") ? -1 : 1});
+            if (target.ends_with(".pick")) {
+                sink(Intent{.kind = Intent::Kind::activate, .target = target});
+            } else {
+                sink(Intent{.kind = Intent::Kind::step_field,
+                            .target = target,
+                            .value = target.ends_with(".prev") ? -1 : 1});
+            }
         } else if (target == "ctl.time.now") {
             sink(Intent{.kind = Intent::Kind::step_field,
                         .target = target,
                         .value = 0});
+        } else if (target.starts_with("ctl.time.")) {
+            sink(Intent{.kind = Intent::Kind::activate, .target = target});
         } else if (target == "ctl.ju.prev" || target == "ctl.ju.next") {
             const int index = palette::custom_ju_index(view.request);
             sink(Intent{.kind = Intent::Kind::set_ju,
@@ -3049,7 +3191,8 @@ int main(int argc, char **argv) {
             sink(Intent{.kind = Intent::Kind::select_subchart,
                         .target = target,
                         .value = std::atoi(target.substr(dot + 1).c_str())});
-        } else if (target.starts_with("ctl.detail.")) {
+        } else if (target.starts_with("ctl.detail.") ||
+                   target.starts_with("ctl.side.")) {
             sink(Intent{.kind = Intent::Kind::activate, .target = target});
         } else if (target == "ctl.theme") {
             view.dark = !view.dark;
@@ -3118,6 +3261,8 @@ int main(int argc, char **argv) {
                     view.term ? &*solved : nullptr);
     };
     std::optional<std::jthread> agency_pump;
+    // 退出前先停 agency 泵（见下方 agency_pump 的说明）。
+    std::atomic<bool> stopping{false};
     const auto agency_tick = [](void *userdata) {
         static_cast<AgencyRuntime *>(userdata)->tick();
     };
@@ -3634,19 +3779,29 @@ int main(int argc, char **argv) {
             case 10:
                 selftest.expect(view.selected_palace == 4,
                                 "点击巽4 → select_palace 意图 → 选中");
-                click("ctl.field.hour.next");
+                click("ctl.field.hour.pick");
                 break;
             case 13:
-                selftest.expect(view.request.time.hour == 15,
-                                "点击时字段 › → step_field 意图 → 时间 +1 小时");
-                click("ctl.field.hour.prev");
+                selftest.expect(view.time_picker == "hour",
+                                "点时字段 → 打开时间下拉");
+                click("ctl.time.option.15");
                 break;
             case 15:
-                selftest.expect(view.request.time.hour == 14,
-                                "点击时字段 ‹ → step_field 意图 → 时间 -1 小时");
-                click("ctl.ju.next");
+                selftest.expect(view.request.time.hour == 15,
+                                "下拉选 15 时 → 时间更新");
+                click("ctl.field.hour.pick");
                 break;
             case 18:
+                selftest.expect(view.time_picker == "hour",
+                                "再点时字段 → 重新打开时间下拉");
+                click("ctl.time.option.14");
+                break;
+            case 19:
+                selftest.expect(view.request.time.hour == 14,
+                                "下拉选 14 时 → 时间更新");
+                click("ctl.ju.next");
+                break;
+            case 20:
                 selftest.expect(
                     palette::custom_ju_index(view.request) == 1,
                     "点击自选局 › → set_ju 意图 → 阴9 局");
@@ -3654,15 +3809,13 @@ int main(int argc, char **argv) {
                     pointer(PointerEventType::scroll, at->first, at->second,
                             600.0f);
                 }
+                click("ctl.action.history");
                 break;
-            case 19:
+            case 21:
                 // 右栏内容是否超高取决于窗口高度，所以只验证意图被发出；
                 // 偏移本身由求解器 clamp。
                 selftest.expect(selftest.scroll_intents > 0,
                                 "右栏滚轮 → scroll 意图");
-                click("ctl.action.history");
-                break;
-            case 21:
                 // 历史按钮现在真的打开弹层；先关闭，后续宫位点击才不会被遮罩挡住。
                 click("ctl.history.close");
                 break;
@@ -3802,7 +3955,7 @@ int main(int argc, char **argv) {
                              selftest.failures.empty() ? "PASS" : "FAIL");
                 if (!options.screenshot.empty()) {
                     (void)window->capture_next(
-                        [&application, &options](
+                        [&application, &options, &stopping](
                             std::uint32_t width, std::uint32_t height,
                             std::span<const std::uint8_t> pixels) {
                             const bool ok = yinpanqimen::write_png_bgra(
@@ -3810,9 +3963,11 @@ int main(int argc, char **argv) {
                             std::fprintf(stderr, "screenshot %s %ux%u\n",
                                          ok ? "written" : "FAILED", width,
                                          height);
+                            stopping.store(true);
                             (void)application->stop();
                         });
                 } else {
+                    stopping.store(true);
                     (void)application->stop();
                 }
                 break;
@@ -3824,6 +3979,29 @@ int main(int argc, char **argv) {
 
     callbacks.pointer = [&](const PointerEvent &event) {
         if (!plan) {
+            return;
+        }
+        if (!view.time_picker.empty()) {
+            const xun::HitResult hit =
+                engine->hit_test(*plan, event.x, event.y);
+            const std::string target = interactive_id(hit.hit ? hit.node : "");
+            if (event.type == PointerEventType::press &&
+                event.button == PointerButton::left) {
+                if (target == "ctl.time.picker.scrim" ||
+                    target == "ctl.time.picker.close" ||
+                    target.starts_with("ctl.time.option.")) {
+                    sink(Intent{.kind = Intent::Kind::activate,
+                                .target = target});
+                }
+            } else if (event.type == PointerEventType::scroll &&
+                       !view.time_picker.empty()) {
+                view.time_picker_scroll =
+                    std::max(0.0f, view.time_picker_scroll + event.scroll_y);
+                rebuild();
+            }
+            if (window) {
+                (void)window->request_frame();
+            }
             return;
         }
         if (view.detail) {
@@ -3999,6 +4177,16 @@ int main(int argc, char **argv) {
         if (!event.pressed) {
             return;
         }
+        if (!view.time_picker.empty()) {
+            if (event.keysym == 0xff1b) { // Escape
+                view.time_picker.clear();
+                rebuild();
+                if (window) {
+                    (void)window->request_frame();
+                }
+            }
+            return;
+        }
         if (!view.text_focus.empty()) {
             const std::string focus = view.text_focus;
             if (event.keysym == 0xff0d || event.keysym == 0xff8d) { // Enter
@@ -4072,9 +4260,10 @@ int main(int argc, char **argv) {
     };
 
     // 姓名编辑：提交 / 删除；IME 候选窗锚在输入框上。
-    callbacks.close = [&application]() {
+    callbacks.close = [&application, &stopping]() {
         // 合成器请求关闭（Alt+F4、窗口菜单里的"关闭"等）。
         std::fprintf(stderr, "close requested by compositor\n");
+        stopping.store(true);
         (void)application->stop();
     };
     callbacks.state = [&](const libliui::core::WindowState &state) {
@@ -4146,6 +4335,7 @@ int main(int argc, char **argv) {
         } else if (action == "win.max") {
             (void)window->toggle_maximize();
         } else if (action == "win.close") {
+            stopping.store(true);
             (void)application->stop();
         } else if (action == "win.move") {
             (void)window->move();
@@ -4201,9 +4391,11 @@ int main(int argc, char **argv) {
         }
         // 从单调时钟切到 World 时间：加偏移保持连续，World 暂停时动画也停。
         clock_offset = seconds() - agency.world_seconds();
-        agency_pump.emplace([&application, &agency, agency_tick](
+        agency_pump.emplace([&application, &agency, &stopping, agency_tick](
                                 std::stop_token stop) {
-            while (!stop.stop_requested()) {
+            // 退出时先停投递：如果 tick 还在被 16ms 补投，主循环的 on_wakeup
+            // 会一直 process_posts 而永远轮不到 quit 检查（长会话里真实复现过）。
+            while (!stop.stop_requested() && !stopping.load()) {
                 (void)application->post(agency_tick, &agency);
                 std::this_thread::sleep_for(std::chrono::milliseconds(16));
             }
@@ -4216,12 +4408,14 @@ int main(int argc, char **argv) {
 
     if (!options.screenshot.empty() && !options.selftest) {
         const auto requested = window->capture_next(
-            [&application, &options](std::uint32_t width, std::uint32_t height,
-                                     std::span<const std::uint8_t> pixels) {
+            [&application, &options, &stopping](
+                std::uint32_t width, std::uint32_t height,
+                std::span<const std::uint8_t> pixels) {
                 const bool ok = yinpanqimen::write_png_bgra(
                     options.screenshot, width, height, pixels);
                 std::fprintf(stderr, "screenshot %s %ux%u\n",
                              ok ? "written" : "FAILED", width, height);
+                stopping.store(true);
                 (void)application->stop();
             });
         if (!requested) {
@@ -4232,7 +4426,8 @@ int main(int argc, char **argv) {
 
     std::optional<std::jthread> quit_thread;
     if (options.quit_after_ms != 0) {
-        quit_thread.emplace([&application, &options](std::stop_token stop) {
+        quit_thread.emplace([&application, &options, &stopping](
+                                std::stop_token stop) {
             const auto deadline =
                 std::chrono::steady_clock::now() +
                 std::chrono::milliseconds(options.quit_after_ms);
@@ -4241,6 +4436,7 @@ int main(int argc, char **argv) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(25));
             }
             if (!stop.stop_requested()) {
+                stopping.store(true);
                 (void)application->stop();
             }
         });

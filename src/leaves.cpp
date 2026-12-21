@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <optional>
 #include <string>
@@ -124,6 +125,130 @@ libliui_result draw_nav_indicator(libliui_core_canvas *canvas,
     return libliui_core_canvas_fill_rect(
         canvas, rect_of(node), to_c(*accent, node.style.opacity),
         std::min(node.box.width, node.box.height) * 0.5f);
+}
+
+// 左栏盘型图标：20 单位网格线稿（形状参照 Qt 版，用 Canvas 基本图元拼）。
+libliui_result draw_pan_icon(libliui_core_canvas *canvas,
+                             const xun::SolvedNode &node,
+                             const ui::Theme &theme, qimen::PanType type) {
+    if (canvas == nullptr) {
+        return LIBLIUI_RESULT_INVALID_ARGUMENT;
+    }
+    std::optional<core::Color> color;
+    if (node.style.text) {
+        color = node.style.text->color;
+    } else if (node.style.fill) {
+        color = node.style.fill;
+    }
+    if (!color) {
+        const auto fallback = theme.color(ui::ThemeColor::text_dim);
+        if (!fallback) {
+            return LIBLIUI_RESULT_INTERNAL;
+        }
+        color = *fallback;
+    }
+    const libliui_color ink = to_c(*color, node.style.opacity);
+    const float size = std::min(node.box.width, node.box.height);
+    if (size <= 0.0f) {
+        return LIBLIUI_RESULT_OK;
+    }
+    const float scale = size / 20.0f;
+    const float ox = node.box.x + (node.box.width - size) * 0.5f;
+    const float oy = node.box.y + (node.box.height - size) * 0.5f;
+    const float thickness = std::max(1.0f, 1.5f * scale);
+    const auto px = [&](float value) { return ox + value * scale; };
+    const auto py = [&](float value) { return oy + value * scale; };
+    const auto segment = [&](float x1, float y1, float x2, float y2) {
+        const float dx = (x2 - x1) * scale;
+        const float dy = (y2 - y1) * scale;
+        const float length = std::sqrt(dx * dx + dy * dy);
+        return libliui_core_canvas_fill_rect_rotated(
+            canvas,
+            libliui_rect{px((x1 + x2) * 0.5f) - length * 0.5f,
+                         py((y1 + y2) * 0.5f) - thickness * 0.5f, length,
+                         thickness},
+            ink, thickness * 0.5f, std::atan2(dy, dx));
+    };
+    const auto dot = [&](float cx, float cy, float radius) {
+        const float diameter = radius * 2.0f * scale;
+        return libliui_core_canvas_fill_rect(
+            canvas, libliui_rect{px(cx) - diameter * 0.5f,
+                                 py(cy) - diameter * 0.5f, diameter, diameter},
+            ink, diameter * 0.5f);
+    };
+    const auto ring = [&](float cx, float cy, float rx, float ry) {
+        return libliui_core_canvas_draw_arc(
+            canvas,
+            libliui_rect{px(cx) - rx * scale, py(cy) - ry * scale,
+                         rx * 2.0f * scale, ry * 2.0f * scale},
+            thickness, 0.0f, 6.2831853f, ink);
+    };
+    libliui_result result = LIBLIUI_RESULT_OK;
+    const auto segments =
+        [&](std::initializer_list<std::array<float, 4>> list) {
+            for (const auto &s : list) {
+                const libliui_result drawn = segment(s[0], s[1], s[2], s[3]);
+                if (drawn != LIBLIUI_RESULT_OK) {
+                    return drawn;
+                }
+            }
+            return LIBLIUI_RESULT_OK;
+        };
+    switch (type) {
+    case qimen::PanType::Shi:
+        result = ring(10.0f, 10.0f, 6.5f, 6.5f);
+        if (result == LIBLIUI_RESULT_OK) {
+            result = segments({{10.0f, 10.0f, 10.0f, 6.4f},
+                               {10.0f, 10.0f, 13.1f, 11.4f}});
+        }
+        if (result == LIBLIUI_RESULT_OK) {
+            result = dot(10.0f, 10.0f, 1.1f);
+        }
+        return result;
+    case qimen::PanType::Ke:
+        return segments({{5.2f, 4.0f, 14.8f, 4.0f},
+                         {5.2f, 16.0f, 14.8f, 16.0f},
+                         {5.8f, 4.6f, 10.0f, 10.0f},
+                         {10.0f, 10.0f, 5.8f, 15.4f},
+                         {14.2f, 4.6f, 10.0f, 10.0f},
+                         {10.0f, 10.0f, 14.2f, 15.4f}});
+    case qimen::PanType::Xin:
+        result = libliui_core_canvas_stroke_rect(
+            canvas, libliui_rect{px(4.0f), py(4.0f), 12.0f * scale,
+                                 12.0f * scale},
+            ink, 2.6f * scale, thickness);
+        if (result == LIBLIUI_RESULT_OK) {
+            result = segments({{4.0f, 10.0f, 16.0f, 10.0f},
+                               {10.0f, 4.0f, 10.0f, 16.0f}});
+        }
+        if (result == LIBLIUI_RESULT_OK) {
+            result = dot(10.0f, 10.0f, 1.2f);
+        }
+        return result;
+    case qimen::PanType::ShanXiang:
+        return segments({{3.0f, 16.0f, 7.4f, 6.6f},
+                         {7.4f, 6.6f, 10.8f, 11.0f},
+                         {10.8f, 11.0f, 13.2f, 7.4f},
+                         {13.2f, 7.4f, 17.0f, 16.0f},
+                         {4.6f, 16.0f, 15.4f, 16.0f}});
+    case qimen::PanType::ChuanRen:
+        result = segments({{4.0f, 5.4f, 16.0f, 5.4f},
+                           {4.0f, 14.6f, 16.0f, 14.6f}});
+        if (result == LIBLIUI_RESULT_OK) {
+            result = ring(10.0f, 10.0f, 2.2f, 2.2f);
+        }
+        return result;
+    case qimen::PanType::MingLi:
+        result = ring(10.0f, 5.6f, 2.2f, 2.2f);
+        if (result == LIBLIUI_RESULT_OK) {
+            result = libliui_core_canvas_draw_arc(
+                canvas,
+                libliui_rect{px(4.6f), py(9.6f), 10.8f * scale, 10.0f * scale},
+                thickness, -1.134464f, 2.268928f, ink);
+        }
+        return result;
+    }
+    return LIBLIUI_RESULT_OK;
 }
 
 libliui_result draw_ring(libliui_core_canvas *canvas,
@@ -341,7 +466,15 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
         ui::text_style(theme, ui::TextRole::micro, ui::ThemeColor::text_dim);
     const auto horse_style =
         ui::text_style(theme, ui::TextRole::caption, ui::ThemeColor::danger);
-    if (!dim_style || !ring_style || !horse_style) {
+    // 外圈文字色：玄女金、穿壬主题色、其余默认弱色（按 Qt 口径）。
+    const ui::ThemeColor ring_color =
+        chart.chuan_ren.has_value()
+            ? ui::ThemeColor::accent
+            : (view.ring_mode == RingMode::xuannv ? ui::ThemeColor::metal
+                                                  : ui::ThemeColor::text_dim);
+    const auto ring_main_style =
+        ui::text_style(theme, ui::TextRole::micro, ring_color);
+    if (!dim_style || !ring_style || !horse_style || !ring_main_style) {
         return LIBLIUI_RESULT_INTERNAL;
     }
 
@@ -359,7 +492,12 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
     };
     const CenteredText dim = make_text(*dim_style);
     const CenteredText ring_text = make_text(*ring_style);
-    const CenteredText horse = make_text(*horse_style);
+    core::TextStyle horse_base = *horse_style;
+    if (const auto ma = theme.custom_color("sihai.ma")) {
+        horse_base.color = *ma;
+    }
+    const CenteredText horse = make_text(horse_base);
+    const CenteredText ring_main = make_text(*ring_main_style);
 
     const auto column_center = [&](int column) {
         return node.box.x + band + (static_cast<float>(column) + 0.5f) * cell_w +
@@ -487,14 +625,115 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
         {10, ring_right, node.box.y + third_h * 1.5f, true},
         {11, ring_right, node.box.y + third_h * 2.5f, true},
     }};
-    for (const Slot &slot : slots) {
-        // 竖排位只有 44px 高：取前 3 个字（月将全名 / 天将 + 地支）。
-        std::string label = ring_label(slot.position);
-        if (slot.vertical) {
-            label = qimen::utf8::prefix(label, 3);
+    const auto draw_piece = [&](const CenteredText &text,
+                                const std::string &piece, float left,
+                                float baseline) -> libliui_result {
+        if (piece.empty()) {
+            return LIBLIUI_RESULT_OK;
         }
-        result = slot.vertical ? ring_text.draw_vertical(label, slot.x, slot.y)
-                               : ring_text.draw(label, slot.x, slot.y);
+        return libliui_core_canvas_draw_text(
+            canvas, left, baseline, piece.data(),
+            static_cast<std::uint32_t>(piece.size()), &text.style);
+    };
+    const auto measure = [&](const CenteredText &text,
+                             const std::string &piece) -> float {
+        if (piece.empty()) {
+            return 0.0f;
+        }
+        float width = 0.0f;
+        if (libliui_core_canvas_measure_text(
+                canvas, piece.data(),
+                static_cast<std::uint32_t>(piece.size()), &text.style,
+                &width) != LIBLIUI_RESULT_OK) {
+            return 0.0f;
+        }
+        return width;
+    };
+    for (const Slot &slot : slots) {
+        const std::string full = ring_label(slot.position);
+        std::string head = full;
+        std::string branch;
+        std::string duty;
+        // 天门地户：月将全名（末字为地支）+ 建除；只给地支按五行着色。
+        if (view.ring_mode == RingMode::tianmen && !chart.chuan_ren) {
+            const std::string separator = "·";
+            const std::size_t split = full.find(separator);
+            const std::string jiang =
+                split == std::string::npos ? full : full.substr(0, split);
+            duty = split == std::string::npos
+                       ? std::string{}
+                       : full.substr(split + separator.size());
+            const std::size_t count = qimen::utf8::count(jiang);
+            if (count > 1) {
+                head = qimen::utf8::prefix(jiang, count - 1);
+                branch = qimen::utf8::at_str(jiang, count - 1);
+            } else {
+                head = jiang;
+            }
+        }
+        std::optional<CenteredText> branch_text;
+        if (!branch.empty()) {
+            const auto style = ui::text_style(
+                theme, ui::TextRole::micro,
+                palette::wuxing_color(qimen::utf8::at_str(branch, 0)));
+            if (!style) {
+                return LIBLIUI_RESULT_INTERNAL;
+            }
+            branch_text = make_text(*style);
+        }
+        const CenteredText &tail = branch_text ? *branch_text : ring_main;
+        if (slot.vertical) {
+            // 竖排位只有 44px 高：月将全名 3 字（含着色地支）够了，建除不画。
+            if (branch.empty()) {
+                head = qimen::utf8::prefix(head, 3);
+            } else if (qimen::utf8::count(head) > 2) {
+                head = qimen::utf8::prefix(head, 2);
+            }
+            const std::size_t head_chars = qimen::utf8::count(head);
+            const float pitch = ring_style->size * 1.08f;
+            const std::size_t total = head_chars + (branch.empty() ? 0 : 1);
+            float baseline =
+                slot.y -
+                pitch * (static_cast<float>(total) - 1.0f) * 0.5f +
+                ring_main.baseline_offset;
+            for (std::size_t at = 0; at < head_chars; ++at) {
+                const std::string piece = qimen::utf8::at_str(head, at);
+                const float width = measure(ring_main, piece);
+                result = draw_piece(ring_main, piece, slot.x - width * 0.5f,
+                                    baseline);
+                if (result != LIBLIUI_RESULT_OK) {
+                    return result;
+                }
+                baseline += pitch;
+            }
+            if (!branch.empty()) {
+                const float width = measure(tail, branch);
+                result = draw_piece(tail, branch, slot.x - width * 0.5f,
+                                    baseline);
+                if (result != LIBLIUI_RESULT_OK) {
+                    return result;
+                }
+            }
+            continue;
+        }
+        const float head_width = measure(ring_main, head);
+        const float branch_width = measure(tail, branch);
+        const float duty_width = measure(ring_main, duty);
+        float left = slot.x - (head_width + branch_width + duty_width) * 0.5f;
+        result = draw_piece(ring_main, head, left,
+                            slot.y + ring_main.baseline_offset);
+        if (result != LIBLIUI_RESULT_OK) {
+            return result;
+        }
+        left += head_width;
+        result = draw_piece(tail, branch, left,
+                            slot.y + tail.baseline_offset);
+        if (result != LIBLIUI_RESULT_OK) {
+            return result;
+        }
+        left += branch_width;
+        result = draw_piece(ring_main, duty, left,
+                            slot.y + ring_main.baseline_offset);
         if (result != LIBLIUI_RESULT_OK) {
             return result;
         }
@@ -756,6 +995,21 @@ void register_leaves(xun::DrawResources &resources, const ui::Theme &theme,
                  const xun::SolvedNode &node) -> libliui_result {
             return draw_nav_indicator(canvas, node, theme);
         });
+    const auto add_pan_icon = [&resources, &theme](
+                                  const char *name, qimen::PanType type) {
+        (void)resources.leaves.add(
+            name, [&theme, type](libliui_core_canvas *canvas,
+                                 const xun::SolvedNode &node)
+                      -> libliui_result {
+                return draw_pan_icon(canvas, node, theme, type);
+            });
+    };
+    add_pan_icon("ypq.icon.shi", qimen::PanType::Shi);
+    add_pan_icon("ypq.icon.ke", qimen::PanType::Ke);
+    add_pan_icon("ypq.icon.xin", qimen::PanType::Xin);
+    add_pan_icon("ypq.icon.shanxiang", qimen::PanType::ShanXiang);
+    add_pan_icon("ypq.icon.chuanren", qimen::PanType::ChuanRen);
+    add_pan_icon("ypq.icon.mingli", qimen::PanType::MingLi);
     (void)resources.leaves.add(
         "ypq.ring",
         [&theme](libliui_core_canvas *canvas,

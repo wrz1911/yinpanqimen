@@ -158,16 +158,37 @@ def main() -> int:
             print("LAP 冒烟测试")
 
             n0 = lap.snapshot()
-            required = (["win.min", "win.max", "win.close", "ctl.tool.tianmen"]
-                        + [f"ctl.rot.{i}" for i in range(1, 8)]
+            required = (["win.min", "win.max", "win.close", "ctl.tool.tianmen",
+                         "ctl.side.tab.detail", "ctl.side.tab.rotation"]
                         + [f"board.palace.{i}" for i in range(1, 10)])
             missing = [i for i in required if i not in n0]
             check("World 节点齐全", not missing,
                   f"缺 {missing}" if missing else f"{len(n0)} 个节点")
 
+            # 右栏页签：移星换斗页才绘制 7 张缩略盘。
+            check("act ctl.side.tab.rotation", lap.act("ctl.side.tab.rotation"))
+            ok, n = lap.wait(lambda n: all(f"ctl.rot.{i}" in n
+                                           for i in range(1, 8)))
+            check("移星换斗页签 → 缩略盘", ok)
             check("act ctl.rot.3", lap.act("ctl.rot.3"))
             ok, n = lap.wait(lambda n: selected(n.get("ctl.rot.3")))
             check("移星换斗选中 ctl.rot.3", ok)
+            check("act ctl.side.tab.detail", lap.act("ctl.side.tab.detail"))
+            ok, n = lap.wait(
+                lambda n: "ctl.side.collapse.side.detail" in n)
+            check("回到详情页签", ok)
+
+            # 卡片折叠：点标题箭头折叠宫位详情，再展开。
+            check("act ctl.side.collapse.side.legend",
+                  lap.act("ctl.side.collapse.side.legend"))
+            ok, n = lap.wait(lambda n: n.get(
+                "ctl.side.collapse.side.legend", {}).get("name") == "▶")
+            check("图例卡片折叠", ok)
+            check("act ctl.side.collapse.side.legend（展开）",
+                  lap.act("ctl.side.collapse.side.legend"))
+            ok, n = lap.wait(lambda n: n.get(
+                "ctl.side.collapse.side.legend", {}).get("name") == "▼")
+            check("图例卡片展开", ok)
 
             check("command palace.select 4", lap.command("palace.select", palace=4))
             ok, n = lap.wait(lambda n: selected(n.get("board.palace.4")))
@@ -299,7 +320,10 @@ def main() -> int:
                 code = app.wait(timeout=8)
                 check("关闭窗口后进程退出", True, f"exit {code}")
             except subprocess.TimeoutExpired:
-                check("关闭窗口后进程退出", False, "8 秒内仍在运行")
+                tail = "".join(
+                    log.read_text(encoding="utf-8").splitlines(True)[-12:])
+                check("关闭窗口后进程退出", False,
+                      "8 秒内仍在运行；app.log 尾部：" + tail.replace("\n", " | "))
         finally:
             if app.poll() is None:
                 app.terminate()

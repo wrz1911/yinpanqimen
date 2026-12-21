@@ -298,3 +298,24 @@ face、毛玻璃、诊断分级 / 聚合。
 B 组视觉/行为取舍、C1 单实例、C2 历史服务生产化、C3 玄女文案；A12 年/月/日/时/分
 下拉、A13 快捷键、A14 关于/路径、A15 窗口尺寸、A16 流月节气。
 
+## 9. 第 65 轮：B 组按用户决定收口（2026-12-21 20:20 决定）
+
+| # | 用户决定 | 落地 |
+|---|---|---|
+| B1 | 改回类似 Qt 的线稿图标 | `ypq.icon.<mode>` 六个 Canvas 线稿叶子；左栏紧凑模式也画 12px 图标；文字 + 数字保留 |
+| B2 | 按 Qt 类似来、实现用我们的 | 右栏页签「详情 / 移星换斗（山向：向角度选局）/ 金口诀 / 命理」+ 卡片 ▼/▶ 折叠；`ctl.side.tab.*` / `ctl.side.collapse.*`；默认页与可见性按 Qt 规则 |
+| B3 | 不好实现，丢给后端做模块 | 写入 HANDOVER §4 第 6 条：`MingLiSource` 出「大运·流年」列式数据模型（列 / 行 / 选中态），前端后续再画；现状是网格 + 下钻列表 |
+| B4 | 配色按 Qt 版（现在只是跑起来验证用） | 四害着色（`sihai.*` 自定义色 light/dark 按 Qt 值）；五行色只留信息条/四柱/外圈地支/三宫通气；人八神水、地八神土、玄女与四维字金；八门门迫 po、空亡 kong、驿马 ma；天门地户只给地支着色；图例文案照 Qt |
+| B5 | 时间按下拉方便些 | 年/月/日/时/分改为值 + ▾（`ctl.field.<name>.pick`）→ 居中选项面板（`time.picker` / `ctl.time.option.<n>`，年 1900–2100）；A12 随之完成；「此刻」与自选局 ‹ › 保留 |
+| B6 | 主题配色按我们的来 | 保留浅色 / 深色 / contrast + `--accent` / `--brand` / `--theme-file`，不新增 Qt 的跟随系统 / 象牙白 / 暗夜黑 |
+
+附带：修长 LAP 会话退出卡住（`stopping` 原子标记；退出前停 agency 泵，避免 16 ms
+补投的 `agency_tick` 让 `process_posts` 排不空）。
+
+验证：selftest 56 行 ok（26 项场景诊断）；lap_smoke 52 项；probe golden 17 cases × 3 档
+0 诊断；popups 通过；persistence / settings / last_state / xinpan_persist / font /
+remote / auth / async / atspi / lap_events 通过。
+
+仍未做：A10 命理术语点击；A13 快捷键；A14 关于 / 路径；A15 窗口尺寸恢复；A16 流月
+节气；C1 单实例；C2 历史服务生产化；C3 玄女文案；D 组 libliui 4 项。
+

@@ -215,7 +215,7 @@ std::vector<xun::RoleRecipe> make_roles() {
                text(ui::TextRole::display, ui::ThemeColor::text, true)),
         // 盘面：四维字（玄女）
         recipe("ypq.palace.corner",
-               text(ui::TextRole::body, ui::ThemeColor::accent, true)),
+               text(ui::TextRole::body, ui::ThemeColor::metal, true)),
         // 盘面：人八神 / 地八神
         recipe("ypq.palace.minor",
                text(ui::TextRole::body, ui::ThemeColor::text_dim, true)),
@@ -383,7 +383,7 @@ Node make_nav(const ViewState &view) {
         content.layout.align_y = Align::center;
         pad(content, compact ? 8.0f : 10.0f, 0.0f, compact ? 8.0f : 10.0f,
             0.0f);
-        gap_px(content, 10.0f);
+        gap_px(content, compact ? 6.0f : 10.0f);
         if (compact) {
             content.layout.align_x = Align::center;
         }
@@ -399,10 +399,34 @@ Node make_nav(const ViewState &view) {
             push(content, std::move(indicator));
         }
 
+        {
+            // 线稿图标：同样按选中进度从弱色插值到强调色。
+            Node icon = make_leaf(
+                id + ".icon",
+                "ypq.icon." + std::string(qimen::pan_type_save_mode(pan)));
+            icon.layout.width = SizeSpec::fixed(Length::px(compact ? 12.0f
+                                                                   : 16.0f));
+            icon.layout.height = SizeSpec::fixed(Length::px(compact ? 12.0f
+                                                                    : 16.0f));
+            // 用 text 色通道（leaf 不会被引擎自动铺底色）。
+            icon.style.text_role = ui::TextRole::micro;
+            icon.style.text_color = ui::ThemeColor::text_dim;
+            icon.style.text_mix = xun::ColorMix{
+                .from = ui::ThemeColor::text_dim,
+                .to = ui::ThemeColor::accent,
+                .amount = select,
+                .amount_channel =
+                    "nav.select." +
+                    std::string(qimen::pan_type_save_mode(pan)),
+            };
+            push(content, std::move(icon));
+        }
+
         if (!compact) {
             // 单个文本节点按选中进度在正文色和强调色之间插值。
             Node label = make_text(id + ".label", palette::pan_name(pan),
                                    "ypq.nav.item");
+            label.layout.width = SizeSpec::fill();
             label.style.text_mix = xun::ColorMix{
                 .from = ui::ThemeColor::text,
                 .to = ui::ThemeColor::accent,
@@ -444,8 +468,29 @@ Node symbol(const std::string &id, const std::string &text, const char *role,
     return node;
 }
 
-// 天盘干 / 地盘干：上方一行十二长生注音，下面 1–2 字逐字取五行色；带四害的字
-// 改用 danger。
+// 四害 → 自定义色（theme 里按 Qt 版口径挂 sihai.* 自定义色）。
+std::optional<std::string> sihai_custom_color(qimen::SiHai state) {
+    switch (state) {
+    case qimen::SiHai::Xing:
+        return "sihai.xing";
+    case qimen::SiHai::Mu:
+        return "sihai.mu";
+    case qimen::SiHai::XingMu:
+        return "sihai.xingmu";
+    case qimen::SiHai::Po:
+        return "sihai.po";
+    case qimen::SiHai::Kong:
+        return "sihai.kong";
+    case qimen::SiHai::Ma:
+        return "sihai.ma";
+    case qimen::SiHai::None:
+        break;
+    }
+    return std::nullopt;
+}
+
+// 天盘干 / 地盘干：上方一行十二长生注音，下面 1–2 字逐字按四害着色
+// （击刑 / 入墓 / 刑+墓），无四害用正文色；五行色只用在信息条与四柱。
 Node stem_symbols(const std::string &id, int palace, const std::string &text,
                   const char *role, qimen::SiHai first_state,
                   qimen::SiHai second_state, bool with_stage,
@@ -472,13 +517,15 @@ Node stem_symbols(const std::string &id, int palace, const std::string &text,
     for (std::size_t index = 0; index < count; ++index) {
         const std::string ch = qimen::utf8::at_str(text, index);
         const qimen::SiHai state = index == 0 ? first_state : second_state;
-        const ui::ThemeColor color =
-            uniform_color ? *uniform_color
-                          : (state != qimen::SiHai::None
-                                 ? ui::ThemeColor::danger
-                                 : palette::wuxing_color(ch));
         Node ch_node = symbol(id + ".chars." + std::to_string(index), ch,
-                              role, color);
+                              role);
+        if (uniform_color) {
+            ch_node.style.text_color = *uniform_color;
+        } else if (const auto custom = sihai_custom_color(state)) {
+            ch_node.style.custom_text_color = *custom;
+        } else {
+            ch_node.style.text_color = ui::ThemeColor::text;
+        }
         if (text_scale != 1.0f) {
             ch_node.style.text_scale = text_scale;
         }
@@ -588,7 +635,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
         Node ring = make_leaf(id + ".kong", "ypq.ring");
         ring.layout.width = SizeSpec::fixed(Length::px(14.0f));
         ring.layout.height = SizeSpec::fixed(Length::px(14.0f));
-        ring.style.border = ui::ThemeColor::text_dim;
+        ring.style.custom_border = "sihai.kong";
         ring.style.border_width = 1.5f;
         kong = std::move(ring);
     }
@@ -634,7 +681,10 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                      symbol(id + ".human",
                             view.show_human_deity ? chart.human_deities[index]
                                                   : std::string(),
-                            "ypq.palace.minor"),
+                            "ypq.palace.minor",
+                            ghost ? std::nullopt
+                                  : std::optional<ui::ThemeColor>(
+                                        ui::ThemeColor::water)),
                      symbol(id + ".star", palace.star.value_or(""),
                             symbol_role)));
     push(inner,
@@ -649,13 +699,19 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                      symbol(id + ".earth_deity",
                             view.show_earth_deity ? chart.earth_deities[index]
                                                   : std::string(),
-                            "ypq.palace.minor"),
-                     symbol(id + ".gate", palace.gate.value_or(""),
-                            symbol_role,
-                            palace.is_gate_po()
-                                ? std::optional<ui::ThemeColor>(
-                                      ui::ThemeColor::danger)
-                                : std::nullopt)));
+                            "ypq.palace.minor",
+                            ghost ? std::nullopt
+                                  : std::optional<ui::ThemeColor>(
+                                        ui::ThemeColor::earth)),
+                     [&]() {
+                         Node gate = symbol(id + ".gate",
+                                            palace.gate.value_or(""),
+                                            symbol_role);
+                         if (!ghost && palace.is_gate_po()) {
+                             gate.style.custom_text_color = "sihai.po";
+                         }
+                         return gate;
+                     }()));
     push(cell, std::move(inner));
     return cell;
 }
@@ -937,16 +993,26 @@ Node make_toolbar(const ViewState &view, const qimen::ChartData &chart) {
     };
 
     const qimen::CivilTime &time = view.request.time;
-    push(row, make_stepper(view, "ctl.field.year",
-                           std::to_string(time.year), 38.0f));
+    // 时间字段：下拉（值 + ▾），点开选项面板（ctl.field.<field>.pick）。
+    const auto time_field = [&row, &view](const std::string &id,
+                                          const std::string &value) {
+        const std::string field = id.substr(10); // 去掉 "ctl.field."
+        Node node = make_chip(view, id + ".pick", value + " ▾", 6.0f);
+        if (view.time_picker == field) {
+            node.style.border = ui::ThemeColor::accent;
+            node.style.border_width = 1.5f;
+        }
+        push(row, std::move(node));
+    };
+    time_field("ctl.field.year", std::to_string(time.year));
     push(row, make_separator("toolbar.sep.year", "-"));
-    push(row, make_stepper(view, "ctl.field.month", two(time.month), 24.0f));
+    time_field("ctl.field.month", two(time.month));
     push(row, make_separator("toolbar.sep.month", "-"));
-    push(row, make_stepper(view, "ctl.field.day", two(time.day), 24.0f));
+    time_field("ctl.field.day", two(time.day));
     push(row, make_separator("toolbar.sep.day", " "));
-    push(row, make_stepper(view, "ctl.field.hour", two(time.hour), 24.0f));
+    time_field("ctl.field.hour", two(time.hour));
     push(row, make_separator("toolbar.sep.hour", ":"));
-    push(row, make_stepper(view, "ctl.field.minute", two(time.minute), 24.0f));
+    time_field("ctl.field.minute", two(time.minute));
     chip("ctl.time.now", "此刻");
 
     switch (view.compact() ? qimen::PanType::Xin : chart.pan_type) {
@@ -1394,6 +1460,7 @@ void push_mingli_drill(const ViewState &view, std::vector<Node> &content) {
 Node make_detail_card(const ViewState &view, const qimen::ChartData &chart) {
     const std::string id = "side.detail";
     std::vector<Node> content;
+    content.push_back(make_text(id + ".title", "宫位详情", "ypq.section"));
     if (view.selected_palace == 0) {
         content.push_back(
             make_text(id + ".hint", "点选宫位查看详情", "ypq.label"));
@@ -1405,7 +1472,7 @@ Node make_detail_card(const ViewState &view, const qimen::ChartData &chart) {
                 ? (*chart.background_palaces)[static_cast<std::size_t>(
                       view.selected_palace - 1)]
                 : live;
-        Node title = make_text(id + ".title",
+        Node title = make_text(id + ".name",
                                palace.display_name() + " · " +
                                    std::string(palace.element()),
                                "ypq.pillar.char");
@@ -1497,40 +1564,36 @@ Node make_legend_card() {
     std::vector<Node> content;
     content.push_back(make_text(id + ".title", "图例", "ypq.section"));
 
-    Node row = make_node(id + ".wuxing", Kind::row);
-    hug_size(row);
-    gap_px(row, 14.0f);
+    Node row = make_node(id + ".sihai", Kind::grid);
+    fill_width(row);
+    row.layout.height = SizeSpec::hug();
+    row.layout.columns = 3;
+    gap_px(row, 8.0f);
     struct Entry {
         const char *name;
-        ui::ThemeColor color;
+        const char *custom;
     };
-    static constexpr std::array<Entry, 5> entries{{
-        {"木", ui::ThemeColor::wood},
-        {"火", ui::ThemeColor::fire},
-        {"土", ui::ThemeColor::earth},
-        {"金", ui::ThemeColor::metal},
-        {"水", ui::ThemeColor::water},
+    static constexpr std::array<Entry, 6> entries{{
+        {"击刑", "sihai.xing"},
+        {"入墓", "sihai.mu"},
+        {"刑+墓", "sihai.xingmu"},
+        {"门迫", "sihai.po"},
+        {"空亡", "sihai.kong"},
+        {"驿马", "sihai.ma"},
     }};
-    for (const Entry &entry : entries) {
-        const std::string item_id =
-            id + "." + std::to_string(static_cast<int>(entry.color));
-        Node item = make_node(item_id, Kind::row);
-        hug_size(item);
-        gap_px(item, 5.0f);
-        item.layout.align_y = Align::center;
-        Node swatch = make_leaf(item_id + ".swatch", "ypq.swatch");
-        swatch.layout.width = SizeSpec::fixed(Length::px(10.0f));
-        swatch.layout.height = SizeSpec::fixed(Length::px(10.0f));
-        swatch.style.fill = entry.color;
-        push(item, std::move(swatch));
-        push(item, make_text(item_id + ".label", entry.name, "ypq.value"));
-        push(row, std::move(item));
+    for (std::size_t index = 0; index < entries.size(); ++index) {
+        Node label = make_text(id + ".sihai." + std::to_string(index),
+                               entries[index].name, "ypq.value");
+        label.style.custom_text_color = entries[index].custom;
+        push(row, std::move(label));
     }
     content.push_back(std::move(row));
 
-    Node note = make_text(id + ".note",
-                          "红字：击刑、入墓、门迫；圈：空亡；角标：驿马",
-                          "ypq.label");
+    Node note = make_text(
+        id + ".note",
+        "盘面以四害着色；人八神固定水色、地八神固定土色、玄女与四维字固定金色。"
+        "五行色只用于上方信息条与四柱。",
+        "ypq.label");
     fill_width(note);
     content.push_back(std::move(note));
     return make_card(id, std::move(content));
@@ -1818,6 +1881,78 @@ Node make_chuanren_card(const ViewState &view);
 Node make_stepper_compact(const ViewState &view, const std::string &id,
                           const std::string &value, float value_width);
 
+// 右栏页签定义：盘型决定可见页签与默认页（顺序同 Qt：命理 / 移星换斗 / 详情）。
+struct SideTab {
+    const char *key;
+    const char *label;
+};
+
+std::vector<SideTab> side_tabs_for(qimen::PanType pan) {
+    const bool sx = pan == qimen::PanType::ShanXiang;
+    const bool ml = pan == qimen::PanType::MingLi;
+    const bool yixing = pan == qimen::PanType::Shi ||
+                        pan == qimen::PanType::Ke ||
+                        pan == qimen::PanType::Xin || ml;
+    const bool jinkou = pan == qimen::PanType::Shi ||
+                        pan == qimen::PanType::Xin;
+    std::vector<SideTab> tabs;
+    if (ml) {
+        tabs.push_back({"mingli", "命理"});
+        tabs.push_back({"rotation", "移星换斗"});
+        tabs.push_back({"detail", "详情"});
+    } else {
+        tabs.push_back({"detail", "详情"});
+        if (sx) {
+            tabs.push_back({"sub", "向角度选局"});
+        } else if (yixing) {
+            tabs.push_back({"rotation", "移星换斗"});
+        }
+        if (jinkou) {
+            tabs.push_back({"jinkou", "金口诀"});
+        }
+    }
+    return tabs;
+}
+
+std::string default_side_tab(qimen::PanType pan) {
+    if (pan == qimen::PanType::MingLi) {
+        return "mingli";
+    }
+    if (pan == qimen::PanType::ShanXiang) {
+        return "sub";
+    }
+    return "detail";
+}
+
+// 右栏卡片：标题行改成「▼/▶ + 标题」的折叠头（折叠后只留标题行）。
+void push_side_card(Node &scroller, const ViewState &view, Node card) {
+    const std::string id = card.id;
+    const std::string title_id = id + ".title";
+    const bool collapsed =
+        std::find(view.side_collapsed.begin(), view.side_collapsed.end(), id) !=
+        view.side_collapsed.end();
+    for (std::size_t at = 0; at < card.children.size(); ++at) {
+        if (card.children[at].id != title_id) {
+            continue;
+        }
+        Node title = std::move(card.children[at]);
+        Node head = make_node(id + ".head", Kind::row);
+        fill_width(head);
+        head.layout.height = SizeSpec::hug();
+        head.layout.align_y = Align::center;
+        gap_px(head, 6.0f);
+        push(head, make_chip(view, "ctl.side.collapse." + id,
+                             collapsed ? "▶" : "▼", 4.0f));
+        push(head, std::move(title));
+        card.children[at] = std::move(head);
+        if (collapsed) {
+            card.children.resize(at + 1);
+        }
+        break;
+    }
+    push(scroller, std::move(card));
+}
+
 Node make_side(const ViewState &view, const qimen::ChartData &chart) {
     Node side = make_node("side", Kind::column);
     side.layout.width = SizeSpec::fixed(Length::px(side_width(view)));
@@ -1826,39 +1961,65 @@ Node make_side(const ViewState &view, const qimen::ChartData &chart) {
     gap_px(side, 12.0f);
     push(side, make_text("side.title", "盘面信息", "ypq.section"));
 
+    const std::vector<SideTab> tabs = side_tabs_for(chart.pan_type);
+    std::string active = default_side_tab(chart.pan_type);
+    for (const SideTab &tab : tabs) {
+        if (view.side_tab == tab.key) {
+            active = tab.key;
+            break;
+        }
+    }
+    Node tab_row = make_node("side.tabs", Kind::row);
+    fill_width(tab_row);
+    tab_row.layout.height = SizeSpec::hug();
+    tab_row.layout.align_y = Align::center;
+    gap_px(tab_row, 6.0f);
+    for (const SideTab &tab : tabs) {
+        Node chip = make_chip(view, std::string("ctl.side.tab.") + tab.key,
+                              tab.label, 8.0f);
+        if (active == tab.key) {
+            chip.style.border = ui::ThemeColor::accent;
+            chip.style.border_width = 1.5f;
+        }
+        push(tab_row, std::move(chip));
+    }
+    push(side, std::move(tab_row));
+
     Node scroller = make_node("side.scroll", Kind::scroll);
     fill_size(scroller);
     scroller.layout.scroll_axis = xun::ScrollAxis::vertical;
     scroller.layout.scroll_y = view.side_scroll;
     scroller.layout.scroll_y_channel = "side.scroll";
     gap_px(scroller, 12.0f);
-    if (view.xinpan) {
-        push(scroller, make_xinpan_card(view, chart));
+    if (active == "detail") {
+        if (view.xinpan) {
+            push_side_card(scroller, view, make_xinpan_card(view, chart));
+        }
+        if (chart.pan_type != qimen::PanType::MingLi) {
+            push_side_card(scroller, view, make_pan_card(view, chart));
+        }
+        if (chart.pan_type == qimen::PanType::ChuanRen) {
+            push_side_card(scroller, view, make_chuanren_card(view));
+        }
+        push_side_card(scroller, view, make_detail_card(view, chart));
+        push_side_card(scroller, view, make_legend_card());
+    } else if (active == "rotation") {
+        push_side_card(scroller, view, make_rotation_card(view));
+    } else if (active == "sub") {
+        if (!view.subcharts.empty()) {
+            push_side_card(scroller, view, make_subchart_card(view));
+        }
+    } else if (active == "jinkou") {
+        if (chart.jin_kou) {
+            push_side_card(scroller, view, make_jinkou_card(view, chart));
+        }
+    } else if (active == "mingli") {
+        push_side_card(scroller, view, make_pan_card(view, chart));
     }
-    push(scroller, make_pan_card(view, chart));
-    if (chart.jin_kou) {
-        push(scroller, make_jinkou_card(view, chart));
-    }
-    if (chart.pan_type == qimen::PanType::ShanXiang && !view.subcharts.empty()) {
-        push(scroller, make_subchart_card(view));
-    }
-    if (chart.pan_type == qimen::PanType::Shi ||
-        chart.pan_type == qimen::PanType::Ke ||
-        chart.pan_type == qimen::PanType::Xin ||
-        chart.pan_type == qimen::PanType::MingLi) {
-        push(scroller, make_rotation_card(view));
-    }
-    if (chart.pan_type == qimen::PanType::ChuanRen) {
-        push(scroller, make_chuanren_card(view));
-    }
-    push(scroller, make_detail_card(view, chart));
-    push(scroller, make_legend_card());
     push(side, std::move(scroller));
     return side;
 }
 
-
-// 移星换斗：7 张"顺转 N 宫"缩略图，点选切换主盘面的旋转。
 Node make_rotation_card(const ViewState &view) {
     const std::string id = "side.rotation";
     std::vector<Node> content;
@@ -3062,6 +3223,121 @@ Node make_panel(const std::string &id, Node content, SizeSpec width) {
     return panel;
 }
 
+Node make_time_picker_popup(const ViewState &view) {
+    Node popup = make_node("time.picker", Kind::overlay);
+    fill_size(popup);
+
+    Node scrim = make_leaf("ctl.time.picker.scrim", "ypq.scrim");
+    fill_size(scrim);
+    push(popup, std::move(scrim));
+
+    Node center = make_node("ctl.time.picker.center", Kind::column);
+    fill_size(center);
+    center.layout.align_x = Align::center;
+    center.layout.align_y = Align::center;
+
+    Node card = make_node("time.picker.card", Kind::column);
+    card.layout.width = SizeSpec::fixed(Length::px(420.0f));
+    card.layout.height = SizeSpec::hug();
+    pad(card, 20.0f, 18.0f, 20.0f, 18.0f);
+    gap_px(card, 10.0f);
+    card.style.fill = ui::ThemeColor::elevated;
+    card.style.border = ui::ThemeColor::border;
+    card.style.border_width = 1.0f;
+    card.style.radius = 12.0f;
+
+    const qimen::CivilTime &time = view.request.time;
+    std::string title = "选择时间";
+    int current = 0;
+    std::vector<int> options;
+    if (view.time_picker == "year") {
+        title = "选择年份";
+        current = time.year;
+        for (int year = 1900; year <= 2100; ++year) {
+            options.push_back(year);
+        }
+    } else if (view.time_picker == "month") {
+        title = "选择月份";
+        current = time.month;
+        for (int month = 1; month <= 12; ++month) {
+            options.push_back(month);
+        }
+    } else if (view.time_picker == "day") {
+        title = "选择日期";
+        current = time.day;
+        static constexpr std::array<int, 12> days{{
+            31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}};
+        int limit = days[static_cast<std::size_t>(time.month - 1)];
+        const bool leap = (time.year % 4 == 0 && time.year % 100 != 0) ||
+                          time.year % 400 == 0;
+        if (leap && time.month == 2) {
+            limit = 29;
+        }
+        for (int day = 1; day <= limit; ++day) {
+            options.push_back(day);
+        }
+    } else if (view.time_picker == "hour") {
+        title = "选择小时";
+        current = time.hour;
+        for (int hour = 0; hour <= 23; ++hour) {
+            options.push_back(hour);
+        }
+    } else {
+        title = "选择分钟";
+        current = time.minute;
+        for (int minute = 0; minute <= 59; ++minute) {
+            options.push_back(minute);
+        }
+    }
+
+    Node head = make_node("time.picker.head", Kind::row);
+    fill_width(head);
+    head.layout.height = SizeSpec::hug();
+    head.layout.align_y = Align::center;
+    gap_px(head, 10.0f);
+    Node heading =
+        make_text("time.picker.title", title, "ypq.pillar.char");
+    fill_width(heading);
+    single_line(heading);
+    push(head, std::move(heading));
+    push(head, make_chip(view, "ctl.time.picker.close", "关闭"));
+    push(card, std::move(head));
+
+    Node scroller = make_node("time.picker.list", Kind::scroll);
+    fill_width(scroller);
+    scroller.layout.height = SizeSpec::fixed(Length::px(300.0f));
+    scroller.layout.scroll_axis = xun::ScrollAxis::vertical;
+    scroller.layout.scroll_y = view.time_picker_scroll;
+    scroller.layout.scroll_y_channel = "time.picker.scroll";
+    gap_px(scroller, 8.0f);
+    Node grid = make_node("time.picker.grid", Kind::grid);
+    fill_width(grid);
+    grid.layout.height = SizeSpec::hug();
+    grid.layout.columns = 4;
+    gap_px(grid, 8.0f);
+    const auto two = [](int value) {
+        return (value < 10 ? "0" : "") + std::to_string(value);
+    };
+    for (const int value : options) {
+        const std::string label =
+            view.time_picker == "year" ? std::to_string(value) : two(value);
+        Node chip =
+            make_chip(view, "ctl.time.option." + std::to_string(value),
+                      label, 6.0f);
+        if (value == current) {
+            chip.style.border = ui::ThemeColor::accent;
+            chip.style.border_width = 1.5f;
+        }
+        push(grid, std::move(chip));
+    }
+    push(scroller, std::move(grid));
+    push(card, std::move(scroller));
+
+    push(center, std::move(card));
+    push(popup, std::move(center));
+    return popup;
+}
+
 xun::Scene build_scene(const ViewState &view, const qimen::ChartData &chart) {
     xun::Scene scene;
     scene.roles = make_roles();
@@ -3117,6 +3393,10 @@ xun::Scene build_scene(const ViewState &view, const qimen::ChartData &chart) {
     }
     if (view.history_save) {
         push(scene.root, make_history_save_popup(view));
+        scene.root.children.back().layout_exempt = true;
+    }
+    if (!view.time_picker.empty()) {
+        push(scene.root, make_time_picker_popup(view));
         scene.root.children.back().layout_exempt = true;
     }
     if (view.notice) {

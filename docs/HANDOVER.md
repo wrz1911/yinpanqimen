@@ -15,7 +15,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 |---|---|
 | 界面 | 六种盘型、顶部信息区、九宫、盘外带、工具列、右栏卡片、术语弹层、心盘布盘编辑器（含寄宫第二字）、移星换斗、命理下钻（大运 / 流年 / 流月 / 流日 / 流时）、命理与穿壬参数、主题切换、设置弹层、历史弹层（搜索 + 分页）、Mini 模式（隐藏左右栏）、圆角窗口与外框阴影——都画完了 |
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零）；HTTP 历史操作异步化；Mini 可双击中宫或点工具栏按钮切换 |
-| 验证 | `--selftest` 50 行 ok（含 22 项场景诊断）、`scripts/lap_smoke.py` 44 项、`persistence/font/remote/async/settings/last_state/xinpan_persist/auth/atspi/lap_events smoke`、`probe mingli|xinpan|terms|history|popups|golden`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
+| 验证 | `--selftest` 56 行 ok（含 26 项场景诊断）、`scripts/lap_smoke.py` 52 项、`persistence/font/remote/async/settings/last_state/xinpan_persist/auth/atspi/lap_events smoke`、`probe mingli|xinpan|terms|history|popups|golden`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；存盘 / 历史有本地 `HistoryStore` 与 HTTP + SQLite 实现 |
 | 后端待办 | 历史服务生产化（离线队列 / 冲突合并 / 增量同步 / 日期范围过滤）、玄女说明重写、桌面服务与前端接新接口；多用户隔离不做（单人排盘应用） |
 | libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–56 轮采用 libliui B-703…B-737，逐轮记录在 [history/](history/README.md)（总表 [LIBLIUI-2026-12-21.md](history/LIBLIUI-2026-12-21.md)） |
@@ -114,6 +114,15 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 4. **桌面服务**：单实例激活、窗口尺寸恢复；不是奇门领域，优先级低于上面。
 5. **时间口径**：用户明确**不做真太阳时 / 时区换算**，直接用输入的时辰 / 本地时间；
    不要再排进待办。
+6. **命理「大运 · 流年」列式表格（B3，2026-12-21 用户决定交后端）**。Qt 版是
+   「大运年份为列，每列流年 / 年龄 / 十神 / 神煞为行」的列式表格；前端用 libliui 很
+   难做这套列式布局的数据组织，请后端在 `MingLiSource` 增加列式数据模型（建议
+   `MingLiTable`：`columns[] = {起始年, 年龄范围, 干支}`、`rows[] = {流年列表, 年龄
+   列表, 十神, 神煞}`，并带选中列/行），前端拿到接口后再画；当前前端是网格 + 下钻
+   列表，内容已齐。
+7. **B 组其余决定记事**：B1 左栏线稿图标、B2 右栏页签 + 折叠箭头（我们的实现）、
+   B4 配色按 Qt 口径、B5 顶部时间改下拉（A12 随之完成）、B6 主题保留我们的——均已在
+   第 65 轮落地，见 §13。
 
 第 61 轮完成心盘 overlay 跨启动与命理完整日期 / 流时选中；第 62 轮完成
 [QT-PARITY-AUDIT.md](QT-PARITY-AUDIT.md) 的第 1~4 项后端接口（术语、历史服务、心盘/
@@ -298,4 +307,44 @@ Mini 契约在 [history/MINI-MODE.md](history/MINI-MODE.md)。这一轮只做归
 - **仍未做**：A10 命理术语点击，A12 年/月/日/时/分下拉、A13 快捷键、A14 关于/路径、A15
   窗口尺寸、A16 流月节气；B 组视觉差异待用户取舍；C1 单实例、C2 历史服务生产化、C3 玄女
   文案归后端。
+
+## 13. 第 65 轮交接（2026-12-21，B 组按用户决定收口）
+
+用户 2026-12-21 对 B 组 6 项给出决定，均已落地：
+
+- **B1 左栏盘型图标**：6 个 20 单位网格线稿图标（时盘钟表、刻盘沙漏、心盘窗格、
+  山向山形、穿壬两条线 + 圈、命理人像），用 Canvas 基本图元（旋转细矩形 / 圆环 /
+  弧）在 `leaves.cpp` 画（`ypq.icon.*`）；选中色走 text 通道插值（不能用 fill，
+  否则引擎会先铺方块）；紧凑左栏也显示 12px 图标。
+- **B2 右栏页签 + 卡片折叠**：`side_tabs_for(pan)` / `default_side_tab(pan)`；
+  页签 `ctl.side.tab.<detail|rotation|sub|jinkou|mingli>`；默认页：时/刻/心/穿壬 →
+  详情，山向 → 向角度选局，命理 → 命理；命理页签顺序（命理 / 移星换斗 / 详情）与
+  Qt 一致；`push_side_card` 把卡片标题改成「▼/▶ + 标题」并折叠内容（`ctl.side.collapse.
+  <side.*>`），折叠卡片默认无。切换盘型清空页签 / 折叠 / 滚动；切换页签重置滚动。
+- **B4 盘面配色按 Qt 口径**：主题里加命名自定义色 `sihai.{xing,mu,xingmu,po,kong,ma}`
+  （light/dark 两套，值取 Qt）；天/地盘干逐字按四害着色（无四害用正文色）、八门
+  门迫用 `sihai.po`、空亡圈 `sihai.kong`、驿马 `sihai.ma`；人八神水色、地八神土色、
+  四维字与玄女外圈金色（metal 近似 Qt gold）、穿壬外圈 accent；天门地户外圈只给
+  月将末字（地支）按五行着色、建除保持弱色；图例改成「四害 + Qt 图例说明」。五行
+  色只留在信息条/四柱/外圈地支与三宫通气。
+- **B5 顶部时间下拉**（同时完成 A12）：年/月/日/时/分改为「值 + ▾」chip
+  （`ctl.field.<name>.pick`），点开居中选项面板（`time.picker` + `ctl.time.option.
+  <n>`，网格 4 列滚动，年 1900–2100）；改年/月后自动 clamp 日；Esc / 遮罩 / 关闭
+  关面板；「此刻」与自选局 ‹ › 保留。`palette::interactive_id` 为 `ctl.field.*.pick`
+  放行。
+- **B3 命理列式表格**：交后端（见 §4 第 6 条）。
+- **B6 主题选项**：保留我们的浅色 / 深色 / contrast + 自定义色，不跟 Qt 三选。
+- **附带修复**：长 LAP 会话（命理下钻后 capture + win.close）退出卡住——根因是
+  `agency_pump` 每 16 ms 投递 `agency_tick`，主循环 `on_wakeup` 里 `process_posts`
+  一直排不空，永远轮不到 quit 检查。修法：`std::atomic<bool> stopping`，所有退出
+  路径（窗口关闭 / 合成器关闭 / 截图回调 / `--quit-after-ms` / 自测退出）先
+  `stopping.store(true)` 停泵再 `stop()`。已用 `lap_smoke` 全部通过验证。
+- **验证**：`--selftest` 56 行 ok（26 项场景诊断：新增 时间下拉 / 右栏页签 ×2 /
+  折叠卡片）；`lap_smoke` 52 项 PASS（新增页签切换、折叠展开、移星换斗页断言）；
+  `probe golden` 17 cases × 3 档尺寸 0 诊断（新增 state.side_rotation /
+  state.side_jinkou / state.side_collapsed / state.time_picker）；`probe popups`
+  通过；persistence / settings / last_state / xinpan_persist / font / remote / auth /
+  async / atspi / lap_events 全部通过。
+- **仍未做**：A10 命理术语点击、A13 快捷键、A14 关于/路径、A15 窗口尺寸恢复、A16
+  流月节气；C1 单实例、C2 历史服务生产化、C3 玄女文案。
 
