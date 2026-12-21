@@ -1,7 +1,8 @@
 # 交接心得：yinpanqimen 前端 → 后端
 
 > 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录
-> 在 [history/](history/README.md)）。
+> 在 [history/](history/README.md)）；第 44 轮把此前因框架能力不足搁置的项补齐
+> （见 §9）。
 > 剩下的没有一件是"画"的事，都是业务。
 
 这一页写给接手后端的人（或 Agent）：现在是什么状态、边界在哪、你要做什么、
@@ -13,13 +14,13 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 
 | 项 | 现状 |
 |---|---|
-| 界面 | 六种盘型、顶部信息区、九宫、盘外带、工具列、右栏卡片、术语弹层、心盘布盘编辑器、移星换斗、命理与穿壬参数、主题切换、圆角窗口与外框阴影——都画完了 |
-| 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停、按压、选中、弹层进出场都有过渡 |
-| 验证 | `--selftest` 36 行 ok（含 13 项场景诊断）、`scripts/lap_smoke.py` 30 项、headless 性能基准、`--stats` 逐帧耗时 |
+| 界面 | 六种盘型、顶部信息区、九宫、盘外带、工具列、右栏卡片、术语弹层、心盘布盘编辑器、移星换斗、命理与穿壬参数、主题切换、圆角窗口与外框阴影——都画完了；工具栏四个功能按钮统一为 ui chip |
+| 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零） |
+| 验证 | `--selftest` 36 行 ok（含 13 项场景诊断）、`scripts/lap_smoke.py` 30 项、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则、历史、持久化都在后端 |
 | 后端待办 | 存盘 / 导出 / 历史、请求参数持久化、命理流月流日下钻、（需要先画界面的）Mini 模式与设置面板、释义补全 |
-| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–43 轮采用 B-703…B-734，逐轮记录在 [history/](history/README.md) |
-| 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径 |
+| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–43 轮采用 B-703…B-734，逐轮记录在 [history/](history/README.md)；第 44 轮因能力补齐解锁的项见 §9 |
+| 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径；LAP 开启后动画时钟是 World 时间 |
 
 ## 1. 先跑通（十分钟）
 
@@ -148,7 +149,11 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 | 弹簧条目 | 收敛到非零的条目要留着（Scene 读它的值），目标全为 0 且收敛才能删 | P-53 |
 | 截图 / 自测不做过渡 | 否则截到中间态；纯动画帧只推进通道并重新 solve、不重建 Scene（约 1.8 ms） | P-54 / P-55 |
 | 透明窗口 | 窗口 surface 默认不透明；圆角与外框阴影依赖 `set_transparent` | L-08（已归档） |
-| LAP 捕获代次 | 参考 `AgencyFrameSnapshot` 增 `frame_generation`；本应用复制的 helper 尚未回填；缓存帧仍可能滞后 | history/LIBLIUI-2026-12-21.md |
+| LAP 捕获代次 | 本应用 `agency_frame_snapshot.hpp` 已回填 `frame_generation`（第 44 轮）；捕获仍是上一帧，验证视觉变化照旧 | history/LIBLIUI-2026-12-21.md |
+| LAP 动画时钟 | 开启 LAP 后动画走 World 时间；暂停时帧里不自循环，host tick 在 step / 暂停切换时要帧 | §9 |
+| 盘型交叉淡化 | 旧盘副本 `board.prev.*` 不参与命中与 World（`interactive_id` 返回空）；截图 / 自测不触发 | §9 |
+| 缩略图尺寸 | 移星换斗 / 山向副盘用 `Fill + aspect = 1`（以前固定 56px，小窗口溢出） | §9 |
+| ui 控件 | 工具栏四个功能按钮都是 `Kind::ui` chip（UiRegistry 回调在 `leaves.cpp`，id 不变） | §9 |
 | 巽为风边界 | 22 个语义色（可覆盖）、9 个 TextRole、字体族限于五族 + alternate 两角色；`custom` 节点两个轴都要显式尺寸；`row` 的 Fill 是"剩余空间"不是铺满 | AGENTS.md |
 
 ## 7. 没验证过的
@@ -158,6 +163,9 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 - 真实 IME：只验证了注入文本与候选窗锚点。
 - 触屏 / 平板输入；scale ≠ 1.5 的会话。
 - 暗色主题只截了时盘一张。
+- AT-SPI：只验证了 host 起来后 `atspi_available == true`；没有用读屏软件验证投影
+  内容与动作，也没有验证无总线时的降级路径。
+- 交叉淡化只看过日志与冒烟（过渡期间无诊断、无重复 id）；没有截到中间态截图。
 
 ## 8. 文档地图
 
@@ -169,3 +177,34 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 | [DEVLOG.md](DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [FRAMEWORK-NOTES.md](FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
 | [AGENTS.md](../AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |
+
+## 9. 第 44 轮交接（2026-12-21，`f355f18`）
+
+此前因为 libliui 缺能力而搁置的项，B-703…B-734 之后都能做了，这一轮把它们落地。
+接口与节点 id 都没有变，后端接手面不变。
+
+| 项 | 做了什么 | 验证 |
+|---|---|---|
+| 小窗口字号自适应（原 X-07，已归档） | 紧凑布局里两字干用 `Style::text_scale = 0.9`；移星换斗 / 山向副盘缩略图 `Fill + aspect = 1`（不再固定 56px）；`--selftest` 诊断矩阵加 1100×720 与 1024×680 两档（共 13 项） | 六盘型 × {1440×900, 1100×720, 1024×680, `--sheet`} 全部 0 诊断；`--selftest` PASS（36 行 ok） |
+| 胶囊按钮悬停过渡 | `make_chip` 用 `Style::fill_mix` + `amount_channel`（hug 宽度下也能淡入） | 自测 / 冒烟 |
+| 盘型切换交叉淡化 | 数据变化时把旧盘（旋转后的显示盘）建一份 `board.prev.*` 副本叠在新盘上层，全树 `hit_transparent`、`interactive_id` 前缀返回空，`opacity_channel = "board.crossfade"` 从 1 降到 0（约 250 ms）；截图 / 自测模式不触发 | 过渡期间无诊断 / 无重复 id；冒烟 30 项 PASS |
+| LAP `time.control` | LAP 开启后动画时钟改用 World 时间（加偏移与单调时钟连续）；暂停时帧里不自循环，host tick 在时间推进（step）或暂停切换时按需请求帧 | 暂停后注入悬停只多 1 帧；5 次 step 多 5 帧；恢复后动画继续 |
+| AT-SPI | host 的 `atspi_application_name = "yinpanqimen"`，host 自动投影，无总线时降级；启动日志 `agency: … (atspi=available)` | 日志显示 available |
+| `frame_generation` | `src/agency_frame_snapshot.hpp` 回填参考 provider 的 `frame_generation`，`render.snapshot` 结果带代次 | 编译 / 冒烟 |
+| 工具栏外观 | 主题 / 存盘 / 导出 / 历史统一为 `Kind::ui` chip（id 不变） | 截图 |
+
+后端接手时注意（本轮新增的几条）：
+
+- **动画时钟**：无 agency 时是 `steady_clock`；LAP 开启后是 World 时间 + 偏移。
+  `time.control pause` 会停掉所有过渡（包括交叉淡化），`resume` / `step` 再放行。
+- **交叉淡化只在盘面数据变化时触发**（`request_key` 变了：盘型 / 时间 / 局数 /
+  山向·穿壬·命理参数 / 姓名 / 性别 / 金口诀地分）。移星换斗（旋转）不换数据，不触发。
+- **旧盘副本 id 前缀 `board.prev.`**，不要给它加交互，也不要投影到 World。
+- **工具栏四个功能按钮都是 `Kind::ui` chip**，`UiRegistry` 回调注册在
+  `src/leaves.cpp`（`button` / `chip` 两个）。
+- `--selftest` 诊断矩阵现在是 13 项（选中宫 0..9 + 弹层 + 1100×720 + 1024×680）。
+
+仍做不了（框架仍缺，见 [FRAMEWORK-NOTES.md](FRAMEWORK-NOTES.md)）：弹层毛玻璃（无
+backdrop 模糊）、按压缩放（无节点级变换，只有 `text_scale`）、求解器自动动画时钟、
+任意字体家族 / 每 glyph face。
+
