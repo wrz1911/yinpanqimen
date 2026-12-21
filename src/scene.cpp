@@ -1384,8 +1384,13 @@ void push_mingli_panel(const ViewState &view, std::vector<Node> &content) {
         const bool dense = columns > 6;
         Node grid = make_node(tid, Kind::grid);
         grid.layout.columns = columns;
-        gap_px(grid, dense ? 2.0f : 4.0f);
+        // Excel 式连续网格：1px 网格底色从单元格之间的缝露出，单元格本身铺
+        // 卡片底色，不再每格单独描边；外沿再补一圈同色边框。
+        gap_px(grid, 1.0f);
         grid.layout.height = SizeSpec::hug();
+        grid.style.fill = ui::ThemeColor::line;
+        grid.style.border = ui::ThemeColor::line;
+        grid.style.border_width = 1.0f;
         if (dense) {
             grid.layout.width = SizeSpec::hug();
         } else {
@@ -1420,10 +1425,11 @@ void push_mingli_panel(const ViewState &view, std::vector<Node> &content) {
                 } else {
                     fill_width(cell_node);
                 }
-                // 命理右栏表格的框线：每个格子的四边与 Qt 版右栏的表格分隔对应，
-                // 用主题 line 色，不写死颜色。
-                cell_node.style.border = ui::ThemeColor::line;
-                cell_node.style.border_width = 1.0f;
+                // 单元格铺卡片底色，给文字留出内边距；框线由上方 grid 的
+                // 底色在 1px 缝隙里露出，行列线因此连续而不是一格一框。
+                cell_node.style.fill = ui::ThemeColor::fill;
+                const float pad_x = dense ? 2.0f : 4.0f;
+                pad(cell_node, pad_x, 2.0f, pad_x, 2.0f);
                 if (cell == nullptr) {
                     push(grid, std::move(cell_node));
                     continue;

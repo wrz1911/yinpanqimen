@@ -283,6 +283,8 @@ Wayland 会话）。
   accent→accent、gold→metal、五行→wood/fire/earth/metal/water、good→wood、bad→danger，
   `selected` 的 normal/gold/muted→accent；size→TextRole（large→heading、body→label、
   small→caption、tiny→micro）；bold 无字重未单独表达；`row_span/col_span` 当前全 1 未处理。
+  命理表框线：`grid` 底色 `line` + `gap=1` + 外框，单元格铺 `fill` 底色并加内边距；
+  不要在单元格上逐格 `Style::border`，否则会变成一格一框、行列线断开。
 
 ### 6.7 测试 / LAP 约定
 

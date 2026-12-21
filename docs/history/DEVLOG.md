@@ -101,6 +101,7 @@
 | 79 | 前端接入 `Layout::shrink_text`：新增 `bounded_label`，用于固定高度工具按钮 / 胶囊 / 窗口按钮文字（高度不足时自动缩小）；保留 `text_scale` 小窗口方案与最小尺寸 1024×680；确认 Mini 只保留工具栏按钮 / 左键双击中宫，不加右键菜单 | app 构建 / selftest / lap_smoke / probe golden | `shrink_text` 仅按高度收缩；900×600 的宽度溢出仍在（最小尺寸未放宽） |
 | 80 | 命理右栏表格加框线：`push_mingli_panel` 的每个单元格（主表 / 大运·流年 / 流月 / 流日 / 流时，含空格）加 `ThemeColor::line` 1px 边框；保留语义 tone/size/选中态 | app 构建 / selftest / lap_smoke / probe golden / 1440×900 命理页截图核对 | 框线为单元格四边框线，未做跨行列合并（当前模型全 1） |
 | 81 | 命理入口对齐 Qt：出生时间从右栏删除，改为主界面顶栏时间字段（命理态读写 `mingli_time`，时间下拉/此刻/方向键同一来源）；移除右栏「命理下钻」独立步进器与旧计时 helper，大运 / 流年 / 流月 / 流日 / 流时全部走下方表格点选；右栏保留姓名 / 性别 / 生肖与 MingLiPanel 五表框线 | app 构建 / selftest 79 行（27 诊断）/ lap_smoke 76 项 / probe golden 18 cases（`--write` 更新，命理节点 1076→1002）/ popups / mingli / 1440×900 命理页截图 | 顶栏时间字段在命理态换成出生时间，非命理盘不变；`ctl.mingli.drill.*` 步进分发留作兼容但已无 UI 节点 |
+| 82 | 命理右栏表格改 Excel 式连续网格：去掉逐格 1px border 与 2/4px 格间距；grid 用 `line` 底色 + 1px gap + 外框线，单元格铺 `fill` 底色并加内边距，主表与密集表行列线连续 | app 构建 / selftest / lap_smoke / probe golden / popups / mingli / 1440×900 命理页截图 | 仍不做 row_span/col_span 合并；内边距会略增加表格高度 |
 
 ## 现在的规模
 
