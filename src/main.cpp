@@ -964,7 +964,6 @@ int main(int argc, char **argv) {
     std::optional<xun::Plan> plan;
     SelfTest selftest;
     selftest.enabled = options.selftest;
-    int selftest_birth_year = 0;
 
     // 动画时钟：弹簧按真实时间推进，盘面淡入按时间曲线重放。LAP 开启后用
     // World 时间（time.control 的 pause / step / rate 才能驱动动画），加偏移
@@ -2292,7 +2291,13 @@ int main(int argc, char **argv) {
         return limit;
     };
     const auto set_time_value = [&](const std::string &field, int value) {
-        qimen::CivilTime &time = view.request.time;
+        const bool birth =
+            view.request.pan_type == qimen::PanType::MingLi;
+        if (birth && !view.request.mingli_time) {
+            view.request.mingli_time = view.request.time;
+        }
+        qimen::CivilTime &time =
+            birth ? *view.request.mingli_time : view.request.time;
         if (field == "year") {
             time.year = std::clamp(value, 1900, 2200);
         } else if (field == "month") {
@@ -2305,7 +2310,9 @@ int main(int argc, char **argv) {
             time.minute = std::clamp(value, 0, 59);
         }
         time.day = std::clamp(time.day, 1, day_limit(time));
-        view.request.now_year = time.year;
+        if (!birth) {
+            view.request.now_year = time.year;
+        }
     };
     // A13：方向键步进时间（Qt 同口径：刻盘一刻 10 分钟，其余 1 时辰 = 120 分钟；
     // 命理盘改出生时间）。
@@ -2898,7 +2905,11 @@ int main(int argc, char **argv) {
             break;
         }
         case Intent::Kind::step_field: {
-            const bool birth = intent.target.starts_with("ctl.mingli.");
+            const bool birth =
+                intent.target.starts_with("ctl.mingli.") ||
+                (view.request.pan_type == qimen::PanType::MingLi &&
+                 (intent.target.starts_with("ctl.field.") ||
+                  intent.target == "ctl.time.now"));
             if (birth && !view.request.mingli_time) {
                 view.request.mingli_time = view.request.time;
             }
@@ -4278,19 +4289,17 @@ int main(int argc, char **argv) {
             case 49:
                 selftest.expect(view.request.pan_type == qimen::PanType::MingLi,
                                 "点击「命理」→ switch_pan 意图 → 盘型=命理");
-                selftest_birth_year = view.request.mingli_time
-                                          ? view.request.mingli_time->year
-                                          : view.request.time.year;
-                click("ctl.mingli.year.next");
-                break;
-            case 52:
-                selftest.expect(view.request.mingli_time.has_value() &&
-                                    view.request.mingli_time->year ==
-                                        selftest_birth_year + 1,
-                                "点出生年份 › → 出生时间步进");
+                selftest.expect(
+                    xun::find_node(plan->root, "side.pan.birth.title") ==
+                        nullptr,
+                    "命理右栏不再重复出生时间");
+                selftest.expect(
+                    xun::find_node(plan->root, "ctl.field.year.pick") !=
+                        nullptr,
+                    "命理出生时间位于主界面顶栏");
                 click("ctl.name");
                 break;
-            case 55: {
+            case 52: {
                 selftest.expect(view.text_focus == "name", "点姓名 → 进入编辑");
                 libliui::core::TextInputEvent text;
                 text.commit = "张三";
@@ -4301,15 +4310,15 @@ int main(int argc, char **argv) {
                 (void)window->inject_key(enter);
                 break;
             }
-            case 58:
+            case 55:
                 selftest.expect(
                     view.text_focus.empty() &&
                         view.request.name == std::optional<std::string>("张三"),
                     "输入姓名 + Enter → 提交");
                 selftest.expect(
                     xun::find_node(plan->root,
-                                   "ctl.mingli.drill.dayun.next") != nullptr,
-                    "命理盘右栏有下钻选择节点");
+                                   "ctl.mingli.drill.dayun.next") == nullptr,
+                    "命理右栏不再有独立下钻步进器");
                 selftest.expect(
                     xun::find_node(plan->root,
                                    "ctl.mingli.drill.pick.dayun.0") !=

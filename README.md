@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面与后端接口均已补齐（2026-12，第 78 轮：文档整理——所有已完成 / 历史文档归档到 [`docs/history/`](docs/history/README.md)，[`docs/BACKEND-HANDOFF.md`](docs/BACKEND-HANDOFF.md) 重写为全栈交接书；第 77 轮右栏命理页按 libqimen `MingLiPanel` 五表重画）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [后端交接书](docs/BACKEND-HANDOFF.md)（背景见 [交接心得](docs/HANDOVER.md)）。
+**阶段：** 界面与后端接口均已补齐（2026-12，第 78 轮文档整理 + 第 79–81 轮前端收尾：`shrink_text` 接入、命理五表框线、出生时间移到顶栏与年月表格点选；第 77 轮右栏命理页按 libqimen `MingLiPanel` 五表重画）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [后端交接书](docs/BACKEND-HANDOFF.md)（背景见 [交接心得](docs/HANDOVER.md)）。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -74,7 +74,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--size WxH` | 窗口逻辑尺寸（默认 1440×900，最小 1024×680；窄于 1180 或矮于 740 进入紧凑布局） |
 | `--screenshot PATH` | 捕获一帧写 PNG 后退出 |
 | `--quit-after-ms N` | 超时退出 |
-| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（78 行 ok，含 27 项场景诊断） |
+| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（79 行 ok，含 27 项场景诊断） |
 | `scripts/lap_events.py` | LAP host-only 过滤与 observe.subscribe 通知冒烟 |
 | `scripts/atspi_smoke.py` | AT-SPI host-only 顶部信息 / 四柱冒烟 |
 | `scripts/persistence_smoke.py` | 本地保存 / 历史恢复 / 删除 / 导出冒烟 |
@@ -123,7 +123,7 @@ src/png.hpp       窗口捕获 BGRA8 → PNG
 src/agency.cpp    LAP：World 节点投影、action / command / input、render.snapshot
 tools/probe_layout.cpp  headless 布局探针：solve 并打印 box；`bench` 测耗时，`history`/`mingli`/`xinpan` 测后端，`popups` 查弹层诊断，`golden` 比 `tests/golden/layout.json` 的节点指纹与诊断
 tools/probe_frame.cpp   窗口边框探针：客户端装饰 + 阴影边距下公开 API 的实际行为
-scripts/lap_smoke.py     LAP 冒烟测试：启动应用，经 LAP 断言 77 项关键交互
+scripts/lap_smoke.py     LAP 冒烟测试：启动应用，经 LAP 断言 76 项关键交互
 scripts/build-deps.sh    tyme4cpp + libqimen → _prefix
 ```
 
@@ -201,14 +201,12 @@ struct Intent {
 | id | 含义 |
 |---|---|
 | `nav.pan.<shi\|ke\|xin\|shanxiang\|chuanren\|mingli>` | 左栏盘型 |
-| `ctl.field.<year\|month\|day\|hour\|minute>.<prev\|next>` | 时间字段步进 |
 | `ctl.time.now` | 此刻 |
 | `ctl.ju.<prev\|next>` | 自选局（时盘 / 刻盘） |
 | `ctl.degree.<prev\|next>` / `ctl.year.<prev\|next>` | 山向向度 / 年份 |
 | `ctl.gender` | 命理性别 |
-| `ctl.mingli.<year\|month\|day\|hour\|minute>.<prev\|next>` | 命理出生时间步进 |
-| `ctl.mingli.drill.<dayun\|year\|month\|day>.<prev\|next>` | 命理下钻：大运 / 流年 / 流月 / 流日 |
-| `ctl.mingli.drill.pick.<dayun\|year\|month\|day\|hour>.<value>` | 命理下钻列表点选（大运 0 小运 / 1..9、流年、流月、流日完整索引、流时）；流日用 `day_index` 消歧 |
+| `ctl.field.<year\|month\|day\|hour\|minute>.pick` | 顶栏时间字段下拉；命理盘下编辑出生时间（唯一入口） |
+| `ctl.mingli.drill.pick.<dayun\|year\|month\|day\|hour>.<value>` | 命理右栏表格点选（大运 0 小运 / 1..9、流年、流月、流日完整索引、流时）；流日用 `day_index` 消歧；年月日在下方表格切换 |
 | `ctl.name` | 命理姓名（点击进入编辑，Enter 提交 / Esc 取消） |
 | `ctl.cr.<yongshen\|guiren\|nianming\|shike\|ziju>` | 穿壬起课参数（循环） |
 | `ctl.rot.<1..7>` | 移星换斗（再点同一个 = 还原） |
@@ -292,11 +290,11 @@ struct Intent {
 ## 验证
 
 ```sh
-# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（78 行 ok，含 27 项场景诊断）
+# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（79 行 ok，含 27 项场景诊断）
 WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   ./build/yinpanqimen --selftest --quit-after-ms 25000
 
-# 2. LAP 冒烟：启动应用，经 LAP 断言 77 项关键交互（约 10 s）
+# 2. LAP 冒烟：启动应用，经 LAP 断言 76 项关键交互（约 10 s）
 python3 scripts/lap_smoke.py
 
 # 3. 本地存盘 / 历史 / 导出冒烟
@@ -349,7 +347,7 @@ p90 2.2 ms（通道化前 3.1 / 3.8 ms）；静态帧 solve 0.4–0.5 ms；首�
   size→TextRole（large→heading、body→label、small→caption、tiny→micro）；bold 无字重、
   row_span/col_span 当前全 1 未处理。主表（≤6 列）等宽网格铺满；密集表（>6 列）固定
   36px 单元格、横向滚动（`mingli.panel.scroll.<kind>`，滚轮在表上走横向滚动，换盘 /
-  切盘型 / 恢复快照归零）。下钻步进器保留；姓名 / 性别 / 生肖 / 出生时间控件保留。
+  切盘型 / 恢复快照归零）。出生时间只在主界面顶栏；姓名 / 性别 / 生肖保留；流年 / 流月 / 流日 / 流时由右栏表格点选，不再有独立下钻步进器。
 - 历史日期范围（第 71 轮，C2）：`HistoryListQuery.from/to`（含首尾，YYYY-MM-DD），
   本地与 HTTP 都支持；日期输入校验失败提示「日期格式应为 YYYY-MM-DD」且不改原值。
 

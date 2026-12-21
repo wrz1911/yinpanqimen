@@ -100,6 +100,7 @@
 | 78 | 文档整理：已完成 / 历史文档归档到 `docs/history/`（DEVLOG / QT-PARITY-AUDIT / FRAMEWORK-NOTES / USAGE-NOTES 移入；HANDOVER 原 §9–§23 → HANDOVER-ROUNDS-60-77.md；AGENTS 第 64–77 轮 → AGENTS-ROUNDS-60-77.md）；BACKEND-HANDOFF 重写为全栈交接书（后端同时接手前端：待办归属 / 代码地图 / 改动流程 / 接口约定 / 验证 / 坑 / 文档地图）；历史文件相对链接维护 | 文档整理 + 全仓相对链接检查；无代码改动 | 上一级只留 README / AGENTS / HANDOVER / BACKEND-HANDOFF |
 | 79 | 前端接入 `Layout::shrink_text`：新增 `bounded_label`，用于固定高度工具按钮 / 胶囊 / 窗口按钮文字（高度不足时自动缩小）；保留 `text_scale` 小窗口方案与最小尺寸 1024×680；确认 Mini 只保留工具栏按钮 / 左键双击中宫，不加右键菜单 | app 构建 / selftest / lap_smoke / probe golden | `shrink_text` 仅按高度收缩；900×600 的宽度溢出仍在（最小尺寸未放宽） |
 | 80 | 命理右栏表格加框线：`push_mingli_panel` 的每个单元格（主表 / 大运·流年 / 流月 / 流日 / 流时，含空格）加 `ThemeColor::line` 1px 边框；保留语义 tone/size/选中态 | app 构建 / selftest / lap_smoke / probe golden / 1440×900 命理页截图核对 | 框线为单元格四边框线，未做跨行列合并（当前模型全 1） |
+| 81 | 命理入口对齐 Qt：出生时间从右栏删除，改为主界面顶栏时间字段（命理态读写 `mingli_time`，时间下拉/此刻/方向键同一来源）；移除右栏「命理下钻」独立步进器与旧计时 helper，大运 / 流年 / 流月 / 流日 / 流时全部走下方表格点选；右栏保留姓名 / 性别 / 生肖与 MingLiPanel 五表框线 | app 构建 / selftest 79 行（27 诊断）/ lap_smoke 76 项 / probe golden 18 cases（`--write` 更新，命理节点 1076→1002）/ popups / mingli / 1440×900 命理页截图 | 顶栏时间字段在命理态换成出生时间，非命理盘不变；`ctl.mingli.drill.*` 步进分发留作兼容但已无 UI 节点 |
 
 ## 现在的规模
 

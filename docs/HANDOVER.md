@@ -16,9 +16,9 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 
 | 项 | 现状 |
 |---|---|
-| 界面 | 六种盘型、顶部信息区、九宫、盘外带、工具列、右栏卡片、术语弹层、心盘布盘编辑器（含寄宫第二字）、移星换斗、命理下钻（大运 / 流年 / 流月 / 流日 / 流时）、命理与穿壬参数、主题切换、设置弹层、历史弹层（搜索 + 分页）、Mini 模式（隐藏左右栏）、圆角窗口与外框阴影——都画完了 |
+| 界面 | 六种盘型、顶部信息区、九宫、盘外带、工具列、右栏卡片、术语弹层、心盘布盘编辑器（含寄宫第二字）、移星换斗、命理下钻（大运 / 流年 / 流月 / 流日 / 流时；右栏表格点选，出生时间仅顶栏）、命理与穿壬参数、主题切换、设置弹层、历史弹层（搜索 + 分页）、Mini 模式（隐藏左右栏）、圆角窗口与外框阴影——都画完了 |
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零）；HTTP 历史操作异步化；Mini 可双击中宫或点工具栏按钮切换 |
-| 验证 | `--selftest` 78 行 ok（含 27 项场景诊断）、`scripts/lap_smoke.py` 77 项、`persistence/font/remote/async/settings/last_state/xinpan_persist/auth/atspi/lap_events smoke`、`probe mingli|xinpan|terms|history|popups|golden`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
+| 验证 | `--selftest` 79 行 ok（含 27 项场景诊断）、`scripts/lap_smoke.py` 76 项、`persistence/font/remote/async/settings/last_state/xinpan_persist/auth/atspi/lap_events smoke`、`probe mingli|xinpan|terms|history|popups|golden`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；存盘 / 历史有本地 `HistoryStore` 与 HTTP + SQLite 实现 |
 | 待办与归属 | **完整清单（后端剩余、libliui 缺口、前端可选、未验证项）见 [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md)**（第 78 轮重写：后端同时接手前端；含待办归属、代码地图、改动流程）。本页 §4 只留后端业务待办要点 |
 | libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–56 轮采用 libliui B-703…B-737，逐轮记录在 [history/](history/README.md)（总表 [LIBLIUI-2026-12-21.md](history/LIBLIUI-2026-12-21.md)） |

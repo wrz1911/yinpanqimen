@@ -43,20 +43,20 @@
     "mingli": {
       "1024x680": {
         "diagnostics": [],
-        "node_count": 997,
-        "nodes_fingerprint": "3808105100565224197",
+        "node_count": 923,
+        "nodes_fingerprint": "8330622816297986671",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
-        "node_count": 997,
-        "nodes_fingerprint": "3808105100565224197",
+        "node_count": 923,
+        "nodes_fingerprint": "8330622816297986671",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
-        "node_count": 1076,
-        "nodes_fingerprint": "6016694275544706403",
+        "node_count": 1002,
+        "nodes_fingerprint": "14156832300169648533",
         "solve": true
       }
     },

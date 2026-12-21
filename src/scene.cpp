@@ -921,25 +921,6 @@ Node make_stepper(const ViewState &view, const std::string &id,
     return group;
 }
 
-// 右栏里的紧凑步进器（给命理出生时间用）。
-Node make_stepper_compact(const ViewState &view, const std::string &id,
-                          const std::string &value, float value_width) {
-    Node group = make_node(id, Kind::row);
-    hug_size(group);
-    gap_px(group, 1.0f);
-    group.layout.align_y = Align::center;
-    push(group, make_chip(view, id + ".prev", "‹", 5.0f));
-    const std::string field = id.substr(4);
-    Node holder = make_node("field." + field + ".holder", Kind::column);
-    holder.layout.width = SizeSpec::fixed(Length::px(value_width));
-    holder.layout.height = SizeSpec::hug();
-    holder.layout.align_x = Align::center;
-    push(holder, make_text("field." + field + ".value", value, "ypq.control"));
-    push(group, std::move(holder));
-    push(group, make_chip(view, id + ".next", "›", 5.0f));
-    return group;
-}
-
 Node make_separator(const std::string &id, const char *text) {
     Node node = make_text(id, text, "ypq.label");
     node.layout.width = SizeSpec::hug();
@@ -1003,7 +984,11 @@ Node make_toolbar(const ViewState &view, const qimen::ChartData &chart) {
         return (value < 10 ? "0" : "") + std::to_string(value);
     };
 
-    const qimen::CivilTime &time = view.request.time;
+    // 命理盘的出生时间与普通排盘时间分开：顶栏是唯一出生时间入口。
+    const bool mingli = view.request.pan_type == qimen::PanType::MingLi;
+    const qimen::CivilTime &time =
+        mingli && view.request.mingli_time ? *view.request.mingli_time
+                                            : view.request.time;
     // 时间字段：下拉（值 + ▾），点开选项面板（ctl.field.<field>.pick）。
     const auto time_field = [&row, &view](const std::string &id,
                                           const std::string &value) {
@@ -1264,61 +1249,6 @@ Node make_card(const std::string &id, std::vector<Node> content) {
 }
 
 // 选中宫的详情。未选中时只给一句提示。
-// 命理下钻的选择行：容器行不算交互节点，只有 .prev / .next 可点。
-Node make_drill_stepper(const ViewState &view, const std::string &key,
-                        const std::string &label, const std::string &value,
-                        float value_width = 64.0f) {
-    const std::string id = "ctl.mingli.drill." + key;
-    Node row = make_node(id, Kind::row);
-    hug_size(row);
-    gap_px(row, 4.0f);
-    row.layout.align_y = Align::center;
-    Node caption =
-        make_text("mingli.drill." + key + ".label", label, "ypq.label");
-    caption.layout.width = SizeSpec::fixed(Length::px(30.0f));
-    push(row, std::move(caption));
-    push(row, make_chip(view, id + ".prev", "‹", 5.0f));
-    Node holder = make_node("mingli.drill." + key + ".holder", Kind::column);
-    holder.layout.width = SizeSpec::fixed(Length::px(value_width));
-    holder.layout.height = SizeSpec::hug();
-    holder.layout.align_x = Align::center;
-    Node value_node =
-        make_text("mingli.drill." + key + ".value", value, "ypq.control");
-    single_line(value_node);
-    push(holder, std::move(value_node));
-    push(row, std::move(holder));
-    push(row, make_chip(view, id + ".next", "›", 5.0f));
-    return row;
-}
-
-struct DrillCell {
-    std::string text;
-    bool selected = false;
-    std::string target; // 空 = 不可点
-};
-
-Node make_drill_grid(const std::string &id, int columns,
-                     const std::vector<DrillCell> &cells) {
-    Node grid = make_node(id, Kind::grid);
-    fill_width(grid);
-    grid.layout.height = SizeSpec::hug();
-    grid.layout.columns = static_cast<std::size_t>(columns);
-    gap_px(grid, 4.0f);
-    for (std::size_t at = 0; at < cells.size(); ++at) {
-        const DrillCell &source = cells[at];
-        const std::string cell_id =
-            source.target.empty() ? id + "." + std::to_string(at)
-                                  : source.target;
-        Node cell = make_text(cell_id, source.text, "ypq.label");
-        single_line(cell);
-        if (source.selected) {
-            cell.style.text_color = ui::ThemeColor::accent;
-        }
-        push(grid, std::move(cell));
-    }
-    return grid;
-}
-
 // ── 命理右栏格式化面板（MingLiPanel）：语义运行 → 主题色 / TextRole / 交互 ──
 ui::ThemeColor mingli_panel_tone(qimen::analysis::MingLiTone tone,
                                  bool selected) {
@@ -1640,51 +1570,6 @@ void push_mingli_panel(const ViewState &view, std::vector<Node> &content) {
     }
 }
 
-void push_mingli_drill(const ViewState &view, std::vector<Node> &content) {
-    const std::string id = "mingli.drill";
-    const qimen::analysis::MingLiViewData *data =
-        view.mingli_drill_view ? &*view.mingli_drill_view : nullptr;
-    const MingLiDrill &drill = view.mingli_drill;
-    content.push_back(make_text(id + ".title", "命理下钻", "ypq.section"));
-
-    const std::string dayun_actual =
-        data != nullptr
-            ? (data->dayun.visual_yun == 0
-                   ? std::string("小运")
-                   : "第 " + std::to_string(data->dayun.visual_yun) + " 步")
-            : std::string("—");
-    const std::string dayun_text =
-        drill.dayun >= 0
-            ? (drill.dayun == 0
-                   ? std::string("小运")
-                   : "第 " + std::to_string(drill.dayun) + " 步")
-            : dayun_actual;
-    content.push_back(make_drill_stepper(view, "dayun", "大运", dayun_text));
-
-    const std::string year_text =
-        drill.year > 0
-            ? std::to_string(drill.year)
-            : (data != nullptr ? std::to_string(data->dayun.selected_year)
-                               : std::string("—"));
-    content.push_back(make_drill_stepper(view, "year", "流年", year_text));
-
-    const std::string month_text =
-        drill.month > 0 ? std::to_string(drill.month) + " 月" : "未选";
-    content.push_back(
-        make_drill_stepper(view, "month", "流月", month_text, 48.0f));
-    const std::string day_text =
-        drill.day > 0 ? std::to_string(drill.day) + " 日" : "未选";
-    content.push_back(make_drill_stepper(view, "day", "流日", day_text, 48.0f));
-
-    if (data == nullptr) {
-        content.push_back(make_text(id + ".empty", "（后端未给出命理视图）",
-                                    "ypq.label"));
-        return;
-    }
-    // 右栏命理页的面板模型（主表 / 大运·流年 / 流月 / 流日 / 流时 + 说明）。
-    push_mingli_panel(view, content);
-}
-
 Node make_detail_card(const ViewState &view, const qimen::ChartData &chart) {
     const std::string id = "side.detail";
     std::vector<Node> content;
@@ -1895,40 +1780,8 @@ Node make_pan_card(const ViewState &view, const qimen::ChartData &chart) {
             content.push_back(info_row(id + ".gender", "性别", ming.gender));
             content.push_back(info_row(id + ".zodiac", "生肖", ming.zodiac));
 
-            // 出生时间：两行紧凑步进器。
-            content.push_back(
-                make_text(id + ".birth.title", "出生时间", "ypq.section"));
-            const qimen::CivilTime birth = view.request.mingli_time
-                                               ? *view.request.mingli_time
-                                               : view.request.time;
-            const auto two = [](int value) {
-                return (value < 10 ? "0" : "") + std::to_string(value);
-            };
-            Node date = make_node(id + ".birth.date", Kind::row);
-            hug_size(date);
-            gap_px(date, 3.0f);
-            date.layout.align_y = Align::center;
-            push(date, make_stepper_compact(view, "ctl.mingli.year",
-                                            std::to_string(birth.year), 34.0f));
-            push(date, make_separator(id + ".birth.sep1", "-"));
-            push(date, make_stepper_compact(view, "ctl.mingli.month",
-                                            two(birth.month), 22.0f));
-            push(date, make_separator(id + ".birth.sep2", "-"));
-            push(date, make_stepper_compact(view, "ctl.mingli.day",
-                                            two(birth.day), 22.0f));
-            content.push_back(std::move(date));
-            Node clock = make_node(id + ".birth.clock", Kind::row);
-            hug_size(clock);
-            gap_px(clock, 3.0f);
-            clock.layout.align_y = Align::center;
-            push(clock, make_stepper_compact(view, "ctl.mingli.hour",
-                                             two(birth.hour), 22.0f));
-            push(clock, make_separator(id + ".birth.sep3", ":"));
-            push(clock, make_stepper_compact(view, "ctl.mingli.minute",
-                                             two(birth.minute), 22.0f));
-            content.push_back(std::move(clock));
-
-            push_mingli_drill(view, content);
+            // 出生时间只走主界面顶栏；右栏不再重复步进器，流年/流月等由下方表格点选。
+            push_mingli_panel(view, content);
         }
         break;
     case qimen::PanType::Xin:
@@ -1989,9 +1842,6 @@ Node make_jinkou_card(const ViewState &view, const qimen::ChartData &chart);
 Node make_subchart_card(const ViewState &view);
 Node make_rotation_card(const ViewState &view);
 Node make_chuanren_card(const ViewState &view);
-Node make_stepper_compact(const ViewState &view, const std::string &id,
-                          const std::string &value, float value_width);
-
 // 右栏页签定义：盘型决定可见页签与默认页（顺序同 Qt：命理 / 移星换斗 / 详情）。
 struct SideTab {
     const char *key;
@@ -3479,8 +3329,11 @@ Node make_time_picker_popup(const ViewState &view) {
     card.style.border_width = 1.0f;
     card.style.radius = 12.0f;
 
-    const qimen::CivilTime &time = view.request.time;
-    std::string title = "选择时间";
+    const bool birth = view.request.pan_type == qimen::PanType::MingLi;
+    const qimen::CivilTime &time =
+        birth && view.request.mingli_time ? *view.request.mingli_time
+                                          : view.request.time;
+    std::string title = birth ? "选择出生时间" : "选择时间";
     int current = 0;
     std::vector<int> options;
     if (view.time_picker == "year") {

@@ -4,7 +4,7 @@
 用法：
     python3 scripts/lap_smoke.py [--binary build/yinpanqimen] [--lap ~/jing/libliui/scripts/lap]
 
-覆盖：World 节点、移星换斗、宫位选中、术语弹层、穿壬参数、命理步进、姓名编辑、
+覆盖：World 节点、移星换斗、宫位选中、术语弹层、穿壬参数、命理表格选择与顶栏出生时间、姓名编辑,
 窗口最大化 / 还原 / 关闭。每项打印 PASS / FAIL，全部通过时退出码为 0。
 
 界面是异步的（弹层有淡出、窗口状态由合成器回报），所以断言都带轮询：
@@ -211,25 +211,23 @@ def main() -> int:
 
             check("command pan.switch 6", lap.command("pan.switch", pan=6))
             ok, n = lap.wait(
-                lambda n: "ctl.name" in n and len([
-                    i for i in n if i.startswith("ctl.mingli.")
-                    and "drill.pick" not in i
-                    and not i.startswith(("ctl.mingli.shi_shen.",
-                                          "ctl.mingli.na_yin.",
-                                          "ctl.mingli.shensha.",
-                                          "ctl.mingli.panel."))]) == 27)
-            check("命理步进器齐全（15 个出生 + 4 个下钻组 + 8 个下钻按钮）与姓名按钮", ok)
-            # B3：命理「大运 · 流年」列式表（MingLiTable）——大运列与流年可点。
-            ok, n = lap.wait(
-                lambda n: "ctl.mingli.drill.pick.dayun.0" in n and
+                lambda n: "ctl.name" in n and
+                "ctl.field.year.pick" in n and
+                "ctl.mingli.drill.pick.dayun.0" in n and
                 any(i.startswith("ctl.mingli.drill.pick.year.") for i in n))
-            check("命理面板（大运列 + 流年）出现", ok)
+            check("命理顶栏出生时间与表格节点出现", ok)
 
-            year_before = n.get("ctl.mingli.year", {}).get("name")
-            check("act ctl.mingli.year.next", lap.act("ctl.mingli.year.next"))
-            ok, n = lap.wait(lambda n: n.get("ctl.mingli.year", {}).get("name") != year_before)
-            check("出生年份改变", ok,
-                  f"{year_before} → {n.get('ctl.mingli.year', {}).get('name')}")
+            # 出生时间只在顶栏：通过顶栏时间下拉切换年份。
+            year_before = n.get("ctl.field.year.pick", {}).get("name")
+            check("act ctl.field.year.pick", lap.act("ctl.field.year.pick"))
+            ok, n = lap.wait(lambda n: "ctl.time.option.1900" in n)
+            check("打开顶栏年份下拉", ok)
+            check("act ctl.time.option.1900", lap.act("ctl.time.option.1900"))
+            ok, n = lap.wait(
+                lambda n: n.get("ctl.field.year.pick", {}).get("name") !=
+                year_before)
+            check("命理出生年份改变", ok,
+                  f"{year_before} → {n.get('ctl.field.year.pick', {}).get('name')}")
 
             check("act ctl.name", lap.act("ctl.name"))
             ok, n = lap.wait(lambda n: n.get("ctl.name", {}).get("name") == "▏")
@@ -241,31 +239,17 @@ def main() -> int:
             ok, n = lap.wait(lambda n: n.get("ctl.name", {}).get("name") == "姓名 张三")
             check("姓名提交", ok, repr(n.get("ctl.name", {}).get("name")))
 
-            # 命理下钻：大运 / 流年选择存在且步进生效（World 节点名带当前值）。
-            drill_before = n.get("ctl.mingli.drill.year", {}).get("name")
-            check("act ctl.mingli.drill.year.next",
-                  lap.act("ctl.mingli.drill.year.next"))
+            # 年月切换在下方表格：点流月 9 月 → 流日表出现；再点流日 → 流时表出现。
+            check("act ctl.mingli.drill.pick.month.9",
+                  lap.act("ctl.mingli.drill.pick.month.9"))
             ok, n = lap.wait(
-                lambda n: n.get("ctl.mingli.drill.year", {}).get("name") != drill_before)
-            check("命理下钻流年改变", ok,
-                  f"{drill_before} → {n.get('ctl.mingli.drill.year', {}).get('name')}")
-
-            # 点选直跳：点流月列表里的 6 月 → 选择生效且流日列表出现。
-            month_before = n.get("ctl.mingli.drill.month", {}).get("name")
-            check("act ctl.mingli.drill.pick.month.6",
-                  lap.act("ctl.mingli.drill.pick.month.6"))
-            ok, n = lap.wait(
-                lambda n: n.get("ctl.mingli.drill.month", {}).get("name") != month_before
-                and "ctl.mingli.drill.pick.day.15" in n)
-            check("命理下钻流月点选 → 流日列表出现", ok,
-                  f"{month_before} → {n.get('ctl.mingli.drill.month', {}).get('name')}")
-            day_before = n.get("ctl.mingli.drill.day", {}).get("name")
+                lambda n: "ctl.mingli.drill.pick.day.15" in n)
+            check("表格流月点选 → 流日表出现", ok)
             check("act ctl.mingli.drill.pick.day.15",
                   lap.act("ctl.mingli.drill.pick.day.15"))
             ok, n = lap.wait(
-                lambda n: n.get("ctl.mingli.drill.day", {}).get("name") != day_before)
-            check("命理下钻流日点选", ok,
-                  f"{day_before} → {n.get('ctl.mingli.drill.day', {}).get('name')}")
+                lambda n: "ctl.mingli.drill.pick.hour.0" in n)
+            check("表格流日点选 → 流时表出现", ok)
 
             # A10：命理十神 / 纳音 / 神煞 → 术语弹层（TermSource 键已留好）。
             check("act ctl.mingli.shi_shen.0",
