@@ -150,11 +150,11 @@ Mini 模式、设置弹层、历史弹层（搜索 + 分页）、存盘 / 导出
 
 | 项 | 现状 |
 |---|---|
-| 历史服务生产化剩余 | 本地 `HistoryStore` 与 HTTP + SQLite `HttpHistorySource`；元数据 / 筛选 / 分页 / 导入导出 / 存档 / 去重 / 50 条 / 日期过滤已做；仍缺离线队列、冲突合并、增量同步、本地目录并发与损坏容忍。**多用户隔离不做**（单人排盘应用） |
+| 历史服务生产化剩余 | 本地 `HistoryStore` 与 HTTP + SQLite `HttpHistorySource`；元数据 / 筛选 / 分页 / 导入导出 / 存档 / 去重 / 50 条 / 日期过滤 / `updated_at`+`since` / 唯一签名 upsert / outbox / 写锁已做。剩余：删除 tombstone、真正多端合并、outbox 后台重试与读取回退、多写者读一致性、TLS 自动握手测试。**多用户隔离不做**（单人排盘应用） |
 | C1 单实例 | 第 69 轮已做 `state_dir/instance.sock` + `request_activation`；待第二实例参数转发与真实合成器最小化恢复手测 |
 | C3 玄女/金口诀内容 | 用户 2026-12-21 决定采用 Qt 原文，`xuannv.txt` / `jinkou.txt` 已接入 `help:`；不再列为重写待办 |
 | 命理列式表格（B3） | 已完成：后端 `MingLiTable` + `MingLiSource::table`（第 68 轮）；前端第 71 轮改列式表（横向滚动，点列/流年复用 drill.pick）；旧网格已替换 |
-| Mini 模式 | 后端契约 + 前端界面完成；已用 LAP 注入 `double_click` 验证切换，剩余真实合成器 / 鼠标手测 |
+| Mini 模式 | 后端契约 + 前端界面完成；LAP 注入与用户真实合成器手测均通过；只剩可选右键菜单 / 命令入口 |
 
 ### D. 未验证项
 
