@@ -1226,7 +1226,8 @@ int main(int argc, char **argv) {
         // Mini：隐藏左右栏后的各尺寸。
         for (const auto &[width, height] :
              {std::pair{1440.0f, 900.0f}, std::pair{1200.0f, 680.0f},
-              std::pair{1024.0f, 680.0f}, std::pair{900.0f, 680.0f}}) {
+              std::pair{1024.0f, 680.0f}, std::pair{900.0f, 680.0f},
+              std::pair{680.0f, 680.0f}}) {
             ViewState mini_view = view;
             mini_view.mini = true;
             mini_view.viewport_width = width;
@@ -4393,6 +4394,23 @@ int main(int argc, char **argv) {
                     grid != nullptr &&
                         std::abs(grid->box.width - grid->box.height) < 1.0f,
                     "Mini 宫格保持正方形");
+                selftest.expect(
+                    xun::find_node(plan->root, "ctl.tool.life") != nullptr &&
+                        xun::find_node(plan->root, "ctl.tool.tianmen") ==
+                            nullptr &&
+                        xun::find_node(plan->root, "ctl.tool.earth") ==
+                            nullptr &&
+                        xun::find_node(plan->root, "ctl.tool.human") ==
+                            nullptr &&
+                        xun::find_node(plan->root, "ctl.tool.general_year") ==
+                            nullptr,
+                    "Mini 工具列只保留长生状态");
+                selftest.expect(
+                    xun::find_node(plan->root, "board.marks") != nullptr,
+                    "Mini 保留暗干与驿马绘制层");
+                selftest.expect(
+                    xun::find_node(plan->root, "top.left.jieqi") == nullptr,
+                    "Mini 隐藏最长节气行");
                 click("ctl.mini");
                 break;
             }

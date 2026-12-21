@@ -251,7 +251,8 @@ Node make_rule(const std::string &id, bool horizontal);
 
 // 一行"标签 + 值"。
 Node info_row(const std::string &id, std::string label, std::string value,
-              const char *value_role = "ypq.value") {
+              const char *value_role = "ypq.value",
+              float text_scale = 1.0f) {
     Node row = make_node(id, Kind::row);
     fill_width(row);
     gap_px(row, 10.0f);
@@ -259,9 +260,15 @@ Node info_row(const std::string &id, std::string label, std::string value,
 
     Node label_node = make_text(id + ".label", std::move(label), "ypq.label");
     label_node.layout.width = SizeSpec::fixed(Length::px(kInfoLabelWidth));
+    if (text_scale != 1.0f) {
+        label_node.style.text_scale = text_scale;
+    }
     push(row, std::move(label_node));
 
     Node value_node = make_text(id + ".value", std::move(value), value_role);
+    if (text_scale != 1.0f) {
+        value_node.style.text_scale = text_scale;
+    }
     fill_width(value_node);
     single_line(value_node);
     push(row, std::move(value_node));
@@ -270,12 +277,17 @@ Node info_row(const std::string &id, std::string label, std::string value,
 
 // 一柱：柱标签 + 竖排干支（天干在上、地支在下，各字取五行色；与 Qt 版一致）。
 Node pillar(const std::string &id, const std::string &label,
-            const std::string &gan_zhi) {
+            const std::string &gan_zhi, float label_scale = 1.0f,
+            float glyph_scale = 1.0f) {
     Node column = make_node(id, Kind::column);
     hug_size(column);
     gap_px(column, 4.0f);
     column.layout.align_x = Align::center;
-    push(column, make_text(id + ".label", label, "ypq.pillar.label"));
+    Node label_node = make_text(id + ".label", label, "ypq.pillar.label");
+    if (label_scale != 1.0f) {
+        label_node.style.text_scale = label_scale;
+    }
+    push(column, std::move(label_node));
 
     Node chars = make_node(id + ".chars", Kind::column);
     hug_size(chars);
@@ -287,6 +299,9 @@ Node pillar(const std::string &id, const std::string &label,
         Node glyph = make_text(id + ".chars." + std::to_string(index), ch,
                                "ypq.pillar.glyph");
         glyph.style.text_color = palette::wuxing_color(ch);
+        if (glyph_scale != 1.0f) {
+            glyph.style.text_scale = glyph_scale;
+        }
         push(chars, std::move(glyph));
     }
     push(column, std::move(chars));
@@ -313,34 +328,56 @@ Node make_top(const ViewState &view, const qimen::ChartData &chart) {
         return block;
     };
 
+    const bool mini = view.mini;
+    const float info_scale = mini ? 0.8f : 1.0f;
+    const float pillar_gap = mini ? 12.0f : kPillarGap;
+    float pillar_scale = 1.0f;
+    if (mini) {
+        const float block_width =
+            (view.viewport_width - 2.0f * kTopPadX) / 3.0f;
+        const float available =
+            std::max(0.0f, block_width - 3.0f * pillar_gap);
+        pillar_scale = std::clamp(available / (4.0f * 56.0f), 0.55f,
+                                  0.9f);
+    }
+    const auto top_row = [&](const std::string &id, const std::string &label,
+                             const std::string &value,
+                             const char *value_role = "ypq.value") {
+        return info_row(id, label, value, value_role, info_scale);
+    };
+
     Node left = make_block("top.left", Align::start);
-    push(left, info_row("top.left.solar", "公历", chart.solar_text));
-    push(left, info_row("top.left.lunar", "农历", chart.lunar_text_full));
-    push(left, info_row("top.left.jieqi", "节气", chart.jie_qi_text));
-    push(left, info_row("top.left.ju", "局数", chart.ju_label(),
-                        "ypq.value.accent"));
-    push(left, info_row("top.left.yuejiang", "月将", chart.moon_general));
+    push(left, top_row("top.left.solar", "公历", chart.solar_text));
+    push(left, top_row("top.left.lunar", "农历", chart.lunar_text_full));
+    // Mini 下节气文本最长；窗口收紧后隐藏这一行，其余行缩一档字号。
+    if (!mini) {
+        push(left, top_row("top.left.jieqi", "节气", chart.jie_qi_text));
+    }
+    push(left, top_row("top.left.ju", "局数", chart.ju_label(),
+                       "ypq.value.accent"));
+    push(left, top_row("top.left.yuejiang", "月将", chart.moon_general));
     push(top, std::move(left));
 
     Node middle = make_block("top.pillars", Align::center);
     Node pillars = make_node("top.pillars.row", Kind::row);
     hug_size(pillars);
-    gap_px(pillars, kPillarGap);
+    gap_px(pillars, pillar_gap);
     const std::size_t count =
         std::min(chart.pillar_labels.size(), chart.pillars.size());
     for (std::size_t index = 0; index < count; ++index) {
         push(pillars, pillar("top.pillar." + std::to_string(index),
-                             chart.pillar_labels[index], chart.pillars[index]));
+                             chart.pillar_labels[index], chart.pillars[index],
+                             pillar_scale, pillar_scale));
     }
     push(middle, std::move(pillars));
     push(top, std::move(middle));
 
     Node right = make_block("top.right", Align::end);
-    push(right, info_row("top.right.xunshou", "旬首", chart.xun_shou));
-    push(right, info_row("top.right.zhifu", "值符", chart.zhi_fu));
-    push(right, info_row("top.right.zhishi", "值使", chart.zhi_shi));
-    push(right, info_row("top.right.maxing", "马星", chart.ma_xing));
-    push(right, info_row("top.right.kongwang", "空亡", chart.kong_wang));
+    push(right, top_row("top.right.xunshou", "旬首", chart.xun_shou));
+    push(right, top_row("top.right.zhifu", "值符", chart.zhi_fu));
+    push(right, top_row("top.right.zhishi", "值使", chart.zhi_shi));
+    push(right, top_row("top.right.maxing", "马星", chart.ma_xing));
+    push(right, top_row("top.right.kongwang", "空亡", chart.kong_wang));
     push(top, std::move(right));
     return top;
 }
@@ -679,9 +716,9 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
         kong = std::move(holder);
     }
 
-    // 正方形板在 Mini 的可用高度下更窄；两字干在紧凑 0.9 字号会溢出槽位，
-    // Mini 里再收一档（0.7），保证所有符号都能放下。
-    const float stem_scale = view.compact() ? (view.mini ? 0.7f : 0.9f) : 1.0f;
+    // Mini 的正方形板还要给暗干带留边；两字干在紧凑 0.9 字号下会溢出槽位。
+    const float stem_scale =
+        view.compact() ? (view.mini ? 0.6f : 0.9f) : 1.0f;
 
     // inner 是 overlay：父 overlay 的 align_y 对所有子节点生效，不能给三个
     // 行分别指定 top/center/bottom。每行先包一层 fill 的 overlay，把行放在
@@ -697,7 +734,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                      symbol(id + ".deity", palace.deity.value_or(""),
                             symbol_role),
                      symbol(id + ".corner",
-                            view.ring_mode == RingMode::xuannv
+                            !view.mini && view.ring_mode == RingMode::xuannv
                                 ? chart.xuan_nv_corners[index]
                                 : std::string(),
                             "ypq.palace.corner"),
@@ -707,12 +744,13 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                                   number, palace.heaven_stem.value_or(""),
                                   symbol_role, palace.heaven_state,
                                   palace.heaven_state2,
-                                  !ghost && !view.compact() &&
-                                      view.show_life_stage,
+                                  !ghost && view.show_life_stage &&
+                                      (!view.compact() || view.mini),
                                   stem_color, stem_scale),
                      symbol(id + ".human",
-                            view.show_human_deity ? chart.human_deities[index]
-                                                  : std::string(),
+                            view.show_human_deity && !view.mini
+                                ? chart.human_deities[index]
+                                : std::string(),
                             "ypq.palace.minor",
                             ghost ? std::nullopt
                                   : std::optional<ui::ThemeColor>(
@@ -725,12 +763,13 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                                   number, palace.earth_stem.value_or(""),
                                   symbol_role, palace.earth_state,
                                   palace.earth_state2,
-                                  !ghost && !view.compact() &&
-                                      view.show_life_stage,
+                                  !ghost && view.show_life_stage &&
+                                      (!view.compact() || view.mini),
                                   stem_color, stem_scale),
                      symbol(id + ".earth_deity",
-                            view.show_earth_deity ? chart.earth_deities[index]
-                                                  : std::string(),
+                            view.show_earth_deity && !view.mini
+                                ? chart.earth_deities[index]
+                                : std::string(),
                             "ypq.palace.minor",
                             ghost ? std::nullopt
                                   : std::optional<ui::ThemeColor>(
@@ -785,7 +824,7 @@ std::string pan_summary(const ViewState &view, const qimen::ChartData &chart) {
     default:
         break;
     }
-    if (chart.outer_ring_mode.empty() || view.compact() ||
+    if (chart.outer_ring_mode.empty() || view.compact() || view.mini ||
         view.ring_mode == RingMode::none) {
         return {};
     }
@@ -834,11 +873,19 @@ Node make_tool_button(const ViewState &view, const std::string &id,
 // 盘面右侧的工具列：盘面工具 / 神将 / 八神·诀。显隐矩阵与 Qt 版一致。
 Node make_tool_column(const ViewState &view, const qimen::ChartData &chart) {
     Node tools = make_node("tools", Kind::column);
-    tools.layout.width = SizeSpec::fixed(Length::px(100.0f));
+    tools.layout.width =
+        SizeSpec::fixed(Length::px(view.mini ? 90.0f : 100.0f));
     tools.layout.height = SizeSpec::fill();
     tools.layout.align_y = Align::center;
     gap_px(tools, 5.0f);
     pad(tools, 4.0f, 8.0f, 4.0f, 8.0f);
+    if (view.mini) {
+        // Mini 只保留长生状态；外圈六模式与神将 / 八神 / 地八神 / 人八神
+        // 控件和它们的分组标题全部移除。
+        push(tools, make_tool_button(view, "ctl.tool.life", "长生状态",
+                                     view.show_life_stage, 78.0f));
+        return tools;
+    }
 
     const auto section = [&tools](const std::string &id, const char *text) {
         Node label = make_text(id, text, "ypq.section");
@@ -1180,13 +1227,15 @@ Node make_board_grid(const ViewState &view, const qimen::ChartData &chart) {
     grid.layout.columns = 3;
     gap_px(grid, palette::kBoardGap);
     // 盘外带：内层暗干带；有外圈（天门地户 / 穿壬十二位）时再加一层外圈带。
-    // 紧凑布局没有盘外带：外圈与暗干都让位给盘面。
+    // 普通紧凑布局没有盘外带；Mini 保留暗干带（马星也画在这层）但不要外圈。
     const bool has_ring =
-        chart.chuan_ren.has_value() || view.ring_mode != RingMode::none;
+        !view.mini &&
+        (chart.chuan_ren.has_value() || view.ring_mode != RingMode::none);
     const float band =
-        view.compact() ? 0.0f
-                       : palette::kBoardBand +
-                             (has_ring ? palette::kBoardRing : 0.0f);
+        view.mini ? palette::kBoardBand
+        : view.compact() ? 0.0f
+                         : palette::kBoardBand +
+                               (has_ring ? palette::kBoardRing : 0.0f);
     pad(grid, band, band, band, band);
     grid.style.fill = ui::ThemeColor::line;
     for (const int number : palette::palace_grid) {
@@ -1227,9 +1276,16 @@ Node make_center(const ViewState &view, const qimen::ChartData &chart) {
     board.layout.align_x = Align::center;
     push(board, make_board_grid(view, chart));
 
-    if (!view.compact()) {
+    if (!view.compact() || view.mini) {
         Node marks = make_leaf("board.marks", "ypq.board.marks");
-        fill_size(marks);
+        if (view.mini) {
+            // 与正方形 grid 同步：height fill + aspect 1，父 board 负责居中。
+            marks.layout.width = SizeSpec::hug();
+            marks.layout.height = SizeSpec::fill();
+            marks.layout.aspect = 1.0f;
+        } else {
+            fill_size(marks);
+        }
         // 盘外暗干 / 驿马是绘制层，不参与命中；点击应落到宫内符号或宫位。
         marks.hit_transparent = true;
         push(board, std::move(marks));

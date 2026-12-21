@@ -432,7 +432,8 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
                                 const qimen::ChartData &chart,
                                 const ViewState &view) {
     const bool has_ring =
-        chart.chuan_ren.has_value() || view.ring_mode != RingMode::none;
+        !view.mini &&
+        (chart.chuan_ren.has_value() || view.ring_mode != RingMode::none);
     const float ring = has_ring ? palette::kBoardRing : 0.0f;
     const float inner = palette::kBoardBand;
     const float band = ring + inner;

@@ -24,11 +24,11 @@ struct MiniModeContract {
     bool show_nav = false;
     bool show_side = false;
 
-    // 目标内容尺寸（逻辑像素）。900 是六个盘型在默认字体下、顶栏与信息区
-    // 都完整显示（节气等不被省略）的最小宽度；进入 Mini 时窗口收紧到该尺寸。
-    float width = 900.0f;
+    // 目标内容尺寸（逻辑像素）。Mini 下四柱与顶部信息可缩，节气行隐藏；
+    // 680x680 是紧凑窗口下盘面与单按钮工具列都能放下的尺寸。
+    float width = 680.0f;
     float height = 680.0f;
-    float min_width = 900.0f;
+    float min_width = 680.0f;
     float min_height = 680.0f;
 
     // 交互：双击中宫切换；右键菜单/命令接口也可以触发。
