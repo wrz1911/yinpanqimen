@@ -343,8 +343,8 @@
   专用旁路。
 - `sync` 每帧一次（可交互节点约 40 个）；`render.snapshot` 用 libliui examples 的
   `AgencyFrameSnapshot`（需要 `nlohmann_json`；PNG 还依赖 `libliui_image`）。
-- 未接：host-only 节点、事件订阅。（第 44 轮已接 `time.control`：LAP 开启后用
-  World 时间驱动动画；AT-SPI 由 host 自动投影。）
+- 已接 host-only 静态信息与事件订阅（第 46 轮）；`scripts/atspi_smoke.py` /
+  `scripts/lap_events.py` 分别验证 AT-SPI 投影与 `observe.subscribe` 通知。
 
 ---
 

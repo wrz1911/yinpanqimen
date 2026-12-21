@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，业务待后端（2026-12，第 45 轮：节点级缩放与文档同步）。前端不含排盘、规则、历史与持久化；接手清单见 [交接心得](docs/HANDOVER.md)。
+**阶段：** 界面完成，业务待后端（2026-12，第 46 轮：LAP host-only 与事件订阅验证）。前端不含排盘、规则、历史与持久化；接手清单见 [交接心得](docs/HANDOVER.md)。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -62,6 +62,8 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--screenshot PATH` | 捕获一帧写 PNG 后退出 |
 | `--quit-after-ms N` | 超时退出 |
 | `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（36 行 ok，含 13 项场景诊断） |
+| `scripts/lap_events.py` | LAP host-only 过滤与 observe.subscribe 通知冒烟 |
+| `scripts/atspi_smoke.py` | AT-SPI host-only 顶部信息 / 四柱冒烟 |
 | `--stats` | 逐帧打印 solve / draw / scroll 耗时与 rebuild 次数，退出时汇总 |
 | `--term "xing:任"` | 启动时直接打开一条术语释义（演示用） |
 | `--ring none\|tianmen\|xuannv\|year\|month\|day\|hour` | 外圈模式 |
@@ -230,8 +232,10 @@ struct Intent {
 - **图像**：`render.snapshot`（BGRA8 / PNG）。
 - 参考 `AgencyFrameSnapshot` 已在 libliui 侧增加 `frame_generation`；本仓库内的
   复制件已回填，缓存帧仍可能较请求滞后，视觉验证仍按"取两次 / 看观察状态"或比较代次处理。
-- 已接 `time.control`（World 时钟驱动动画：pause / step / resume / set_rate）与
-  AT-SPI（host 自动投影，没有可访问性总线时自动降级）；未接：host-only 节点、事件订阅。
+- 已接 `time.control`（World 时钟驱动动画：pause / step / resume / set_rate）、
+  AT-SPI（host 自动投影，没有可访问性总线时自动降级）、host-only 静态信息与事件订阅；
+  事件订阅由 `scripts/lap_events.py` 直接 socket 验证，AT-SPI 由
+  `scripts/atspi_smoke.py` 验证。
 
 ## 验证
 

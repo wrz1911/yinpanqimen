@@ -20,7 +20,7 @@
 | 验证 | 在用户当前 Wayland 会话里跑并截图 |
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
-| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -111,11 +111,22 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 
 ## 第 45 轮（节点级缩放与文档同步）
 
+- B-735 与采用记录见 [`docs/history/LIBLIUI-2026-12-21-NODE-SCALE.md`](docs/history/LIBLIUI-2026-12-21-NODE-SCALE.md)。
+
+## 第 46 轮（LAP host-only 与事件订阅验证）
+
+- `AgencyRuntime::sync` 把顶部信息（公历 / 农历 / 节气 / 局数 / 月将 / 旬首 /
+  值符 / 值使 / 马星 / 空亡）与四柱投影成 host-only label，名称包含值；
+  Agent snapshot / act / event 过滤，AT-SPI 可见。
+- `scripts/atspi_smoke.py` 用 GI Atspi 验证这些 label；`scripts/lap_events.py`
+  验证 host-only 不进入 snapshot，且 `observe.subscribe` 收到 `node.changed`。
+- 验证：AT-SPI smoke、LAP event smoke、selftest 36 行、lap_smoke 30 项通过。
+
 - libliui B-735 `Style::scale` / `scale_channel`；绘制围绕 box 中心缩放，布局/
   命中/World 不变，无效值报 `scale_invalid` 并回退 1。
 - 应用的 chip / 工具按钮 / 窗口按钮通过 `scale.press` 通道做 0.975 按压缩放。
 - 修正第 44 轮文档残留（README 阶段与旧计数、frame_generation 描述、DEVLOG
-  规模数字、HANDOVER 归档篇数）；history 采用记录 23 篇。
+  规模数字、HANDOVER 归档篇数）；第 46 轮后 history 采用记录 24 篇。
 
 ## 本项目踩过的坑
 

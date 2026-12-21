@@ -108,8 +108,8 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 4. **Mini 模式、设置面板**。界面还没画，需要前端先画，再接后端。
 5. **释义补全**。哪些键后端给不出内容，前端会显示"暂无释义"；玄女说明目前抄自
    Qt 项目。
-6. **LAP 未接项**：host-only 节点、事件订阅。（`time.control` 与 AT-SPI 已在第 44 轮
-   接入：World 时间驱动动画、AT-SPI 由 host 自动投影并带降级。）
+6. **LAP**：`time.control`、AT-SPI、host-only 静态信息与事件订阅均已接入；
+   host-only 与事件订阅由第 46 轮的两个 smoke 脚本验证。
 
 ## 5. libliui 侧：三个新接口（已提交 `be8f273`）
 
@@ -173,7 +173,7 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 |---|---|
 | [README.md](../README.md) | 界面结构、构建、接口、稳定节点 id、LAP、验证 |
 | [USAGE-NOTES.md](USAGE-NOTES.md) | 仍然有效的问题与结论（按轮次；已修条目在 history/） |
-| [history/README.md](history/README.md) | 已修条目、libliui B-703…B-735 采用记录（23 篇 + 总表 + 逐轮追加）、第 21–43 轮记录 |
+| [history/README.md](history/README.md) | 已修条目、libliui B-703…B-735 采用记录（24 篇 + 总表 + 逐轮追加）、第 21–43 轮记录 |
 | [DEVLOG.md](DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [FRAMEWORK-NOTES.md](FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
 | [AGENTS.md](../AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |
@@ -214,6 +214,17 @@ backdrop 模糊）、求解器自动动画时钟、任意字体家族 / 每 glyp
 - 应用按钮（chip / 工具按钮 / 窗口按钮）通过 `scale.press` 通道做 0.975 的
   按压缩放；`make_chip`、工具栏 ui chip 和按钮均接入。
 - 本轮同时修正第 44 轮文档残留（README 阶段与旧计数、frame_generation 描述、
-  DEVLOG 规模数字、HANDOVER 归档篇数）；history 采用记录增到 23 篇。
+  DEVLOG 规模数字、HANDOVER 归档篇数）；第 46 轮后 history 采用记录为 24 篇。
 - 验证：libliui `core.xun` / `core.xun_json` / `core.xun_draw`；应用
   `--selftest` 36 行 ok（13 项场景诊断）、`lap_smoke.py` 30 项 PASS。
+
+## 11. 第 46 轮交接（2026-12-21，LAP host-only 与事件订阅）
+
+- `AgencyRuntime::sync` 新增 host-only label：顶部左侧五条、右侧五条与四柱；
+  名称包含值，description 标“顶部信息”或“四柱”；Agent 的 snapshot / act /
+  event 过滤，AT-SPI 可见。
+- 新增 `scripts/atspi_smoke.py`（GI Atspi）与 `scripts/lap_events.py`（直接
+  socket 保留通知流）；后者验证 host-only 不进入 Agent 快照，并等待
+  `observe.subscribe` 的 `node.changed` 通知。
+- 验证：AT-SPI host-only smoke 通过，LAP event smoke 通过，默认 selftest
+  36 行 ok，lap_smoke 30 项 PASS。

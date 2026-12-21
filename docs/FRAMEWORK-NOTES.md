@@ -75,7 +75,8 @@
   `input.inject`、`render.snapshot`；`scripts/lap_smoke.py` 30 项 PASS。
   `time.control` 驱动应用动画时钟（LAP 开启后动画用 World 时间；暂停时由宿主
   step 要帧）；AT-SPI 由 host 自动投影（无总线时自动降级）。
-- **未接**：host-only 节点、事件订阅。
+- **已接**：host-only 静态信息（顶部信息 / 四柱）与事件订阅；host-only 过滤与
+  `observe.subscribe` 通知由 `atspi_smoke.py` / `lap_events.py` 验证。
 - **文档已写清**：action handler 返回前同步 World、`time.control` 只驱动 World
   时间、缓存帧不保证是请求瞬间帧。本应用的 `src/agency_frame_snapshot.hpp` 已回填
   参考 provider 的 `frame_generation`，快照仍按旧办法（或比较代次）验证。
@@ -118,7 +119,7 @@
 | Mini 模式、设置面板 | 界面未画，画完再接后端 |
 | ui 控件 | 只接了 `button` / `chip` 两个（四个功能按钮已统一为 ui chip），其余仍走 Scene 风格 |
 | headless 布局回归 | golden JSON（固定 Scene + viewport → box / 诊断），不开窗口就能回归 |
-| LAP 宿主侧 | host-only 节点、事件订阅 |
+| LAP 宿主侧 | host-only 静态信息与事件订阅已在第 46 轮接入 |
 
 **已经做了（只列，不再算缺口）**：六种盘型与九宫、顶部信息区、盘外带、术语释义与
 宫位详解、心盘布盘编辑器、三宫通气、长生注音、天门地户 / 玄女 / 神将外圈、金口诀、

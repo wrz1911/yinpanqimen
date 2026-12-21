@@ -1,5 +1,6 @@
 #include "agency.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -361,6 +362,39 @@ void AgencyRuntime::sync(const xun::Plan &plan, const ViewState &view,
     set_node("chart.summary", "yinpanqimen", "label", "盘面摘要", "", summary_,
              xun::Box{}, 0, {});
     seen.insert("chart.summary");
+
+    // 只给 AT-SPI 的静态信息：Agent 的 snapshot / 事件过滤 host-only 节点。
+    // 顶部信息区本来就不参与交互，放这里既补无障碍语义，也不增加 Agent 噪声。
+    const auto host_label = [&](const std::string &id,
+                                const std::string &name,
+                                const std::string &value,
+                                const std::string &description) {
+        const xun::SolvedNode *node = xun::find_node(plan.root, id);
+        if (node == nullptr) {
+            return;
+        }
+        const std::string accessible_name =
+            value.empty() ? name : name + " " + value;
+        set_node(id, "yinpanqimen", "label", accessible_name, description, value,
+                 node->box, LIBLIUI_AGENCY_NODE_HOST_ONLY, {});
+        seen.insert(id);
+    };
+    host_label("top.left.solar", "公历", chart.solar_text, "顶部信息");
+    host_label("top.left.lunar", "农历", chart.lunar_text_full, "顶部信息");
+    host_label("top.left.jieqi", "节气", chart.jie_qi_text, "顶部信息");
+    host_label("top.left.ju", "局数", chart.ju_label(), "顶部信息");
+    host_label("top.left.yuejiang", "月将", chart.moon_general, "顶部信息");
+    host_label("top.right.xunshou", "旬首", chart.xun_shou, "顶部信息");
+    host_label("top.right.zhifu", "值符", chart.zhi_fu, "顶部信息");
+    host_label("top.right.zhishi", "值使", chart.zhi_shi, "顶部信息");
+    host_label("top.right.maxing", "马星", chart.ma_xing, "顶部信息");
+    host_label("top.right.kongwang", "空亡", chart.kong_wang, "顶部信息");
+    const std::size_t pillar_count =
+        std::min(chart.pillar_labels.size(), chart.pillars.size());
+    for (std::size_t index = 0; index < pillar_count; ++index) {
+        host_label("top.pillar." + std::to_string(index),
+                   chart.pillar_labels[index], chart.pillars[index], "四柱");
+    }
 
     const std::string current_pan =
         "nav.pan." + std::string(qimen::pan_type_save_mode(chart.pan_type));
