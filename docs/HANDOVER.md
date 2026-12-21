@@ -15,7 +15,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 |---|---|
 | 界面 | 六种盘型、顶部信息区、九宫、盘外带、工具列、右栏卡片、术语弹层、心盘布盘编辑器、移星换斗、命理与穿壬参数、主题切换、圆角窗口与外框阴影——都画完了 |
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停、按压、选中、弹层进出场都有过渡 |
-| 验证 | `--selftest` 34 行 ok（含 11 项场景诊断）、`scripts/lap_smoke.py` 30 项、headless 性能基准、`--stats` 逐帧耗时 |
+| 验证 | `--selftest` 36 行 ok（含 13 项场景诊断）、`scripts/lap_smoke.py` 30 项、headless 性能基准、`--stats` 逐帧耗时 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则、历史、持久化都在后端 |
 | 后端待办 | 存盘 / 导出 / 历史、请求参数持久化、命理流月流日下钻、（需要先画界面的）Mini 模式与设置面板、释义补全 |
 | libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–43 轮采用 B-703…B-734，逐轮记录在 [history/](history/README.md) |
@@ -107,7 +107,8 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 4. **Mini 模式、设置面板**。界面还没画，需要前端先画，再接后端。
 5. **释义补全**。哪些键后端给不出内容，前端会显示"暂无释义"；玄女说明目前抄自
    Qt 项目。
-6. **LAP 未接项**：`time.control`、AT-SPI、host-only 节点、事件订阅。
+6. **LAP 未接项**：host-only 节点、事件订阅。（`time.control` 与 AT-SPI 已在第 44 轮
+   接入：World 时间驱动动画、AT-SPI 由 host 自动投影并带降级。）
 
 ## 5. libliui 侧：三个新接口（已提交 `be8f273`）
 

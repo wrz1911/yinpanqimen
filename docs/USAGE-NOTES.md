@@ -18,14 +18,7 @@
 
 ## A. 巽为风（`include/libliui/xun.hpp`）
 
-### X-07 小窗口诊断刷屏（已验证，未解决；B-711/B-713 已提供字号能力，未采用）
-
-- **现象**：1440×640 下一次报 80 条 `row children exceed available height`
-  （`board.palace.N.rowM`）。符号字号固定（`TextRole::display`），宫格变矮就溢出。
-- **建议**：诊断分级/聚合（同码同节点折叠）；考虑"文字随容器缩放"的约束或
-  `min_font_size` 钳制。
-
-### X-10 没有过渡 / 动画原语（已验证；部分已修）
+### X-10 没有过渡 / 动画原语（已验证；已修，只剩自动时钟）
 
 - 原状：状态切换是瞬时的；hover / 选中 / 盘型切换的过渡要应用自己写帧泵。
 - 现在：曲线 / 弹簧 / `AnimatedValue`、`Style` ColorMix 与 Scene 动画值通道都有
@@ -155,7 +148,8 @@
   `column children exceed available height (need 54, have 50)`。
 - **处理**：暗干带 26 → 22px、宫内上下 padding 10 → 6px，外圈 56 → 44px。
 - **根因**：字号固定（`TextRole::display` + `micro`），宫格变小只能挤 padding。
-  这是 X-06 / X-07（没有按容器缩放的字号）的直接后果——功能每加一层就要重新
+  这是 X-06 / X-07（没有按容器缩放的字号）的直接后果（第 44 轮已缓解：紧凑布局
+  两字干 `text_scale = 0.9`、缩略图 Fill + aspect）——功能每加一层就要重新
   配一次预算。
 
 ### P-08 竖排外圈位放不下五个字（已验证，有损）
@@ -349,8 +343,8 @@
   专用旁路。
 - `sync` 每帧一次（可交互节点约 40 个）；`render.snapshot` 用 libliui examples 的
   `AgencyFrameSnapshot`（需要 `nlohmann_json`；PNG 还依赖 `libliui_image`）。
-- 未接：`time.control`（动画仍用 `steady_clock`，暂停 World 不会冻结动画）、
-  AT-SPI 投影、host-only 节点、事件订阅。
+- 未接：host-only 节点、事件订阅。（第 44 轮已接 `time.control`：LAP 开启后用
+  World 时间驱动动画；AT-SPI 由 host 自动投影。）
 
 ---
 
@@ -365,8 +359,9 @@
   滞后一拍，"关掉三个开关"那张实际是上一步的时神将。
 - **处理**：验证视觉变化要连续 capture 两次（或先看 `observe.snapshot` 的状态，
   再用第二张图确认）。这与 LLM-NATIVE 文档里"轮询到帧变化"是同一件事。
-- **第 21 轮补充**：参考 provider 增加 `frame_generation`（B-714），可比较两次
-  捕获是否换了代次；本应用复制的 helper 尚未回填，所以仍需按旧办法验证。
+- **第 44 轮**：本应用的 `src/agency_frame_snapshot.hpp` 已回填 `frame_generation`
+  （B-714）：`render.snapshot` 的结果里带代次，可比两次捕获是否换了帧。捕获仍是
+  "上一帧"，验证视觉变化依旧建议按旧办法（或比较代次）。
 
 ### P-34 开关状态要投影到 World（已验证）
 
@@ -577,7 +572,7 @@
   图形会话变量没继承时自动探测。
 - `./build/yinpanqimen --stats`：逐帧打印 solve / draw / scroll 与 rebuild 次数，退出时汇总。
 - `./build/yinpanqimen_probe bench`：headless 性能基准。
-- `./build/yinpanqimen --selftest`：34 行 ok（含 11 项场景诊断）。
+- `./build/yinpanqimen --selftest`：36 行 ok（含 13 项场景诊断）。
 
 ### P-49 底色填充也要用圆角（已验证）
 

@@ -95,6 +95,20 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   不再单独 solve / draw（见 `src/scene.hpp`）。
 - `hit_transparent` 已用于 `board.marks` / `board.fade`；几何命中兜底已删除。
 
+## 第 44 轮（因能力补齐而解锁的项）
+
+- 小窗口字号：紧凑布局两字干 `Style::text_scale = 0.9`；缩略图 `Fill + aspect = 1`；
+  1100×720 / 1024×680 诊断归零（selftest 诊断矩阵也覆盖这两档）。
+- 胶囊悬停：`Style::fill_mix` + `amount_channel`（hug 宽度下也能过渡）。
+- 盘型切换交叉淡化：旧盘（旋转后的显示盘）建一份 `board.prev.*` 副本，全树
+  `hit_transparent`、id 前缀不参与命中与 World 投影，上层 `opacity_channel = "board.crossfade"`
+  从 1 降到 0（约 250 ms）；截图 / 自测模式不触发。
+- 工具栏四个功能按钮统一为 `Kind::ui` chip（主题 / 存盘 / 导出 / 历史）。
+- LAP：`time.control` 驱动应用动画时钟（LAP 开启后用 World 时间 + 偏移保持连续；
+  暂停时靠宿主 step 要帧）；`atspi_application_name` 交给 host 自动投影（无总线降级）；
+  `src/agency_frame_snapshot.hpp` 回填 `frame_generation`。
+- 仍做不了的：弹层毛玻璃（无 backdrop 模糊）、节点级缩放、自动动画时钟、任意字体家族。
+
 ## 本项目踩过的坑
 
 1. ~~**`board.marks` 挡住命中**~~（已修，B-703）：盘外暗干 / 驿马 leaf 覆盖整个
@@ -108,9 +122,9 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 5. ~~**grid 底色会染到 padding**~~（B-724 已修：`grid.style.fill` 只画内容盒）；盘外带
    仍由 marks leaf 画。
 6. **宫格圆角会让格线断开**：`gap=1` + 圆角只留下交叉点小圆点；宫格用直角。
-7. **窗口太矮时宫内文字溢出**（字号固定）：设了 `set_min_size(1024, 680)`。巽为风
-   现在有 `Style::text_scale`（B-711）和高度有界的 `Layout::shrink_text`（B-713），
-   本项目尚未接入；不能据此删掉最小尺寸。
+7. **窗口太矮时宫内文字溢出**（字号固定）：设了 `set_min_size(1024, 680)`。第 44 轮
+   起紧凑布局里两字干用 `Style::text_scale = 0.9`、缩略图改用 Fill + aspect 1，
+   1100×720 与 1024×680 诊断归零；`Layout::shrink_text` 仍未接入，最小尺寸未动。
 
 ## libqimen 要点
 
@@ -133,7 +147,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 逐轮遇到的问题（现象 / 复现 / 定位 / 建议 / 本项目处理）见
 [`docs/USAGE-NOTES.md`](docs/USAGE-NOTES.md)。后端从
 [`docs/HANDOVER.md`](docs/HANDOVER.md) 接手。验证与复现工具：
-`./build/yinpanqimen --selftest`（34 行 ok，含 11 项场景诊断）、`python3 scripts/lap_smoke.py`
+`./build/yinpanqimen --selftest`（36 行 ok，含 13 项场景诊断）、`python3 scripts/lap_smoke.py`
 （30 项 LAP 断言）、`./build/yinpanqimen_probe [fill|align|app|terms|bench]`、
 `./build/yinpanqimen --stats`。
 

@@ -73,11 +73,12 @@
 
 - **已接**：稳定 id → World 节点（67 个，随视图变化）、`invoke` action、8 个 command、
   `input.inject`、`render.snapshot`；`scripts/lap_smoke.py` 30 项 PASS。
-- **未接**：`time.control`（应用动画仍用 `steady_clock`）、AT-SPI、host-only 节点、
-  事件订阅。这是宿主/应用侧待接，不是巽为风节点布局问题。
+  `time.control` 驱动应用动画时钟（LAP 开启后动画用 World 时间；暂停时由宿主
+  step 要帧）；AT-SPI 由 host 自动投影（无总线时自动降级）。
+- **未接**：host-only 节点、事件订阅。
 - **文档已写清**：action handler 返回前同步 World、`time.control` 只驱动 World
-  时间、缓存帧不保证是请求瞬间帧。参考 provider 有 `frame_generation`；本应用
-  复制的那份 `src/agency_frame_snapshot.hpp` 还没有回填，快照仍需按旧办法双重验证。
+  时间、缓存帧不保证是请求瞬间帧。本应用的 `src/agency_frame_snapshot.hpp` 已回填
+  参考 provider 的 `frame_generation`，快照仍按旧办法（或比较代次）验证。
 
 ## 三、巽为风
 
@@ -100,10 +101,8 @@
    `text_scale`、ColorMix、rich runs 已提供。视觉自由仍主要靠 leaf。
 2. **自动动画时钟没有**（已验证）：Scene 通道（B-730 / B-731）有了，值仍由宿主每帧
    推进（`scene.advance(dt)` + 自己算曲线），没有求解器自己走时钟的入口。
-3. **hug 宽度的节点里放不了 Fill 反馈层**（已验证）：宽度随文字的胶囊只能即时悬停，
-   铺满的反馈背景要求父轴有界。
-4. **诊断会刷屏**（已验证）：小窗口下几十条 warning，缺少分级与聚合。
-5. **未验证**：`xun_json` 的 `run_tool` headless 流程（本应用一直直接用 C++）。
+3. **诊断会刷屏**（已验证）：小窗口下几十条 warning，缺少分级与聚合。
+4. **未验证**：`xun_json` 的 `run_tool` headless 流程（本应用一直直接用 C++）。
 
 ## 四、从前端角度还缺什么
 
@@ -115,11 +114,11 @@
 |---|---|
 | 年 / 月 / 日 / 时 / 分下拉 | 目前只有 ‹ › 步进器与"此刻" |
 | 寄宫第二字编辑 | 心盘编辑器只编第一字 |
-| 字号自适应 | `Style::text_scale` / `Layout::shrink_text` 已有，前端没接；最小尺寸仍是 1024×680（X-07） |
+| 字号自适应（`shrink_text`） | `Style::text_scale` 已在紧凑布局里用（两字干 0.9）；`Layout::shrink_text` 仍未接，最小尺寸仍是 1024×680 |
 | Mini 模式、设置面板 | 界面未画，画完再接后端 |
-| ui 控件 | 只接了 `button` / `chip` 两个（存盘、历史），其余仍走 Scene 风格；工具栏四个功能按钮**外观还不一致**（存盘 = ui chip、历史 = ui button、主题 / 导出 = Scene chip），待统一 |
+| ui 控件 | 只接了 `button` / `chip` 两个（四个功能按钮已统一为 ui chip），其余仍走 Scene 风格 |
 | headless 布局回归 | golden JSON（固定 Scene + viewport → box / 诊断），不开窗口就能回归 |
-| LAP 宿主侧 | `time.control`、AT-SPI、host-only 节点、事件订阅；参考 provider 的 `frame_generation` 未回填到本应用的副本 |
+| LAP 宿主侧 | host-only 节点、事件订阅 |
 
 **已经做了（只列，不再算缺口）**：六种盘型与九宫、顶部信息区、盘外带、术语释义与
 宫位详解、心盘布盘编辑器、三宫通气、长生注音、天门地户 / 玄女 / 神将外圈、金口诀、
@@ -132,8 +131,8 @@
 | 缺口 | 影响 |
 |---|---|
 | 自动动画时钟 | 通道值仍由宿主推进；没有"求解器自己走时钟"的入口 |
-| hug 宽度节点放不了 Fill 子节点 | 文字宽度自适应的胶囊做不了铺满的悬停反馈 |
 | 任意字体家族 / 每 glyph face | 只有 default / alternate 两个角色 |
+| 毛玻璃 / 节点级变换 | 没有 backdrop 模糊、没有节点缩放（按压缩放做不了） |
 
 ### C. 需要后端补的
 
@@ -149,5 +148,7 @@
 
 `xun_json` 工具面（一直直接用 C++）、触屏 / 数位板输入、scale ≠ 1.5 的会话、
 真实 IME、最小化 / 拖动 / 窗口菜单、ASan/UBSan 未重测。
+（第 44 轮起 `LayoutCache` / solve 耗时、LAP `time.control`、AT-SPI、交叉淡化与
+小窗口诊断已在默认会话验证。）
 （`LayoutCache` 与 solve 耗时已在第 19 轮补测：P-55；LAP 第 11 轮接入、第 19 轮
 冒烟、第 43 轮复验 30 项 PASS。）

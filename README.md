@@ -61,7 +61,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--size WxH` | 窗口逻辑尺寸（默认 1440×900，最小 1024×680；窄于 1180 进入紧凑布局） |
 | `--screenshot PATH` | 捕获一帧写 PNG 后退出 |
 | `--quit-after-ms N` | 超时退出 |
-| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（34 行 ok，含 11 项场景诊断） |
+| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（36 行 ok，含 13 项场景诊断） |
 | `--stats` | 逐帧打印 solve / draw / scroll 耗时与 rebuild 次数，退出时汇总 |
 | `--term "xing:任"` | 启动时直接打开一条术语释义（演示用） |
 | `--ring none\|tianmen\|xuannv\|year\|month\|day\|hour` | 外圈模式 |
@@ -230,7 +230,8 @@ struct Intent {
 - **图像**：`render.snapshot`（BGRA8 / PNG）。
 - 参考 `AgencyFrameSnapshot` 已在 libliui 侧增加 `frame_generation`；本仓库内的
   复制件尚未回填，缓存帧仍可能较请求滞后，视觉验证仍按"取两次 / 看观察状态"处理。
-- 未接：`time.control`、AT-SPI、host-only 节点、事件订阅。
+- 已接 `time.control`（World 时钟驱动动画：pause / step / resume / set_rate）与
+  AT-SPI（host 自动投影，没有可访问性总线时自动降级）；未接：host-only 节点、事件订阅。
 
 ## 验证
 
@@ -258,14 +259,16 @@ p90 2.2 ms（通道化前 3.1 / 3.8 ms）；静态帧 solve 0.4–0.5 ms；首�
   用 `--font-*` 在应用级选择，盘面角色用 alternate 按节点切换（只有
   default/alternate 两个角色）。颜色/度量可用 `Theme::with_color` /
   `with_metric` 覆盖，主题文件可覆盖；阴影 / 渐变由 custom leaf 用 Canvas 画。
-- 盘面符号字号仍由 `TextRole` 固定；巽为风已提供 `text_scale` / `shrink_text`，
-  本应用尚未接入，最小尺寸仍为 1024×680。
+- 盘面符号字号：紧凑布局里两字干用 `Style::text_scale = 0.9` 缩小，缩略图用
+  `Fill + aspect = 1`（不再固定 56px），1100×720 与 1024×680 诊断都已归零；
+  `Layout::shrink_text` 仍未接入，最小尺寸仍为 1024×680。
 - 外圈竖排位只有 44px 高，五个字放不下，竖排时取前 3 字（月将全名 / 天将 + 地支）；
   完整的十二位文本仍在右栏卡片里。
 - 过渡：曲线 / 弹簧、`Style` 颜色插值与 Scene 动画值通道都已采用（B-715…B-731、
-  第 43 轮）；纯动画帧只推进通道并重新 solve，不重建 Scene。仍没有求解器自动
-  时钟（通道值由宿主每帧推进）；宽度随文字的胶囊按钮没有悬停过渡（hug 宽度放
-  不下 Fill 反馈层）；盘型切换没有交叉淡化；弹层没有毛玻璃。
+  第 43 轮）；纯动画帧只推进通道并重新 solve，不重建 Scene；胶囊按钮的悬停底色
+  用 `fill_mix` + amount_channel；盘型切换是旧盘上层淡出的交叉淡化（约 250 ms）。
+  仍没有求解器自动时钟（通道值由宿主每帧推进）；弹层没有毛玻璃；没有节点级缩放
+  （按压缩放做不了，字号只有 `text_scale`）。
 - 最小化、标题栏拖动、窗口菜单走的是与已验证按钮相同的代码路径，但没有自动化验证。
 - 只在 scale 1.5 的 Wayland 会话里验证过；触屏 / 平板输入与真实 IME 未验证。
 

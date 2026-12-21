@@ -204,6 +204,7 @@ bool AgencyRuntime::start(const std::string &socket, AgencyHooks hooks) {
     host.app_version = "0.1";
     host.mode = LIBLIUI_AGENCY_MODE_LIVE;
     host.server = &server;
+    host.atspi_application_name = "yinpanqimen";
 
     if (libliui_agency_host_create(&host, &host_) != LIBLIUI_RESULT_OK ||
         host_ == nullptr) {
@@ -262,9 +263,39 @@ void AgencyRuntime::stop() {
     projected_.clear();
 }
 
+bool AgencyRuntime::atspi_available() const {
+    return host_ != nullptr && libliui_agency_host_atspi_available(host_);
+}
+
+bool AgencyRuntime::world_paused() const {
+    return world_ == nullptr || libliui_agency_world_is_paused(world_) != 0;
+}
+
+void AgencyRuntime::set_animating(bool animating) { animating_ = animating; }
+
+double AgencyRuntime::world_seconds() const {
+    if (world_ == nullptr) {
+        return 0.0;
+    }
+    return libliui_agency_world_time(world_) / 1000.0;
+}
+
 void AgencyRuntime::tick() {
-    if (host_ != nullptr) {
-        (void)libliui_agency_host_tick(host_);
+    if (host_ == nullptr) {
+        return;
+    }
+    const double before = libliui_agency_world_time(world_);
+    const int paused_before = libliui_agency_world_is_paused(world_);
+    (void)libliui_agency_host_tick(host_);
+    // time.control 推进了 World 时间（或切换了暂停）：还有动画在跑就要一帧让
+    // 它跟上；暂停 / 恢复本身也要一帧刷新画面。
+    const bool time_moved = libliui_agency_world_time(world_) != before;
+    const bool paused_toggled =
+        libliui_agency_world_is_paused(world_) != paused_before;
+    if ((time_moved && animating_) || paused_toggled) {
+        if (hooks_.request_frame) {
+            hooks_.request_frame();
+        }
     }
 }
 

@@ -112,6 +112,10 @@ struct ViewState {
     // 盘面淡入：0 → 1；盘型 / 时间 / 局数变化后从 0 重放。
     float board_fade = 1.0f;
 
+    // 盘型切换交叉淡化：旧盘（旋转后的显示盘）叠在新盘上，透明度 1 → 0。
+    std::optional<qimen::ChartData> previous_display;
+    float crossfade = 0.0f;
+
     // 窗口内容宽度（逻辑像素）。窄于 1180 时进入紧凑布局。
     float viewport_width = 1440.0f;
 

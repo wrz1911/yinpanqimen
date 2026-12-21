@@ -58,6 +58,18 @@ public:
     // UI 线程 tick：推进 World 时间、轮询 server。
     void tick();
 
+    // World 时间（秒）：LAP time.control 的 pause / step / rate 驱动它；未启动时
+    // 返回 0。应用把它当动画时钟，暂停时过渡也会停。
+    [[nodiscard]] double world_seconds() const;
+
+    // AT-SPI 投影是否真的起来了（没有可访问性总线时为 false，不影响其它功能）。
+    [[nodiscard]] bool atspi_available() const;
+
+    // World 时钟是否暂停 / 当前帧是否还有动画在跑。暂停时由宿主自己按需要帧
+    // （time.control 的 step 推进 World 时间后由 tick 要一帧），避免空转。
+    [[nodiscard]] bool world_paused() const;
+    void set_animating(bool animating);
+
     // render.snapshot：宿主在 frame 回调里问是否需要一帧，捕获后交回来。
     [[nodiscard]] bool take_want();
     void mark_wanted();
@@ -89,6 +101,7 @@ private:
 
     std::deque<std::string> strings_; // set_node 期间保持 c_str 稳定
     std::unordered_set<std::string> projected_;
+    bool animating_ = false;
     std::uint64_t command_token_ = 0;
     std::string summary_;            // chart.summary 命令的返回
     int selected_palace_hint_ = 0;   // palace.select 0 = 取消当前选中

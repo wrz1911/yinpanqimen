@@ -194,6 +194,9 @@ inline std::string interactive_id(std::string_view id) {
     if (id.starts_with("popup.")) {
         return {};
     }
+    if (prefix(id, "board.prev.")) {
+        return {}; // 交叉淡化用的旧盘副本，不参与命中与 World 投影。
+    }
     if (prefix(id, "board.palace.")) {
         std::size_t end = kPalacePrefix;
         while (end < id.size() && id[end] >= '0' && id[end] <= '9') {

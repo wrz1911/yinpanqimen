@@ -555,6 +555,8 @@ int main(int argc, char **argv) {
 
     QimenChartSource source;
     QimenTermSource terms;
+    // LAP：World 节点投影 + action / command / input + render.snapshot。
+    AgencyRuntime agency;
     std::optional<qimen::ChartData> chart;
     xun::Scene scene;
     std::uint64_t rebuild_count = 0;
@@ -567,11 +569,20 @@ int main(int argc, char **argv) {
     selftest.enabled = options.selftest;
     int selftest_birth_year = 0;
 
-    // 动画时钟：弹簧按真实时间推进，盘面淡入按时间曲线重放。
+    // 动画时钟：弹簧按真实时间推进，盘面淡入按时间曲线重放。LAP 开启后用
+    // World 时间（time.control 的 pause / step / rate 才能驱动动画），加偏移
+    // 保持与开启前的单调时钟连续。
     using Clock = std::chrono::steady_clock;
     const Clock::time_point boot = Clock::now();
     const auto seconds = [&boot]() {
         return std::chrono::duration<double>(Clock::now() - boot).count();
+    };
+    double clock_offset = 0.0;
+    const auto clock_now = [&]() {
+        if (agency.active()) {
+            return agency.world_seconds() + clock_offset;
+        }
+        return seconds();
     };
     double last_frame_time = 0.0;
     double board_fade_start = -1.0;
@@ -627,12 +638,25 @@ int main(int argc, char **argv) {
                              fetched.error().c_str());
                 return;
             }
+            // 盘面内容换了：有旧盘且允许动画时做交叉淡化（旧盘叠在上层淡出）；
+            // 首次取数或截图 / 自测模式仍按原来的淡入处理（截图直接到位）。
+            const bool allow_transition =
+                options.screenshot.empty() && !options.selftest;
+            if (allow_transition && chart) {
+                view.previous_display =
+                    palette::rotated_chart(*chart, view.rotation);
+                view.crossfade = 1.0f;
+                view.board_fade = 1.0f;
+                board_fade_start = -1.0;
+            } else {
+                view.previous_display.reset();
+                view.crossfade = 0.0f;
+                if (allow_transition) {
+                    board_fade_start = clock_now();
+                }
+            }
             chart = *fetched;
             fetched_key = key;
-            // 盘面内容换了：重放淡入（截图 / 自测模式直接到位）。
-            if (options.screenshot.empty() && !options.selftest) {
-                board_fade_start = seconds();
-            }
             std::fprintf(stderr, "chart: %s %s %s\n", chart->solar_text.c_str(),
                          chart->ju_label().c_str(),
                          qimen::pan_type_display_name(chart->pan_type).data());
@@ -688,6 +712,22 @@ int main(int argc, char **argv) {
         };
         popup.term_fade = 1.0f;
         check_state(popup, "术语弹层");
+        // 小窗口：字号收缩（text_scale）与缩略图 aspect 之后，紧凑与最小尺寸
+        // 也不应再有溢出诊断。
+        for (const auto &[width, height] :
+             {std::pair{1100.0f, 720.0f}, std::pair{1024.0f, 680.0f}}) {
+            ViewState sized = view;
+            sized.viewport_width = width;
+            xun::Scene check_scene = build_scene(sized, *chart);
+            seed_scene_channels(check_scene);
+            const auto solved =
+                engine->solve(*theme, check_scene, xun::Viewport{width, height});
+            selftest.expect(solved.has_value() &&
+                                solved->diagnostics.empty(),
+                            "场景诊断: " +
+                                std::to_string(static_cast<int>(width)) + "x" +
+                                std::to_string(static_cast<int>(height)));
+        }
     }
 
     // 演示用 mock 控制器：只改 ViewState，不含业务。
@@ -940,7 +980,7 @@ int main(int argc, char **argv) {
             view.term_fade = 1.0f;
             if (animate) {
                 view.term_fade = 0.0f;
-                term_fade_start = seconds();
+                term_fade_start = clock_now();
             }
             rebuild();
             break;
@@ -948,7 +988,7 @@ int main(int argc, char **argv) {
         case Intent::Kind::dismiss_term:
             if (view.term && animate) {
                 view.term_closing = true;
-                term_fade_start = seconds();
+                term_fade_start = clock_now();
             } else {
                 view.term.reset();
             }
@@ -1172,8 +1212,6 @@ int main(int argc, char **argv) {
         }
     };
 
-    // LAP：World 节点投影 + action / command / input + render.snapshot。
-    AgencyRuntime agency;
     xun::Viewport last_viewport{1440.0f, 900.0f};
 
 
@@ -1235,7 +1273,7 @@ int main(int argc, char **argv) {
             }
         }
 
-        const double now = seconds();
+        const double now = clock_now();
         const double dt =
             std::min(0.1, std::max(0.0, now - last_frame_time));
         last_frame_time = now;
@@ -1389,6 +1427,26 @@ int main(int argc, char **argv) {
             scene.animations.try_emplace("side.scroll").first->second.snap(
                 view.side_scroll);
         }
+        if (view.crossfade > 0.0f) {
+            if (animate) {
+                view.crossfade =
+                    std::max(0.0f, view.crossfade -
+                                       static_cast<float>(dt /
+                                                          motion::pace::glide));
+                if (view.crossfade <= 0.0f) {
+                    view.crossfade = 0.0f;
+                    view.previous_display.reset();
+                    needs_rebuild = true;
+                } else {
+                    animating = true;
+                }
+            } else {
+                view.crossfade = 0.0f;
+                view.previous_display.reset();
+            }
+        }
+        scene.animations.try_emplace("board.crossfade")
+            .first->second.snap(view.crossfade);
         if (board_fade_start >= 0.0) {
             const double t = (now - board_fade_start) / motion::pace::arrive;
             if (t >= 1.0) {
@@ -1411,7 +1469,13 @@ int main(int argc, char **argv) {
             ++needs_rebuild_count;
             rebuild();
         }
-        if (animating && window) {
+        if (agency.active()) {
+            agency.set_animating(animating);
+        }
+        // World 时钟暂停时不在帧里自循环（dt=0 会让弹簧永远不收敛），
+        // 由宿主 tick 在 time.control step 时按需要帧。
+        if (animating && window &&
+            !(agency.active() && agency.world_paused())) {
             (void)window->request_frame();
         }
 
@@ -2061,6 +2125,8 @@ int main(int argc, char **argv) {
             std::fprintf(stderr, "Agency 启动失败\n");
             return 1;
         }
+        // 从单调时钟切到 World 时间：加偏移保持连续，World 暂停时动画也停。
+        clock_offset = seconds() - agency.world_seconds();
         agency_pump.emplace([&application, &agency, agency_tick](
                                 std::stop_token stop) {
             while (!stop.stop_requested()) {
@@ -2068,7 +2134,8 @@ int main(int argc, char **argv) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(16));
             }
         });
-        std::fprintf(stderr, "agency: %s\n", options.agency.c_str());
+        std::fprintf(stderr, "agency: %s (atspi=%s)\n", options.agency.c_str(),
+                     agency.atspi_available() ? "available" : "unavailable");
     }
     (void)window->set_app_id("yinpanqimen");
     (void)window->request_frame();

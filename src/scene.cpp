@@ -445,7 +445,8 @@ Node symbol(const std::string &id, const std::string &text, const char *role,
 Node stem_symbols(const std::string &id, int palace, const std::string &text,
                   const char *role, qimen::SiHai first_state,
                   qimen::SiHai second_state, bool with_stage,
-                  std::optional<ui::ThemeColor> uniform_color = std::nullopt) {
+                  std::optional<ui::ThemeColor> uniform_color = std::nullopt,
+                  float text_scale = 1.0f) {
     Node column = make_node(id, Kind::column);
     hug_size(column);
     gap_px(column, 1.0f);
@@ -472,8 +473,12 @@ Node stem_symbols(const std::string &id, int palace, const std::string &text,
                           : (state != qimen::SiHai::None
                                  ? ui::ThemeColor::danger
                                  : palette::wuxing_color(ch));
-        push(row, symbol(id + ".chars." + std::to_string(index), ch,
-                         role, color));
+        Node ch_node = symbol(id + ".chars." + std::to_string(index), ch,
+                              role, color);
+        if (text_scale != 1.0f) {
+            ch_node.style.text_scale = text_scale;
+        }
+        push(row, std::move(ch_node));
     }
     push(column, std::move(row));
     return column;
@@ -621,7 +626,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                                   palace.heaven_state2,
                                   !ghost && !view.compact() &&
                                       view.show_life_stage,
-                                  stem_color),
+                                  stem_color, view.compact() ? 0.9f : 1.0f),
                      symbol(id + ".human",
                             view.show_human_deity ? chart.human_deities[index]
                                                   : std::string(),
@@ -636,7 +641,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                                   palace.earth_state2,
                                   !ghost && !view.compact() &&
                                       view.show_life_stage,
-                                  stem_color),
+                                  stem_color, view.compact() ? 0.9f : 1.0f),
                      symbol(id + ".earth_deity",
                             view.show_earth_deity ? chart.earth_deities[index]
                                                   : std::string(),
@@ -811,10 +816,14 @@ Node make_chip(const ViewState &view, const std::string &id,
     chip.style.border = ui::ThemeColor::surface_edge;
     chip.style.border_width = 1.0f;
     chip.style.radius = 6.0f;
-    chip.state_style.hover = Style{.fill = ui::ThemeColor::hover};
-    if (view.hovered_id == id) {
-        chip.state = State::hover;
-    }
+    // 悬停底色走 fill_mix + 通道：hug 宽度的节点里放不了 Fill 反馈层，但 ColorMix
+    // 的 amount_channel（B-719）可以直接在这一个节点上做淡入。
+    chip.style.fill_mix = xun::ColorMix{
+        .from = ui::ThemeColor::elevated,
+        .to = ui::ThemeColor::hover,
+        .amount = hover_of(view, id),
+        .amount_channel = id + ".fx.hover",
+    };
     push(chip, make_text(id + ".label", label, "ypq.control"));
     return chip;
 }
@@ -987,20 +996,19 @@ Node make_toolbar(const ViewState &view, const qimen::ChartData &chart) {
     spacer.layout.height = SizeSpec::hug();
     push(row, std::move(spacer));
 
-    chip("ctl.theme", view.dark ? "主题 深色" : "主题 浅色");
-    Node save = make_node("ctl.action.save", Kind::ui);
-    save.ui = "chip";
-    save.text = "存盘";
-    save.layout.width = SizeSpec::hug();
-    save.layout.height = SizeSpec::fixed(Length::px(28.0f));
-    push(row, std::move(save));
-    chip("ctl.action.export", "导出");
-    Node history = make_node("ctl.action.history", Kind::ui);
-    history.ui = "button";
-    history.text = "历史";
-    history.layout.width = SizeSpec::hug();
-    history.layout.height = SizeSpec::fixed(Length::px(28.0f));
-    push(row, std::move(history));
+    // 四个功能按钮统一为 ui chip（libliui B-728/B-732），外观一致。
+    const auto ui_chip = [&](const std::string &id, std::string label) {
+        Node node = make_node(id, Kind::ui);
+        node.ui = "chip";
+        node.text = std::move(label);
+        node.layout.width = SizeSpec::hug();
+        node.layout.height = SizeSpec::fixed(Length::px(28.0f));
+        return node;
+    };
+    push(row, ui_chip("ctl.theme", view.dark ? "主题 深色" : "主题 浅色"));
+    push(row, ui_chip("ctl.action.save", "存盘"));
+    push(row, ui_chip("ctl.action.export", "导出"));
+    push(row, ui_chip("ctl.action.history", "历史"));
 
     if (view.csd) {
         // 三大金刚并在这一栏的最右边，用一条短竖线隔开。
@@ -1045,19 +1053,8 @@ Node make_center_header(const ViewState &view, const qimen::ChartData &chart) {
     return header;
 }
 
-Node make_center(const ViewState &view, const qimen::ChartData &chart) {
-    Node center = make_node("center", Kind::column);
-    fill_size(center);
-    const float pad_y =
-        view.sheet_inset > 0.0f ? kCenterPadY - 4.0f : kCenterPadY;
-    pad(center, kCenterPadX, pad_y, kCenterPadX, pad_y);
-    push(center, make_center_header(view, chart));
-
-    // overlay：九宫 grid 与盘外标记（暗干、驿马）共享同一块区域，
-    // 标记由 custom leaf 画在 grid 之上。
-    Node board = make_node("board", Kind::overlay);
-    fill_size(board);
-
+// 九宫网格（盘面主体）。交叉淡化时旧盘也用它建一份带前缀的副本。
+Node make_board_grid(const ViewState &view, const qimen::ChartData &chart) {
     Node grid = make_node("board.grid", Kind::grid);
     fill_size(grid);
     grid.layout.columns = 3;
@@ -1075,7 +1072,37 @@ Node make_center(const ViewState &view, const qimen::ChartData &chart) {
     for (const int number : palette::palace_grid) {
         push(grid, make_palace(view, chart, number));
     }
-    push(board, std::move(grid));
+    return grid;
+}
+
+// 给一棵子树的节点 id 统一加前缀（旧盘副本用，避免与当前盘重复）。
+void prefix_node_ids(Node &node, const std::string &prefix) {
+    node.id = prefix + node.id;
+    for (Node &child : node.children) {
+        prefix_node_ids(child, prefix);
+    }
+}
+
+void mark_hit_transparent(Node &node) {
+    node.hit_transparent = true;
+    for (Node &child : node.children) {
+        mark_hit_transparent(child);
+    }
+}
+
+Node make_center(const ViewState &view, const qimen::ChartData &chart) {
+    Node center = make_node("center", Kind::column);
+    fill_size(center);
+    const float pad_y =
+        view.sheet_inset > 0.0f ? kCenterPadY - 4.0f : kCenterPadY;
+    pad(center, kCenterPadX, pad_y, kCenterPadX, pad_y);
+    push(center, make_center_header(view, chart));
+
+    // overlay：九宫 grid 与盘外标记（暗干、驿马）共享同一块区域，
+    // 标记由 custom leaf 画在 grid 之上。
+    Node board = make_node("board", Kind::overlay);
+    fill_size(board);
+    push(board, make_board_grid(view, chart));
 
     if (!view.compact()) {
         Node marks = make_leaf("board.marks", "ypq.board.marks");
@@ -1092,6 +1119,20 @@ Node make_center(const ViewState &view, const qimen::ChartData &chart) {
     fade.style.opacity_channel = "board.fade";
     fade.hit_transparent = true;
     push(board, std::move(fade));
+
+    // 盘型切换交叉淡化：旧盘画在最上层，透明度从 1 降到 0（通道 board.crossfade）。
+    if (view.previous_display.has_value() && view.crossfade > 0.0f) {
+        Node old_grid = make_board_grid(view, *view.previous_display);
+        prefix_node_ids(old_grid, "board.prev.");
+        mark_hit_transparent(old_grid);
+        Node wrap = make_node("board.prev.wrap", Kind::overlay);
+        fill_size(wrap);
+        wrap.style.opacity = view.crossfade;
+        wrap.style.opacity_channel = "board.crossfade";
+        wrap.hit_transparent = true;
+        push(wrap, std::move(old_grid));
+        push(board, std::move(wrap));
+    }
 
     Node body = make_node("center.body", Kind::row);
     fill_size(body);
@@ -1554,8 +1595,10 @@ Node make_rotation_card(const ViewState &view) {
         gap_px(cell, 4.0f);
         Node mini = make_leaf(id + ".mini." + std::to_string(rotation),
                               "ypq.mini_chart");
-        mini.layout.width = SizeSpec::fixed(Length::px(56.0f));
-        mini.layout.height = SizeSpec::fixed(Length::px(56.0f));
+        // 宽度跟随卡片列宽，高度由 aspect 推出：窄窗口下不再固定 56 溢出。
+        mini.layout.width = SizeSpec::fill();
+        mini.layout.height = SizeSpec::hug();
+        mini.layout.aspect = 1.0f;
         mini.style.border =
             selected ? ui::ThemeColor::accent : ui::ThemeColor::line;
         mini.style.border_width = selected ? 2.0f : 1.0f;
@@ -1698,8 +1741,9 @@ Node make_subchart_card(const ViewState &view) {
 
         Node mini = make_leaf(id + ".mini." + std::to_string(index),
                               "ypq.mini_board");
-        mini.layout.width = SizeSpec::fixed(Length::px(56.0f));
-        mini.layout.height = SizeSpec::fixed(Length::px(56.0f));
+        mini.layout.width = SizeSpec::fill();
+        mini.layout.height = SizeSpec::hug();
+        mini.layout.aspect = 1.0f;
         mini.style.border = selected ? ui::ThemeColor::accent
                                      : ui::ThemeColor::line;
         mini.style.border_width = selected ? 2.0f : 1.0f;
