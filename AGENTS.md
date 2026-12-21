@@ -20,7 +20,7 @@
 | 验证 | 在用户当前 Wayland 会话里跑并截图 |
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
-| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -107,7 +107,15 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 - LAP：`time.control` 驱动应用动画时钟（LAP 开启后用 World 时间 + 偏移保持连续；
   暂停时靠宿主 step 要帧）；`atspi_application_name` 交给 host 自动投影（无总线降级）；
   `src/agency_frame_snapshot.hpp` 回填 `frame_generation`。
-- 仍做不了的：弹层毛玻璃（无 backdrop 模糊）、节点级缩放、自动动画时钟、任意字体家族。
+- 仍做不了的：弹层毛玻璃（无 backdrop 模糊）、自动动画时钟、任意字体家族。
+
+## 第 45 轮（节点级缩放与文档同步）
+
+- libliui B-735 `Style::scale` / `scale_channel`；绘制围绕 box 中心缩放，布局/
+  命中/World 不变，无效值报 `scale_invalid` 并回退 1。
+- 应用的 chip / 工具按钮 / 窗口按钮通过 `scale.press` 通道做 0.975 按压缩放。
+- 修正第 44 轮文档残留（README 阶段与旧计数、frame_generation 描述、DEVLOG
+  规模数字、HANDOVER 归档篇数）；history 采用记录 23 篇。
 
 ## 本项目踩过的坑
 
@@ -141,7 +149,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 
 对 libliui / LAP / 巽为风的看法与"前端还缺什么"的清单见
 [`docs/FRAMEWORK-NOTES.md`](docs/FRAMEWORK-NOTES.md)（含已验证 / 推测 / 未验证标
-注）。libliui 更新（B-703…B-734）的复验总表、采用记录与已修条目都在
+注）。libliui 更新（B-703…B-735）的复验总表、采用记录与已修条目都在
 [`docs/history/`](docs/history/README.md)。
 
 逐轮遇到的问题（现象 / 复现 / 定位 / 建议 / 本项目处理）见

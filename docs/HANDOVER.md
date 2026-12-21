@@ -2,7 +2,7 @@
 
 > 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录
 > 在 [history/](history/README.md)）；第 44 轮把此前因框架能力不足搁置的项补齐
-> （见 §9）。
+> （见 §9）；第 45 轮采用 B-735 节点级缩放（见 §10）。
 > 剩下的没有一件是"画"的事，都是业务。
 
 这一页写给接手后端的人（或 Agent）：现在是什么状态、边界在哪、你要做什么、
@@ -19,7 +19,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 | 验证 | `--selftest` 36 行 ok（含 13 项场景诊断）、`scripts/lap_smoke.py` 30 项、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则、历史、持久化都在后端 |
 | 后端待办 | 存盘 / 导出 / 历史、请求参数持久化、命理流月流日下钻、（需要先画界面的）Mini 模式与设置面板、释义补全 |
-| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–43 轮采用 B-703…B-734，逐轮记录在 [history/](history/README.md)；第 44 轮因能力补齐解锁的项见 §9 |
+| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–43 轮采用 B-703…B-734，逐轮记录在 [history/](history/README.md)；第 44 轮因能力补齐解锁的项见 §9；第 45 轮节点级缩放见 §10 |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径；LAP 开启后动画时钟是 World 时间 |
 
 ## 1. 先跑通（十分钟）
@@ -173,7 +173,7 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 |---|---|
 | [README.md](../README.md) | 界面结构、构建、接口、稳定节点 id、LAP、验证 |
 | [USAGE-NOTES.md](USAGE-NOTES.md) | 仍然有效的问题与结论（按轮次；已修条目在 history/） |
-| [history/README.md](history/README.md) | 已修条目、libliui B-703…B-734 采用记录（23 篇 + 总表 + 逐轮追加）、第 21–43 轮记录 |
+| [history/README.md](history/README.md) | 已修条目、libliui B-703…B-735 采用记录（23 篇 + 总表 + 逐轮追加）、第 21–43 轮记录 |
 | [DEVLOG.md](DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [FRAMEWORK-NOTES.md](FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
 | [AGENTS.md](../AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |
@@ -205,6 +205,15 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 - `--selftest` 诊断矩阵现在是 13 项（选中宫 0..9 + 弹层 + 1100×720 + 1024×680）。
 
 仍做不了（框架仍缺，见 [FRAMEWORK-NOTES.md](FRAMEWORK-NOTES.md)）：弹层毛玻璃（无
-backdrop 模糊）、按压缩放（无节点级变换，只有 `text_scale`）、求解器自动动画时钟、
-任意字体家族 / 每 glyph face。
+backdrop 模糊）、求解器自动动画时钟、任意字体家族 / 每 glyph face。
 
+## 10. 第 45 轮交接（2026-12-21，`de6035d` 节点缩放）
+
+- libliui B-735 增加 `Style::scale` / `scale_channel`；绘制围绕节点中心做仿射
+  缩放，布局、命中、World 不变；`scale_invalid` 回退 1。
+- 应用按钮（chip / 工具按钮 / 窗口按钮）通过 `scale.press` 通道做 0.975 的
+  按压缩放；`make_chip`、工具栏 ui chip 和按钮均接入。
+- 本轮同时修正第 44 轮文档残留（README 阶段与旧计数、frame_generation 描述、
+  DEVLOG 规模数字、HANDOVER 归档篇数）；history 采用记录增到 23 篇。
+- 验证：libliui `core.xun` / `core.xun_json` / `core.xun_draw`；应用
+  `--selftest` 36 行 ok（13 项场景诊断）、`lap_smoke.py` 30 项 PASS。

@@ -728,6 +728,7 @@ Node make_tool_button(const ViewState &view, const std::string &id,
                          ui::ThemeColor::surface_edge, 1.0f));
     push(button, fx_hover(view, id, 6.0f, ui::ThemeColor::press));
     push(button, fx_press(view, id, 6.0f));
+    button.style.scale_channel = id + ".scale.press";
     Node text = make_text(id + ".label", label,
                           selected ? "ypq.control.on" : "ypq.control");
     text.layout.width = SizeSpec::fill();
@@ -816,6 +817,7 @@ Node make_chip(const ViewState &view, const std::string &id,
     chip.style.border = ui::ThemeColor::surface_edge;
     chip.style.border_width = 1.0f;
     chip.style.radius = 6.0f;
+    chip.style.scale_channel = id + ".scale.press";
     // 悬停底色走 fill_mix + 通道：hug 宽度的节点里放不了 Fill 反馈层，但 ColorMix
     // 的 amount_channel（B-719）可以直接在这一个节点上做淡入。
     chip.style.fill_mix = xun::ColorMix{
@@ -885,6 +887,7 @@ Node make_window_button(const ViewState &view, const std::string &id,
                           danger ? ui::ThemeColor::danger
                                  : ui::ThemeColor::hover));
     push(button, fx_press(view, id, 6.0f));
+    button.style.scale_channel = id + ".scale.press";
     Node text = make_text(id + ".label", glyph, "ypq.window");
     text.layout.width = SizeSpec::fill();
     text.style.text_align = Align::center;
@@ -1003,6 +1006,7 @@ Node make_toolbar(const ViewState &view, const qimen::ChartData &chart) {
         node.text = std::move(label);
         node.layout.width = SizeSpec::hug();
         node.layout.height = SizeSpec::fixed(Length::px(28.0f));
+        node.style.scale_channel = id + ".scale.press";
         return node;
     };
     push(row, ui_chip("ctl.theme", view.dark ? "主题 深色" : "主题 浅色"));
@@ -1995,6 +1999,7 @@ void seed_scene_channels(xun::Scene &scene) {
         seed_style(node.style);
         ensure(node.layout.scroll_x_channel, node.layout.scroll_x);
         ensure(node.layout.scroll_y_channel, node.layout.scroll_y);
+        ensure(node.style.scale_channel, node.style.scale.value_or(1.0f));
         for (const auto *state :
              {&node.state_style.hover, &node.state_style.pressed,
               &node.state_style.focused, &node.state_style.selected,

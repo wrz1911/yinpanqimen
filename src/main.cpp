@@ -1361,6 +1361,8 @@ int main(int argc, char **argv) {
                 .first->second.snap(anim.press.value());
             scene.animations.try_emplace(*it + ".fx.sel")
                 .first->second.snap(anim.select.value());
+            scene.animations.try_emplace(*it + ".scale.press")
+                .first->second.snap(1.0 - 0.025 * anim.press.value());
             const bool settled = anim.hover.settled() &&
                                  anim.press.settled() &&
                                  anim.select.settled();

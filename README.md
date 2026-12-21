@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，业务待后端（2026-12，第 43 轮：动画帧泵与诊断不变量）。前端不含排盘、规则、历史与持久化；接手清单见 [交接心得](docs/HANDOVER.md)。
+**阶段：** 界面完成，业务待后端（2026-12，第 45 轮：节点级缩放与文档同步）。前端不含排盘、规则、历史与持久化；接手清单见 [交接心得](docs/HANDOVER.md)。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -229,14 +229,14 @@ struct Intent {
   输入同一条回调路径；注入后立即同步 World。
 - **图像**：`render.snapshot`（BGRA8 / PNG）。
 - 参考 `AgencyFrameSnapshot` 已在 libliui 侧增加 `frame_generation`；本仓库内的
-  复制件尚未回填，缓存帧仍可能较请求滞后，视觉验证仍按"取两次 / 看观察状态"处理。
+  复制件已回填，缓存帧仍可能较请求滞后，视觉验证仍按"取两次 / 看观察状态"或比较代次处理。
 - 已接 `time.control`（World 时钟驱动动画：pause / step / resume / set_rate）与
   AT-SPI（host 自动投影，没有可访问性总线时自动降级）；未接：host-only 节点、事件订阅。
 
 ## 验证
 
 ```sh
-# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（34 行 ok，含 11 项场景诊断）
+# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（36 行 ok，含 13 项场景诊断）
 WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   ./build/yinpanqimen --selftest --quit-after-ms 25000
 
@@ -267,8 +267,8 @@ p90 2.2 ms（通道化前 3.1 / 3.8 ms）；静态帧 solve 0.4–0.5 ms；首�
 - 过渡：曲线 / 弹簧、`Style` 颜色插值与 Scene 动画值通道都已采用（B-715…B-731、
   第 43 轮）；纯动画帧只推进通道并重新 solve，不重建 Scene；胶囊按钮的悬停底色
   用 `fill_mix` + amount_channel；盘型切换是旧盘上层淡出的交叉淡化（约 250 ms）。
-  仍没有求解器自动时钟（通道值由宿主每帧推进）；弹层没有毛玻璃；没有节点级缩放
-  （按压缩放做不了，字号只有 `text_scale`）。
+  仍没有求解器自动时钟（通道值由宿主每帧推进）；弹层没有毛玻璃；节点级缩放
+  （`Style::scale` / `scale_channel`）已接入按压缩放，字号仍有 `text_scale`。
 - 最小化、标题栏拖动、窗口菜单走的是与已验证按钮相同的代码路径，但没有自动化验证。
 - 只在 scale 1.5 的 Wayland 会话里验证过；触屏 / 平板输入与真实 IME 未验证。
 
@@ -282,6 +282,6 @@ MIT，见 [LICENSE](LICENSE)。
 |---|---|
 | [docs/HANDOVER.md](docs/HANDOVER.md) | 交接心得：边界、后端待办、libliui 三个新接口、最容易踩的坑 |
 | [docs/USAGE-NOTES.md](docs/USAGE-NOTES.md) | 仍然有效的问题与结论（按轮次） |
-| [docs/history/README.md](docs/history/README.md) | 历史归档：已修条目、libliui B-703…B-734 采用记录、第 21–43 轮记录 |
+| [docs/history/README.md](docs/history/README.md) | 历史归档：已修条目、libliui B-703…B-735 采用记录、第 21–43 轮记录 |
 | [docs/DEVLOG.md](docs/DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [docs/FRAMEWORK-NOTES.md](docs/FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |

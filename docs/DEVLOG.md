@@ -64,11 +64,12 @@
 | 42 | 采用 libliui B-733 ThemeSet 多套命名主题 | libliui ui.theme_cpp + 应用 contrast selftest/lap smoke/截图 | --theme contrast 可选；ThemeSet 无常量主题文件与 C API |
 | 43 | 动画帧泵 P0：board/fx/popup/nav/scroll 通道化；P1 诊断矩阵 | libliui xun/xun_json/ABI/API + 应用 stats/selftest/lap smoke/截图 | 纯动画帧 rebuilds 1/0 needs（12 帧启动）；selftest 65/7 needs；诊断矩阵 11 项通过 |
 | 44 | 因能力补齐解锁：小窗口字号（text_scale + aspect）、胶囊 fill_mix 悬停、盘型交叉淡化、LAP World 时钟 / time.control、AT-SPI、frame_generation 回填、工具栏四个 ui chip 统一 | 诊断矩阵（含 1100×720 / 1024×680）+ LAP time.control 暂停 / step + 冒烟 | tick 为 World 时间变化常要帧 → 只在该动画或暂停切换时要帧；交叉淡化旧盘用 `board.prev.*` 前缀且不参与命中 / World |
+| 45 | 采用 libliui B-735 节点级缩放（`Style::scale` / `scale_channel`），按钮按压 0.975 缩放；修正第 44 轮文档残留 | libliui xun/xun_json/xun_draw + 应用 selftest/lap smoke/截图 | 缩放只作用于绘制，布局/命中/World 不变；仍无弹层毛玻璃、自动时钟、任意字体家族 |
 
 ## 现在的规模
 
 - 源码约 7400 行；Scene 约 650 个 solved 节点（World 节点 67 个）。
-- 自测 34 行 ok（含 11 项场景诊断）；LAP 冒烟 30 项、8 个 command；使用心得
+- 自测 36 行 ok（含 13 项场景诊断）；LAP 冒烟 30 项、8 个 command；使用心得
   [USAGE-NOTES.md](USAGE-NOTES.md) 74 条仍在有效期（另有 18 条已修条目与第 21–43 轮
   记录在 [history/](history/README.md)）。
 
