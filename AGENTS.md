@@ -22,7 +22,7 @@
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
 | 时间口径 | 不做真太阳时 / 时区换算；直接用输入的时辰 / 本地时间 |
-| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出、第 48 轮 HistorySource 接口与导出目录、第 49 轮运行时字体切换、第 50 轮 HTTP + SQLite 服务端历史、第 51 轮异步历史与设置面板、第 52 轮公共字体枚举 API、第 53 轮后端小修、第 54 轮缺口盘点（HANDOVER §19 交回后端）、第 55 轮跨启动恢复、第 56 轮后端 1~6 项 MVP；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出、第 48 轮 HistorySource 接口与导出目录、第 49 轮运行时字体切换、第 50 轮 HTTP + SQLite 服务端历史、第 51 轮异步历史与设置面板、第 52 轮公共字体枚举 API、第 53 轮后端小修、第 54 轮缺口盘点（HANDOVER §19 交回后端）、第 55 轮跨启动恢复、第 56 轮后端 1~6 项 MVP、第 57 轮快照字段校验；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -213,6 +213,15 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   `history_activity`。
 - 验证：selftest / lap_smoke / probe history / probe popups；LAP 实测提示 3 s 消失、
   预占同秒文件名后导出得 `-3` 后缀。
+
+## 第 57 轮（快照字段校验）
+
+- `last.json` 与历史恢复共用 `snapshot_fields_valid()`（`src/main.cpp`）：
+  `ring_mode` 0..5、`selected_palace` 0..9、`rotation` 0..7、`jinkou_difen` -1..11、
+  主题名三选一、`request.time` / `mingli_time` 合法日期与时分秒。
+- 起因：越界 `rotation` 会让 `rotated_chart` 的 `(dst - rotation + 8) % 8` 为负、
+  下标越界；坏快照现在启动时 `last state ignored: invalid fields`。
+- 时间口径：不做真太阳时 / 时区（用户已否决，按输入时辰）。
 
 ## 本项目踩过的坑
 

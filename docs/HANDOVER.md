@@ -336,6 +336,8 @@ settings / atspi / lap_events）按用户要求未重复运行。
 |---|---|
 | Mini 模式界面 | 未画；契约见 `src/mini_mode.hpp` 与 [MINI-MODE.md](MINI-MODE.md) |
 | 命理流月/流日下钻界面 | 未画；数据接口 `MingLiSource` 已给 |
+| 历史弹层搜索 / 分页界面 | 后端已支持 `?q=` / `limit` / `offset`（客户端分页），弹层仍是全量列表、没有搜索框 |
+| 设置面板入口 | `export_dir` / `history_url` / token 走命令行与 `last.json`；设置弹层目前只显示主题、五族字体、历史后端标签 |
 | 年 / 月 / 日 / 时 / 分下拉 | 只有 ‹ › 步进器与"此刻" |
 | 寄宫第二字编辑 | 心盘编辑器只有八神 / 九星 / 八门 / 天盘干 / 地盘干五个字段 |
 | `Layout::shrink_text` | 未接；最小尺寸仍 1024×680（小窗口诊断已归零） |
@@ -375,3 +377,16 @@ settings / atspi / lap_events）按用户要求未重复运行。
 - Mini：`mini_mode.hpp` 契约 + `docs/MINI-MODE.md`。
 - 设置：`export_dir` / `history_url` 持久化；token 不落盘；详见 §19 更新。
 - 边界：前端 UI、跨启动心盘 overlay、玄女文案重写、多用户/离线/冲突合并仍待后续。
+
+## 22. 第 57 轮交接（2026-12-21，快照字段校验补强）
+
+- `last.json` 与历史恢复原来只校验 `ring_mode` / `selected_palace` / `theme_name`；
+  手改或损坏的快照里 `rotation` 越界会让 `rotated_chart` 算出负下标。第 57 轮把
+  校验抽成 `snapshot_fields_valid()`（`src/main.cpp`）并同时用于两处：
+  `rotation` 0..7、`jinkou_difen` -1..11，以及 `request.time` / `mingli_time` 的
+  合法日期与时分秒（`std::chrono::year_month_day`）。
+- 验证：`--selftest` PASS；把 `last.json` 的 `rotation` 改成 99 后启动，日志是
+  `last state ignored: invalid fields`，正常用一个干净状态起来，没有崩溃。
+- 其余文档（§19 剩余项、§20 / §21 后端记录）已由后端在第 55–56 轮更新；真太阳时 /
+  时区已按用户决定移出缺口（只保留"不做"的口径记录）。
+

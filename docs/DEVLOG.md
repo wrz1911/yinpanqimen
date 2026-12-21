@@ -76,6 +76,7 @@
 | 54 | 缺口盘点并交回后端：HANDOVER 新增 §19（后端 8 项 / 前端 6 项 / libliui 4 项；真太阳时后由用户明确剔除，余 7 项），修正 FRAMEWORK-NOTES 里"设置面板未画"的过期行 | 文档核对（源码 + README + FRAMEWORK-NOTES + HANDOVER）+ 链接检查 | 未改代码；新 smoke（persistence / font / remote / async / settings / atspi / lap_events）未重跑 |
 | 55 | 请求参数 / 偏好跨启动恢复：`last.json` + 启动读取 + 退出写入；显式 CLI 状态参数跳过恢复；字体不可用回退 | selftest / lap / persistence / font / remote / settings / async / last_state smoke + atspi / events | 只在正常退出保存；`--selftest` / `--screenshot` 跳过；测试脚本改用临时状态目录避免污染 |
 | 56 | 后端 1~6 项 MVP：MingLiSource、ChartSession 心盘写回、libqimen 释义补全、历史 token/TLS/分页/搜索、Mini 契约、export/history-url 设置持久化 | libqimen unit；app selftest/lap/probes/mingli/xinpan + auth/remote/last_state smoke | 前端 UI 与跨启动心盘 overlay 未做；token 不落盘 |
+| 57 | 快照字段校验补强（`snapshot_fields_valid`：rotation 0..7 / jinkou -1..11 / 时间合法）；核对后端第 55–56 轮（last.json 恢复、MingLiSource、ChartSession、历史服务 token/TLS/分页/搜索、Mini 契约、libqimen 释义） | 源码核对 + selftest + probe mingli / xinpan + 坏 rotation 的 last.json 启动测试 | 后端新 smoke（last_state / auth_history 等）未重跑；`make_theme` 的 `saved_theme_applied` 块缩进待整理（不影响逻辑） |
 
 ## 现在的规模
 

@@ -528,6 +528,38 @@ std::string term_key_of(std::string_view node, const qimen::ChartData &chart,
 
 // 前端自测：通过公开的 inject_pointer / inject_key 把输入送回同一个窗口回调，
 // 验证 命中 → 稳定 id → Intent → 状态变化 这条链路。不依赖任何业务。
+// 快照字段边界：last.json / 历史快照都按这个校验（坏文件 / 手改文件按无效处理）。
+// 尤其是 rotation：rotated_chart 对越界值会算出负下标。
+bool snapshot_fields_valid(const ViewSnapshot &snapshot) {
+    if (snapshot.ring_mode < 0 || snapshot.ring_mode > 5 ||
+        snapshot.selected_palace < 0 || snapshot.selected_palace > 9 ||
+        snapshot.rotation < 0 || snapshot.rotation > 7 ||
+        snapshot.jinkou_difen < -1 || snapshot.jinkou_difen > 11 ||
+        (snapshot.theme_name != "light" &&
+         snapshot.theme_name != "dark" &&
+         snapshot.theme_name != "contrast")) {
+        return false;
+    }
+    const auto valid_time = [](const qimen::CivilTime &time) {
+        const std::chrono::year year{time.year};
+        const std::chrono::month month{
+            static_cast<unsigned>(time.month)};
+        const std::chrono::day day{static_cast<unsigned>(time.day)};
+        return year.ok() && month.ok() && day.ok() &&
+               std::chrono::year_month_day{year, month, day}.ok() &&
+               time.hour >= 0 && time.hour <= 23 && time.minute >= 0 &&
+               time.minute <= 59 && time.second >= 0 && time.second <= 59;
+    };
+    if (!valid_time(snapshot.request.time)) {
+        return false;
+    }
+    if (snapshot.request.mingli_time &&
+        !valid_time(*snapshot.request.mingli_time)) {
+        return false;
+    }
+    return true;
+}
+
 struct SelfTest {
     bool enabled = false;
     unsigned frame = 0;
@@ -556,12 +588,7 @@ int main(int argc, char **argv) {
             ? default_state_dir()
             : std::filesystem::path(options.state_dir);
     const auto valid_snapshot = [](const ViewSnapshot &snapshot) {
-        return snapshot.ring_mode >= 0 && snapshot.ring_mode <= 5 &&
-               snapshot.selected_palace >= 0 &&
-               snapshot.selected_palace <= 9 &&
-               (snapshot.theme_name == "light" ||
-                snapshot.theme_name == "dark" ||
-                snapshot.theme_name == "contrast");
+        return snapshot_fields_valid(snapshot);
     };
     std::optional<ViewSnapshot> startup_snapshot;
     if (!options.selftest && options.screenshot.empty() &&
@@ -983,12 +1010,7 @@ int main(int argc, char **argv) {
         return snapshot;
     };
     const auto apply_snapshot = [&](const ViewSnapshot &snapshot) {
-        if (snapshot.ring_mode < 0 || snapshot.ring_mode > 5 ||
-            snapshot.selected_palace < 0 ||
-            snapshot.selected_palace > 9 ||
-            (snapshot.theme_name != "light" &&
-             snapshot.theme_name != "dark" &&
-             snapshot.theme_name != "contrast")) {
+        if (!snapshot_fields_valid(snapshot)) {
             return false;
         }
         view.request = snapshot.request;
