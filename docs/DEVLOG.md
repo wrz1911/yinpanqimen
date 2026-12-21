@@ -44,6 +44,7 @@
 | 22 | 采用 libliui B-715 公开动画原语：`src/motion.hpp` 转发 `libliui/ui/motion.hpp`，保留本应用 `pace` | `ui.core_state`（Debug/Release）+ 应用重建 + `--selftest` + `lap_smoke` | 公开曲线/弹簧不等于 Scene 动画值通道；颜色插值、宿主帧泵仍待解决 |
 | 23 | 采用 libliui B-716 主题颜色覆盖：`--accent #RRGGBB` 通过 `Theme::with_color` 派生 accent | libliui `ui.theme_c`/`ui.theme_cpp`/ABI/API 索引；应用普通与自定义 accent 自测、LAP 冒烟、截图 | Theme 只能覆盖基础 token；派生 token 与主题文件仍不可写；字体族等剩余缺口未动 |
 | 24 | 采用 libliui B-717 rich runs：顶部四柱改成单文本节点 + 逐 span 五行色；宫内干因术语命中 id 保留逐字节点 | libliui `core.xun`/`core.xun_json`/ABI/API；应用重建 + `--selftest` + `lap_smoke` + 截图 | 逐 span role 已可用于排版；省略号/shrink 仍回退基础样式；术语命中 id 阻止宫内干合并 |
+| 25 | 采用 libliui B-718 rich runs 边界：省略号显示 span、shrink_text 逐 span 缩放，移除 limitation | libliui `core.xun`/`core.xun_json` + 应用重建 + `--selftest` + `lap_smoke` | 应用无代码改动；rich runs 的显示与自动缩小边界补齐，limitations 恢复 2 条 |
 
 ## 现在的规模
 

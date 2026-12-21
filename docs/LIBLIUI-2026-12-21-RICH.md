@@ -15,8 +15,8 @@ USAGE-NOTES 的 X-04 记录：`Node` 只有一个文本样式，盘面逐字五�
 - `SolvedNode::text_spans` 输出文本、颜色、`text_role` 和解析后的 `style`；
 - 测量、行盒、绘制、hit、caret、selection 都使用同一组 runs；
 - 基础 `text_scale` 仍按比例作用于各 span；
-- 省略号显示和 `shrink_text` 仍回退基础样式；catalog 记录
-  `rich_runs_ellipsis_or_shrink_fallback`（B-717 的限制，不是隐式变化）。
+- B-718 又补齐省略号与 `shrink_text` 的逐 span 样式；见
+  [`LIBLIUI-2026-12-21-RICH-EDGE.md`](LIBLIUI-2026-12-21-RICH-EDGE.md)。
 
 ## 2. 应用侧改动
 
@@ -52,8 +52,7 @@ python3 scripts/lap_smoke.py
 
 ## 4. 仍未完成
 
-- 省略号模式不保留逐 span 样式；长文本截断仍按基础样式显示。
-- `shrink_text` 与 rich runs 不能同时生效；文本自动缩小仍按基础样式。
+- B-718 已补齐省略号显示与 `shrink_text` 的逐 span 样式。
 - 盘面天盘干 / 地盘干仍保留逐字节点，因为术语命中依赖 `.chars.<i>` id；
   如果以后引入点击 span 的字符索引，可以再合并。
 - 字体族、ui 控件互通、Scene 自动动画值通道、LAP 宿主项仍未做。
@@ -63,4 +62,4 @@ python3 scripts/lap_smoke.py
 - [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)：总复验表；
 - [`LIBLIUI-2026-12-21-THEME.md`](LIBLIUI-2026-12-21-THEME.md)：B-716；
 - [`USAGE-NOTES.md`](USAGE-NOTES.md)：X-04 历史与当前状态；
-- [`DEVLOG.md`](DEVLOG.md)：第 24 轮。
+- [`DEVLOG.md`](DEVLOG.md)：第 24、25 轮。

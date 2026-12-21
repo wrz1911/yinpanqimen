@@ -1,6 +1,6 @@
 # 交接心得：yinpanqimen 前端 → 后端
 
-> 前端功能到第 19 轮；第 21 轮按 libliui B-703…B-714 做了一次复验与文档回填；第 22 轮采用 B-715 动画原语；第 23 轮采用 B-716 主题颜色覆盖；第 24 轮采用 B-717 rich runs。
+> 前端功能到第 19 轮；第 21 轮按 libliui B-703…B-714 做了一次复验与文档回填；第 22 轮采用 B-715 动画原语；第 23 轮采用 B-716 主题颜色覆盖；第 24 轮采用 B-717 rich runs；第 25 轮采用 B-718 rich 省略号/shrink。
 > 剩下的没有一件是"画"的事，都是业务。
 
 这一页写给接手后端的人（或 Agent）：现在是什么状态、边界在哪、你要做什么、
@@ -17,7 +17,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 | 验证 | `--selftest` 23 项断言、`scripts/lap_smoke.py` 30 项、headless 性能基准、`--stats` 逐帧耗时 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则、历史、持久化都在后端 |
 | 后端待办 | 存盘 / 导出 / 历史、请求参数持久化、命理流月流日下钻、（需要先画界面的）Mini 模式与设置面板、释义补全 |
-| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21 轮复验 B-703…B-714；第 22 轮采用 B-715 动画原语；第 23 轮采用 B-716 主题颜色覆盖；第 24 轮采用 B-717 rich runs；详见 [复验记录](LIBLIUI-2026-12-21.md) / [动画采用](LIBLIUI-2026-12-21-MOTION.md) / [主题采用](LIBLIUI-2026-12-21-THEME.md) / [rich runs](LIBLIUI-2026-12-21-RICH.md) |
+| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21 轮复验 B-703…B-714；第 22 轮采用 B-715 动画原语；第 23 轮采用 B-716 主题颜色覆盖；第 24 轮采用 B-717 rich runs；第 25 轮采用 B-718 rich 省略号/shrink；详见 [复验记录](LIBLIUI-2026-12-21.md) / [动画采用](LIBLIUI-2026-12-21-MOTION.md) / [主题采用](LIBLIUI-2026-12-21-THEME.md) / [rich runs](LIBLIUI-2026-12-21-RICH.md) |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径 |
 
 ## 1. 先跑通（十分钟）
@@ -157,9 +157,16 @@ libliui 在 `c68adcb` 增加 `Theme::with_color` /
 
 libliui 在 `8e7fe0b` 让 `Node::spans` 支持逐 span 的 `text_role`；
 `SolvedNode::text_spans` 保存解析后的 role/style，测量、绘制、hit、caret、
-selection 走同一组 runs。省略号/shrink 仍回退基础样式并写入 catalog
-limitation。应用把顶部四柱改成 rich-runs 文本节点，宫内干因术语命中 id
+selection 走同一组 runs。省略号/shrink 在 B-718 之后也保留 span 样式。应用把顶部四柱改成 rich-runs 文本节点，宫内干因术语命中 id
 保持逐字节点。详见 [LIBLIUI-2026-12-21-RICH.md](LIBLIUI-2026-12-21-RICH.md)。
+
+### 5.5 第 25 轮追加：B-718 rich runs 边界
+
+libliui 在 `693b234` 让省略号显示生成 `text_display_spans`、`shrink_text`
+逐 span 缩放并保留 role；移除 `rich_runs_ellipsis_or_shrink_fallback`
+limitation，catalog limitations 恢复 2 条。应用重建/自测/冒烟复验通过，
+应用代码无新增改动。详见
+[LIBLIUI-2026-12-21-RICH-EDGE.md](LIBLIUI-2026-12-21-RICH-EDGE.md)。
 
 ## 6. 接手时最容易踩的坑
 
@@ -195,8 +202,9 @@ limitation。应用把顶部四柱改成 rich-runs 文本节点，宫内干因�
 | [USAGE-NOTES.md](USAGE-NOTES.md) | 19 轮、71 条：巽为风 / libliui / libqimen / 本项目的问题与结论 |
 | [DEVLOG.md](DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [FRAMEWORK-NOTES.md](FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
-| [LIBLIUI-2026-12-21.md](LIBLIUI-2026-12-21.md) | libliui B-703…B-717 复验、旧坑状态与验证命令 |
+| [LIBLIUI-2026-12-21.md](LIBLIUI-2026-12-21.md) | libliui B-703…B-718 复验、旧坑状态与验证命令 |
 | [LIBLIUI-2026-12-21-MOTION.md](LIBLIUI-2026-12-21-MOTION.md) | B-715 公开动画原语与 yinpanqimen 采用记录 |
 | [LIBLIUI-2026-12-21-THEME.md](LIBLIUI-2026-12-21-THEME.md) | B-716 主题颜色覆盖与 yinpanqimen 的 `--accent` 采用记录 |
 | [LIBLIUI-2026-12-21-RICH.md](LIBLIUI-2026-12-21-RICH.md) | B-717 rich runs 与顶部四柱的采用记录 |
+| [LIBLIUI-2026-12-21-RICH-EDGE.md](LIBLIUI-2026-12-21-RICH-EDGE.md) | B-718 rich runs 省略号 / shrink_text 边界记录 |
 | [AGENTS.md](../AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |
