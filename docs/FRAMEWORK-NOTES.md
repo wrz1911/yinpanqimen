@@ -116,7 +116,7 @@
 | 年 / 月 / 日 / 时 / 分下拉 | 目前只有 ‹ › 步进器与"此刻" |
 | 寄宫第二字编辑 | 心盘编辑器只编第一字 |
 | 字号自适应（`shrink_text`） | `Style::text_scale` 已在紧凑布局里用（两字干 0.9）；`Layout::shrink_text` 仍未接，最小尺寸仍是 1024×680 |
-| Mini 模式、设置面板 | 界面未画，画完再接后端 |
+| Mini 模式 | 界面未画，画完再接后端（设置面板已在第 51 轮画完并接入主题与字体选择） |
 | ui 控件 | 只接了 `button` / `chip` 两个（四个功能按钮已统一为 ui chip），其余仍走 Scene 风格 |
 | headless 布局回归 | golden JSON（固定 Scene + viewport → box / 诊断），不开窗口就能回归 |
 | LAP 宿主侧 | host-only 静态信息与事件订阅已在第 46 轮接入 |
@@ -139,7 +139,7 @@
 
 | 项 | 现状 |
 |---|---|
-| 历史 / 存盘 / 导出 | 本地 `HistoryStore` 与 HTTP + SQLite `HttpHistorySource` 都已接；认证 / 多用户 / 离线合并仍缺 |
+| 历史 / 存盘 / 导出 | 本地 `HistoryStore` 与 HTTP + SQLite `HttpHistorySource` 都已接；认证 / 多用户 / TLS / 离线合并 / 分页搜索仍缺 |
 | 请求参数持久化 / 恢复 | `ViewState::request` 等参数每次从头开始 |
 | 真太阳时 / 时区 | libqimen 不带 |
 | 心盘与命理的写回 | 目前只在 `ViewState` 里草稿 |

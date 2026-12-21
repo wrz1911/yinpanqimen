@@ -104,7 +104,8 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 2. **命理流月 / 流日下钻**。libqimen 有现成的
    `analysis::build_mingli_view(chart, dayun, year, month, …)`
    （`include/qimen/analysis/mingli_view.h`）；前端现在只有四柱、大运、流年的静态表。
-3. **Mini 模式、设置面板**。界面还没画，需要前端先画，再接后端。
+3. **Mini 模式**。界面还没画，需要前端先画，再接后端（设置面板已在第 51 轮画完并
+   接入主题与五族字体，见 §16 / §17）。
 4. **释义补全**。哪些键后端给不出内容，前端会显示"暂无释义"；玄女说明目前抄自
    Qt 项目。
 5. **LAP**：`time.control`、AT-SPI、host-only 静态信息与事件订阅均已接入；
@@ -310,4 +311,41 @@ backdrop 模糊）、求解器自动动画时钟、任意字体家族 / 每 glyp
 `probe popups` 通过；LAP 实测提示 0.4 s 可见 / 3.7 s 后消失；预占同秒文件名后导出
 落到带 `-3` 后缀的新文件。新的 smoke 脚本（persistence / font / remote / async /
 settings / atspi / lap_events）按用户要求未重复运行。
+
+## 19. 交回后端：仍未补的缺口（2026-12-21，第 53 轮后盘点）
+
+按接手方分三组。验证入口与命令见 [README](../README.md)。
+
+### A. 后端业务（建议顺序）
+
+| 项 | 现状 | 要做什么 / 验收 |
+|---|---|---|
+| 命理流月 / 流日下钻 | 前端只有四柱、大运、流年静态表 | 接 `analysis::build_mingli_view(chart, dayun, year, month, …)`（`libqimen/include/qimen/analysis/mingli_view.h`），给出数据接口；前端再补下钻交互 |
+| 请求参数 / 偏好跨启动恢复 | 每次启动 `ViewState::request`、主题、五族字体都从命令行 / 内置默认开始；只有手动存盘才有快照 | 自动保存最近一次状态（`ViewState::request` + `jinkou_difen` + `rotation` + `ring_mode` + 三个显示开关 + 主题名 / theme_text + 五族字体 + 选中宫 + `side_scroll`），下次启动恢复；可复用 `ViewSnapshot` / `HistoryStore` 的快照格式与 `--state-dir` |
+| 心盘 / 命理写回 | 心盘"应用 / 推算全盘"只改内存里的 `chart`（`qimen::apply_xinpan_cell` / `apply_xinpan_fill`），`request_key` 一变就由 `ChartSource::fetch` 重取、改动丢失；命理编辑只改 `view.request`（不跨启动） | 后端保存已应用的心盘 / 命理状态并让 `fetch` 带回来（或写回 API + 持久化）。验收：应用心盘 → 改一次时间或切盘型再回来，心盘仍在 |
+| 真太阳时 / 时区 | libqimen 不带（Q-05）；"此刻"用系统本地时间 | 提供真太阳时换算（经度 / 均时差）与可选时区；前端只显示和传参 |
+| 释义补全 | 缺的 content 键显示"暂无释义"；玄女说明抄自 Qt 项目 | 补 content 表键与说明文本 |
+| 历史服务生产化 | 本地 `HistoryStore` + HTTP + SQLite 参考服务（`scripts/history_server.py`） | 认证、多用户、TLS、跨设备增量 / 冲突合并、离线队列、分页 / 搜索；本地目录的并发与损坏容忍度 |
+| Mini 模式 | 界面与后端接口都没定 | 后端先定数据 / 交互，前端再画（见 B 组） |
+| 设置面板的设置项 | 只有主题与五族字体（运行时生效，不跨启动保存） | 随"请求参数 / 偏好跨启动恢复"一起落；其余设置项等需求 |
+
+### B. 前端自己（下次做）
+
+| 项 | 现状 |
+|---|---|
+| Mini 模式界面 | 未画（等后端接口） |
+| 年 / 月 / 日 / 时 / 分下拉 | 只有 ‹ › 步进器与"此刻" |
+| 寄宫第二字编辑 | 心盘编辑器只有八神 / 九星 / 八门 / 天盘干 / 地盘干五个字段 |
+| `Layout::shrink_text` | 未接；最小尺寸仍 1024×680（小窗口诊断已归零） |
+| ui 控件 | 只接了 `button` / `chip` |
+| headless 布局回归 | 没有 golden JSON（固定 Scene + viewport → box / 诊断） |
+
+### C. libliui / 巽为风（等框架）
+
+| 项 | 影响 |
+|---|---|
+| 自动动画时钟 | 通道值仍由宿主每帧推进 |
+| 任意字体家族 / 每 glyph face | 只有 default / alternate 两个角色 |
+| 毛玻璃 | 没有 backdrop 模糊 |
+| 诊断分级 / 聚合 | 缺少分级与聚合（小窗口已 0 诊断，泛用问题仍在） |
 
