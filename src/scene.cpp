@@ -248,14 +248,26 @@ Node make_rule(const std::string &id, bool horizontal);
 // 一行"标签 + 值"。
 Node info_row(const std::string &id, std::string label, std::string value,
               const char *value_role = "ypq.value",
-              float text_scale = 1.0f) {
+              float text_scale = 1.0f, bool unified = false,
+              bool wrap = false) {
     Node row = make_node(id, Kind::row);
     fill_width(row);
-    gap_px(row, 10.0f);
-    row.layout.align_y = Align::center;
+    gap_px(row, unified ? 2.0f : 10.0f);
+    row.layout.align_y = wrap ? Align::start : Align::center;
 
-    Node label_node = make_text(id + ".label", std::move(label), "ypq.label");
-    label_node.layout.width = SizeSpec::fixed(Length::px(kInfoLabelWidth));
+    Node label_node;
+    if (unified) {
+        // 顶部信息条：标签与值同字号，标签直接 hug 并带冒号，不再用固定宽
+        // 把值推到远处。
+        label_node = make_text(id + ".label", std::move(label) + "：",
+                               "ypq.value");
+        label_node.style.text_color = ui::ThemeColor::text_dim;
+        label_node.layout.width = SizeSpec::hug();
+    } else {
+        label_node =
+            make_text(id + ".label", std::move(label), "ypq.label");
+        label_node.layout.width = SizeSpec::fixed(Length::px(kInfoLabelWidth));
+    }
     if (text_scale != 1.0f) {
         label_node.style.text_scale = text_scale;
     }
@@ -266,7 +278,9 @@ Node info_row(const std::string &id, std::string label, std::string value,
         value_node.style.text_scale = text_scale;
     }
     fill_width(value_node);
-    single_line(value_node);
+    if (!wrap) {
+        single_line(value_node);
+    }
     push(row, std::move(value_node));
     return row;
 }
@@ -338,17 +352,17 @@ Node make_top(const ViewState &view, const qimen::ChartData &chart) {
     }
     const auto top_row = [&](const std::string &id, const std::string &label,
                              const std::string &value,
-                             const char *value_role = "ypq.value") {
-        return info_row(id, label, value, value_role, info_scale);
+                             const char *value_role = "ypq.value",
+                             bool wrap = false) {
+        return info_row(id, label, value, value_role, info_scale, true, wrap);
     };
 
     Node left = make_block("top.left", Align::start);
     push(left, top_row("top.left.solar", "公历", chart.solar_text));
     push(left, top_row("top.left.lunar", "农历", chart.lunar_text_full));
-    // Mini 下节气文本最长；窗口收紧后隐藏这一行，其余行缩一档字号。
-    if (!mini) {
-        push(left, top_row("top.left.jieqi", "节气", chart.jie_qi_text));
-    }
+    // Mini 也恢复节气；文本较长时在左块内换行，不挤占右侧四柱。
+    push(left, top_row("top.left.jieqi", "节气", chart.jie_qi_text,
+                       "ypq.value", true));
     push(left, top_row("top.left.ju", "局数", chart.ju_label(),
                        "ypq.value.accent"));
     push(left, top_row("top.left.yuejiang", "月将", chart.moon_general));

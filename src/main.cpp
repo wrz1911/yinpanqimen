@@ -4426,8 +4426,8 @@ int main(int argc, char **argv) {
                     xun::find_node(plan->root, "board.marks") != nullptr,
                     "Mini 保留暗干与驿马绘制层");
                 selftest.expect(
-                    xun::find_node(plan->root, "top.left.jieqi") == nullptr,
-                    "Mini 隐藏最长节气行");
+                    xun::find_node(plan->root, "top.left.jieqi") != nullptr,
+                    "Mini 恢复节气行");
                 selftest.expect(
                     xun::find_node(plan->root, "tools.mini.pan") != nullptr &&
                         xun::find_node(plan->root, "center.header.pan") ==

@@ -552,7 +552,7 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
     }
 
     const auto hidden_style =
-        ui::text_style(theme, ui::TextRole::body, ui::ThemeColor::text);
+        ui::text_style(theme, ui::TextRole::heading, ui::ThemeColor::text);
     const auto ring_style =
         ui::text_style(theme, ui::TextRole::micro, ui::ThemeColor::text_dim);
     const auto horse_style = ui::text_style(

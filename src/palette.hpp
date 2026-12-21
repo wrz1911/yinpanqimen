@@ -93,7 +93,7 @@ inline constexpr std::array<int, 9> palace_grid{4, 9, 2, 3, 5, 7, 8, 1, 6};
 
 // 盘面几何（逻辑像素）：九宫 grid 四周的带宽（暗干带 + 外圈带）与宫格线宽。
 // Scene（作者值）与 board.marks leaf（画法）共用这一份。
-inline constexpr float kBoardBand = 28.0f;
+inline constexpr float kBoardBand = 34.0f;
 inline constexpr float kBoardRing = 40.0f;
 inline constexpr float kBoardGap = 2.0f;
 
