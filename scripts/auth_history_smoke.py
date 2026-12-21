@@ -2,7 +2,8 @@
 """历史服务认证 / 分页 / 搜索 / 客户端 token 冒烟。
 
 - 无 token 的 /v1/history 返回 401；
-- 带 token 可分页、按标题搜索；
+- 带 token 可分页、按标题搜索、按盘型过滤；
+- 历史元数据 note/favorite、PATCH 更新与集合 DELETE 清空；
 - 应用以 --history-token 启动后可保存并读回列表。
 """
 
@@ -107,9 +108,13 @@ def main(argv: list[str] | None = None) -> int:
             raise RuntimeError(f"empty authorized list failed: {status} {payload}")
 
         for title in ("alpha", "beta", "gamma"):
+            snapshot = {"title": title, "request": {}}
+            if title == "alpha":
+                snapshot = {"title": title, "request": {"pan_type": 2},
+                            "note": "seed note", "favorite": True}
             status, payload = request_json(
                 base_url + "/v1/history", "POST",
-                {"snapshot": {"title": title, "request": {}}}, token=token)
+                {"snapshot": snapshot}, token=token)
             if status != 201:
                 raise RuntimeError(f"seed failed: {status} {payload}")
 
@@ -149,6 +154,27 @@ def main(argv: list[str] | None = None) -> int:
         status, payload = request_json(base_url + "/v1/history", token=token)
         if status != 200 or payload.get("total") != 4:
             raise RuntimeError(f"app save not visible: {status} {payload}")
+        alpha = next(entry for entry in payload["entries"]
+                     if entry["title"] == "alpha")
+        if alpha.get("note") != "seed note" or not alpha.get("favorite"):
+            raise RuntimeError(f"metadata not stored: {alpha}")
+        status, filtered = request_json(
+            base_url + "/v1/history?pan_type=2", token=token)
+        if status != 200 or filtered.get("total") != 1:
+            raise RuntimeError(f"pan filter failed: {status} {filtered}")
+        status, patched = request_json(
+            base_url + f"/v1/history/{alpha['id']}", "PATCH",
+            {"title": "patched", "note": "updated", "favorite": False},
+            token=token)
+        if status != 200 or patched["entry"].get("note") != "updated":
+            raise RuntimeError(f"patch failed: {status} {patched}")
+        status, _ = request_json(
+            base_url + "/v1/history?pan_type=2", "DELETE", token=token)
+        if status != 204:
+            raise RuntimeError(f"clear pan_type failed: {status}")
+        status, payload = request_json(base_url + "/v1/history", token=token)
+        if status != 200 or payload.get("total") != 3:
+            raise RuntimeError(f"clear not visible: {status} {payload}")
         print("auth history smoke passed")
         return 0
     finally:

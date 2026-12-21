@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，后端基础能力已接（2026-12，第 61 轮：心盘 overlay 跨启动 + 命理流日完整索引/流时选中）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [交接心得](docs/HANDOVER.md)。
+**阶段：** 界面完成，后端接口补齐（2026-12，第 62 轮：TermSource 全量、历史元数据/归档接口、心盘/金口诀收口、命理字段）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [交接心得](docs/HANDOVER.md)。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -81,7 +81,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `scripts/font_history_smoke.py` | 运行时字体切换 + 历史字体恢复冒烟 |
 | `scripts/history_server.py` | 参考 HTTP + SQLite 历史服务（测试支持 `--delay-ms`） |
 | `scripts/remote_history_smoke.py` | HTTP + SQLite 服务端历史冒烟 |
-| `scripts/auth_history_smoke.py` | 历史服务 token、分页、搜索与客户端认证冒烟 |
+| `scripts/auth_history_smoke.py` | 历史服务 token、分页、搜索、元数据、盘型过滤、清空与客户端认证冒烟 |
 | `scripts/async_history_smoke.py` | 慢服务/离线/中途关闭下的异步历史冒烟 |
 | `scripts/settings_smoke.py` | 设置面板、主题与运行时字体选择器冒烟 |
 | `scripts/last_state_smoke.py` | 跨启动恢复 last.json 与设置持久化冒烟 |
@@ -137,7 +137,7 @@ public:
 ```
 
 默认实现 `QimenChartSource` 直接调用 `qimen::create_chart_data`（六种盘型的统一入口），
-时盘 / 刻盘顺带 `create_jinkou_panel`。只在 `request_key()` 变化时才重新 `fetch`。
+时盘直接起金口诀，心盘只借 `ChartData::jin_kou`，刻盘不再附带。只在 `request_key()` 变化时才重新 `fetch`。
 后端接手时换成任何能产出 `qimen::ChartData` 的实现即可，`scene.cpp` 不用改。
 
 ### 后端 → 前端：`TermSource`
@@ -151,6 +151,8 @@ public:
 
 默认实现 `QimenTermSource` 查 libqimen 的 `content::*` 表（键是显示名，八神 / 九星 /
 八门先用 `names::*_full_name` 把简称换成全名）；`help:<name>` 读 `assets/help/<name>.txt`。
+此外支持 `geju:` / `shi_shen:` / `na_yin:` / `shen_sha:` / `wu_cheng:<表>:<名>`，
+`TermEntry.blocks` 带编号/段落/间隔结构，`help:jinkou` 也是同一入口。
 点击宫内符号、详情里的值都会发 `show_term`。
 
 ### 前端 → 后端：`Intent`
@@ -210,8 +212,10 @@ struct Intent {
 | `ctl.xinpan.<deity\|star\|gate\|heaven_stem\|heaven_stem2\|earth_stem\|earth_stem2>.<prev\|next>` | 心盘布盘草稿（stem2 = 寄宫第二字，可为空） |
 | `ctl.xinpan.<apply\|fill\|clear>` | 应用 / 以此宫推算全盘 / 清除 |
 | `ctl.jinkou.<0..11>` | 金口诀十二课 |
+| `ctl.jinkou.jiang` / `ctl.jinkou.help` | 金口诀换将口径 / 说明 |
 | `ctl.sub.<0..12>` | 山向副盘缩略图 |
 | `ctl.detail.gong` | 宫位详解（弹该宫释义） |
+| `ctl.detail.geju` | 宫位格局（弹 `geju:` 释义） |
 | `ctl.tool.<tianmen\|life\|clear\|general_year\|general_month\|general_day\|general_hour\|xuannv\|earth\|human>` | 盘面工具列（外圈六种互锁 + 三个显示开关） |
 | `ctl.theme` | 主题 浅色 / 深色（设置弹层的“切换”是 `ctl.settings.theme`） |
 | `ctl.mini` | Mini / 完整模式切换（也可双击中宫；紧凑布局只在 Mini 的 1180+ 宽度显示） |

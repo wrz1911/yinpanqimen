@@ -160,3 +160,24 @@ Qt 用 `QSettings` 保存窗口 geometry、splitter 状态；设置弹层有主�
 - 已有心盘 overlay 跨启动、命理下钻、Mini、历史搜索/分页、local last.json；
 - 不把 Qt Widgets 的布局、QSS、QTextLayout 或 QFileDialog 搬进新前端；
 - 不为“看起来像 Qt”新增后端计算；只补数据和接口，再用巽为风重新呈现。
+
+
+## 6. 第 62 轮实现进展
+
+已完成后端接口与部分展示：
+
+- `TermSource`：geju / wu_cheng / shi_shen / na_yin / shen_sha / blocks / help:jinkou；
+  宫位详情加格局行并接 `geju:` 点击。
+- 历史服务：note / favorite / pan_type、元数据更新、盘型过滤、清空、历史 JSON 导入导出、
+  `.qimen` 存档、signature 去重、50 条 trim；HTTP 参考服务同步元数据列、PATCH、集合 DELETE。
+- 心盘：`XinPanSource`（`kun2_options` / `fill`）；金口诀按 Qt 改成时盘 + 心盘。
+- 金口诀卡补四柱、旺衰、干支、神煞、换将口径、说明。
+- 命理卡补四柱神煞、司令、胎/命/身宫纳音。
+
+仍未做（主要是前端 UI）：
+
+- 历史保存的标题/备注弹窗、收藏/筛选/清空/导入导出/存档按钮；
+- 完整宫位详解六页签与 `wu_cheng` 武称段；
+- 十神/纳音/神煞的术语点击；`TermEntry.blocks` 的编号块渲染；
+- 金口诀坤 2 取局选择器；
+- 单实例激活、窗口尺寸恢复。

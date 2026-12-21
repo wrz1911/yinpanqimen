@@ -17,7 +17,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零）；HTTP 历史操作异步化；Mini 可双击中宫或点工具栏按钮切换 |
 | 验证 | `--selftest` 48 行 ok（含 20 项场景诊断）、`scripts/lap_smoke.py` 44 项、`persistence/font/remote/async/settings/last_state/xinpan_persist/auth/atspi/lap_events smoke`、`probe mingli|xinpan|history|popups|golden`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；存盘 / 历史有本地 `HistoryStore` 与 HTTP + SQLite 实现 |
-| 后端待办 | 历史服务生产化（多用户隔离 / 离线队列 / 冲突合并 / 增量同步 / 日期范围过滤）、玄女说明重写与其余释义键 |
+| 后端待办 | 历史服务生产化（多用户隔离 / 离线队列 / 冲突合并 / 增量同步 / 日期范围过滤）、玄女说明重写、桌面服务与前端接新接口 |
 | libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–56 轮采用 libliui B-703…B-737，逐轮记录在 [history/](history/README.md)（总表 [LIBLIUI-2026-12-21.md](history/LIBLIUI-2026-12-21.md)） |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径；LAP 开启后动画时钟是 World 时间 |
 
@@ -67,7 +67,7 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 
 - 只在 `request_key()` 变化时调用（盘型、时间、自选局、山向 / 穿壬 / 命理参数、
   姓名、性别、金口诀地分）。`request_key` 的字段就是"一次排盘请求的全部身份"。
-- 默认实现包 `qimen::create_chart_data`，时盘 / 刻盘顺带 `create_jinkou_panel`。
+- 默认实现包 `qimen::create_chart_data`；时盘直接起金口诀，心盘只借 `ChartData::jin_kou`，刻盘不再附带。
 - **它在主线程上、帧回调或输入处理里被调用**。慢的排盘会卡住那一帧；真要慢，得
   挪到工作线程，并给 `ViewState` 加一个"加载中"状态（现在没有）。
 - libqimen 的五个坑（USAGE-NOTES Q-01…Q-05）：
@@ -83,7 +83,9 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 ### `TermSource`（`src/terms.hpp`）
 
 `lookup(key)`，键形如 `shen:符` / `xing:任` / `men:杜` / `gan:己` / `gong:4` /
-`stage:旺衰` / `help:<name>`。默认实现查 libqimen 的 content 表，`help:` 读
+`stage:旺衰` / `geju:乙丙` / `shi_shen:食神` / `na_yin:海中金` / `shen_sha:天乙贵人` /
+`wu_cheng:shen:值符` / `help:<name>`（`xuannv` / `jinkou`）。`TermEntry` 同时给 `blocks`
+（段落 / 编号 / 间隔）供前端结构化排版。默认实现查 libqimen 的 content 表，`help:` 读
 `assets/help/<name>.txt`（`#` 一级标题、`##` 小节）。宫内符号、详情里的值、
 "宫位详解"、工具列玄女按钮的右键都发 `show_term`。
 
@@ -97,20 +99,23 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 
 ## 4. 后端待办（建议顺序）
 
-1. **历史服务生产化**。本地 `HistoryStore`（version 1 JSON）+ HTTP + SQLite 参考服务
-   （`--history-url`）已接；token（Bearer）、TLS、分页、标题搜索（`?q=&limit=&offset=`）
-   与前端的搜索 / 分页界面已做。仍缺：多用户隔离、离线队列、冲突合并、增量同步、
-   日期范围过滤（需要服务端 `from/to`，前端再加 UI），以及本地目录的并发 / 损坏容忍度。
-2. **释义补全**。缺的 content 键显示"暂无释义"；玄女说明目前抄自 Qt 项目；已补中宫
-   `gong:5` 与 14 个长生组合别名（libqimen `833d093`）。
+1. **历史服务生产化剩余项**。第 62 轮已补元数据（title/note/favorite）、盘型过滤、
+   `update_meta` / `clear` / 历史 JSON 导入导出 / `.qimen` 存档、`save_unique` 去重与
+   50 条 trim；仍缺多用户隔离、离线队列、冲突合并、增量同步、日期范围过滤（服务端
+   `from/to`）与本地目录并发 / 损坏容忍度。前端历史 UI 尚未接这些接口。
+2. **释义/详解前端展示**。第 62 轮已扩展 `TermSource`（geju / wu_cheng / shi_shen /
+   na_yin / shen_sha / blocks / help:jinkou）；前端尚未用这些键重画完整详解与十神/纳音/
+   神煞点击。玄女说明仍抄自 Qt 项目，待重写。
 3. **Mini 模式**。契约 `src/mini_mode.hpp` + 前端界面（第 58 轮）都已就位；双击中宫 /
    工具栏按钮切换已用 LAP 注入验证（第 59 轮）；用户已手测双击。剩下的是真实合成器 /
    鼠标手测与取舍。
-4. **时间口径**：用户明确**不做真太阳时 / 时区换算**，直接用输入的时辰 / 本地时间；
+4. **桌面服务**：单实例激活、窗口尺寸恢复；不是奇门领域，优先级低于上面。
+5. **时间口径**：用户明确**不做真太阳时 / 时区换算**，直接用输入的时辰 / 本地时间；
    不要再排进待办。
 
-第 61 轮已完成原第 2/3 项：**心盘 overlay 跨启动**与**命理完整日期 / 流时选中**。
-Qt / libqimen 的后续功能差距与接口建议见 [QT-PARITY-AUDIT.md](QT-PARITY-AUDIT.md)。
+第 61 轮完成心盘 overlay 跨启动与命理完整日期 / 流时选中；第 62 轮完成
+[QT-PARITY-AUDIT.md](QT-PARITY-AUDIT.md) 的第 1~4 项后端接口（术语、历史服务、心盘/
+金口诀、命理字段）。前端 UI 仍按巽为风自行重画。
 
 ## 5. libliui 侧：三个新接口（已提交 `be8f273`）
 
@@ -248,3 +253,23 @@ Mini 契约在 [history/MINI-MODE.md](history/MINI-MODE.md)。这一轮只做归
   新增 picking 节点更新。
 - 边界：心盘 overlay 目前只保存当前请求的一份记录；推算全盘的跨启动重放只在
   probe 中覆盖 JSON 往返，真实 LAP 手测待补。
+
+
+## 11. 第 62 轮完成（2026-12-21，Qt 差距 1~4 项接口）
+
+- **TermSource**：新增 geju / shi_shen / na_yin / shen_sha / wu_cheng 键；`TermEntry` 增
+  `blocks`（段落/编号/间隔）；`help:jinkou` 资源；宫位详情加格局行与 `geju:` 点击。
+- **历史服务**：`HistoryEntry` 增 note/favorite/pan_type；`ViewSnapshot` 增 note/favorite；
+  `HistoryListQuery` 增 pan_type；新增 `update_meta` / `clear` / `export_json` /
+  `import_json` / `save_unique` / `trim`；`archive_json` / `parse_archive`；
+  本地与 HTTP 均接，HTTP 参考服务增元数据列、`pan_type` 过滤、`PATCH`、集合 `DELETE`。
+- **心盘 / 金口诀**：新增 `XinPanSource`（`kun2_options` / `fill`）；金口诀按 Qt 口径
+  改成时盘 + 心盘（刻盘不再附带）；金口诀卡片补四柱、旺衰、干支、神煞、换将口径与
+  `help:jinkou`；新增稳定 id `ctl.jinkou.jiang` / `ctl.jinkou.help`。
+- **命理展示**：命理卡补四柱神煞、司令、胎/命/身宫纳音；四柱详情已含神煞。
+- **验证**：libqimen 无改动；app selftest（48 行）、lap_smoke、last_state_smoke、
+  persistence_smoke、remote_history_smoke、auth_history_smoke、xinpan_persist_smoke；
+  probe terms/history/xinpan/mingli/golden。golden 12 状态 × 3 尺寸更新（刻盘少金口诀、
+  时盘多金口诀与命理字段）。
+- 边界：历史元数据/存档/Dedupe **接口**已给，前端 UI 未画；TermEntry.blocks 暂未渲染；
+  金口诀换将切换已通过 LAP 手点验证，帮助弹层仅验证出现。

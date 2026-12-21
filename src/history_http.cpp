@@ -81,6 +81,8 @@ std::expected<Response, std::string> request(std::string_view method,
                          static_cast<curl_off_t>(body.size()));
     } else if (method == "DELETE") {
         curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "DELETE");
+    } else if (method == "PATCH") {
+        curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "PATCH");
     }
     const CURLcode result = curl_easy_perform(curl);
     if (result != CURLE_OK) {
@@ -140,6 +142,16 @@ std::expected<HistoryEntry, std::string> parse_entry(const Json &node) {
     entry.id = node["id"].get<std::string>();
     entry.title = node["title"].get<std::string>();
     entry.saved_at = node["saved_at"].get<std::string>();
+    if (node.contains("note") && node["note"].is_string()) {
+        entry.note = node["note"].get<std::string>();
+    }
+    if (node.contains("favorite") && node["favorite"].is_boolean()) {
+        entry.favorite = node["favorite"].get<bool>();
+    }
+    if (node.contains("pan_type") && node["pan_type"].is_number_integer()) {
+        entry.pan_type =
+            static_cast<qimen::PanType>(node["pan_type"].get<int>());
+    }
     return entry;
 }
 
@@ -222,6 +234,10 @@ std::expected<HistoryListPage, std::string> HttpHistorySource::list_page(
     if (!query.query.empty()) {
         url += "&q=" + url_encode(query.query);
     }
+    if (query.pan_type) {
+        url += "&pan_type=" +
+               std::to_string(static_cast<int>(*query.pan_type));
+    }
     const auto response = request("GET", url, "", token_);
     if (!response) {
         return std::unexpected(response.error());
@@ -267,6 +283,30 @@ std::expected<ViewSnapshot, std::string> HttpHistorySource::load(
         return std::unexpected("server response has no snapshot");
     }
     return snapshot_from_json_text((*parsed)["snapshot"].dump());
+}
+
+std::expected<void, std::string> HttpHistorySource::update_meta(
+    std::string_view id, const HistoryMeta &meta) const {
+    if (!valid_id(id)) {
+        return std::unexpected("invalid history id");
+    }
+    Json body{{"title", meta.title},
+              {"note", meta.note},
+              {"favorite", meta.favorite}};
+    const auto response = request(
+        "PATCH", base_url_ + "/v1/history/" + std::string(id), body.dump(),
+        token_);
+    if (!response) {
+        return std::unexpected(response.error());
+    }
+    if (response->status < 200 || response->status >= 300) {
+        return std::unexpected("HTTP status " +
+                               std::to_string(response->status) +
+                               (response->body.empty()
+                                    ? std::string{}
+                                    : ": " + response->body.substr(0, 200)));
+    }
+    return {};
 }
 
 std::expected<void, std::string> HttpHistorySource::remove(

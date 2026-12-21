@@ -81,6 +81,7 @@
 | 59 | 寄宫第二字（心盘编辑器 7 字段）；命理下钻列表点选直跳（含大运列表、跨月日号去重）；双击中宫端到端（LAP 注入 double_click + 无障碍描述）；headless golden 探针（节点指纹 + 诊断） | selftest 48 行 + lap_smoke 44 项 + probe golden/popups + 六盘型诊断 0 | 流日按节气跨月重复日号导致 pick id 重复 → 只给第一次出现加跳转 id；探针主题缺 brand 自定义色 → 选中框报 custom token 缺失，已补 |
 | 60 | 文档归档与交回后端：HANDOVER 的 §9–§24 移入 history/HANDOVER-ROUNDS-44-59.md，AGENTS 逐轮小节移入 history/AGENTS-ROUNDS-44-59.md，MINI-MODE.md 移入 history/；HANDOVER 重写 §4 / §7 / §9（交回后端） | 文档核对 + 链接检查（无代码改动） | 归档后主文档只留当前状态与仍有有效的坑表 |
 | 61 | 心盘 overlay 跨启动（last.json 存操作序列，启动取盘后重放；清空同步清 overlay）；libqimen 命理视图加 `MingLiSelection`、`selected_day_index`、`selected_hour`；前端流日改完整索引、流时可点 | libqimen unit；app selftest / lap_smoke / last_state_smoke / 新 xinpan_persist_smoke；probe mingli/xinpan/history/golden；golden 指纹更新 | overlay 目前只保存当前请求的一份记录；fill 的跨启动重放只由 probe JSON 往返覆盖，未在真实 LAP 中单测；流日重复日号的旧限制已移除 |
+| 62 | Qt 差距 1~4 项接口：TermSource 全量（geju/武称/十神/纳音/神煞/结构块/help:jinkou）；历史元数据/过滤/清空/导入导出/存档/去重/trim + HTTP PATCH/DELETE；XinPanSource + 坤2取局；金口诀时盘+心盘、细项、换将/说明；命理四柱神煞/司令/纳音展示 | libqimen unit；app selftest / lap / persistence / remote / auth / last_state / xinpan_persist；probe terms/history/xinpan/mingli/popup/golden；金口诀切换/说明 LAP 手点 | 历史 UI 未画；TermEntry.blocks 未渲染；玄女说明未重写；金口诀口径按 Qt 改为时盘+心盘 |
 
 ## 现在的规模
 

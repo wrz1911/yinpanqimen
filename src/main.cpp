@@ -48,6 +48,7 @@
 #include "view.hpp"
 
 #include <qimen/constants/names.h>
+#include <qimen/content/data.h>
 #include <qimen/engine/xinpan.h>
 #include <qimen/utf8.h>
 
@@ -477,6 +478,7 @@ std::string term_key_of(std::string_view node, const qimen::ChartData &chart,
                 : name == "gate"   ? std::string_view("gate")
                 : name == "heaven" ? std::string_view("heaven.chars.0")
                 : name == "earth"  ? std::string_view("earth.chars.0")
+                : name == "geju"   ? std::string_view("geju")
                                    : std::string_view();
     }
     if (palace < 1 || palace > 9 || field.empty()) {
@@ -501,6 +503,14 @@ std::string term_key_of(std::string_view node, const qimen::ChartData &chart,
     }
     if (field == "gate") {
         return key("men", data.gate.value_or(""));
+    }
+    if (field == "geju") {
+        if (!data.heaven_stem || !data.earth_stem) {
+            return {};
+        }
+        return key("geju",
+                   std::string(qimen::utf8::first(*data.heaven_stem)) +
+                       std::string(qimen::utf8::first(*data.earth_stem)));
     }
     const bool heaven = field.starts_with("heaven");
     if (field.starts_with("heaven.chars.") ||
@@ -778,6 +788,7 @@ int main(int argc, char **argv) {
     QimenChartSource base_source;
     ChartSession source(base_source);
     QimenMingLiSource mingli_source;
+    QimenXinPanSource xinpan_source;
     QimenTermSource terms;
     // LAP：World 节点投影 + action / command / input + render.snapshot。
     AgencyRuntime agency;
@@ -2115,6 +2126,12 @@ int main(int argc, char **argv) {
         case Intent::Kind::cycle_param: {
             qimen::ChartDataOptions &request = view.request;
             const int direction = intent.value < 0 ? -1 : 1;
+            if (intent.target == "ctl.jinkou.jiang") {
+                request.jinkou_jiang_mode =
+                    request.jinkou_jiang_mode == 0 ? 1 : 0;
+                rebuild();
+                break;
+            }
             if (intent.target.starts_with("ctl.mingli.drill.pick.")) {
                 const std::string_view prefix = "ctl.mingli.drill.pick.";
                 const std::string rest =
@@ -2315,7 +2332,7 @@ int main(int argc, char **argv) {
                 input.si_zhu = chart->pillars;
                 input.anchor = view.xinpan->cell;
                 const qimen::XinPanFillResult fill =
-                    qimen::compute_xinpan_fill(input);
+                    xinpan_source.fill(input);
                 if (fill.error.empty()) {
                     (void)qimen::apply_xinpan_fill(*chart, fill);
                     source.remember(view.request, view.jinkou_difen, *chart);
@@ -2447,6 +2464,13 @@ int main(int argc, char **argv) {
             sink(Intent{.kind = Intent::Kind::activate, .target = target});
         } else if (target.starts_with("ctl.settings.")) {
             sink(Intent{.kind = Intent::Kind::activate, .target = target});
+        } else if (target == "ctl.jinkou.help") {
+            sink(Intent{.kind = Intent::Kind::show_term,
+                        .target = "help:jinkou"});
+        } else if (target == "ctl.jinkou.jiang") {
+            sink(Intent{.kind = Intent::Kind::cycle_param,
+                        .target = target,
+                        .value = 1});
         } else if (target.starts_with("ctl.jinkou.")) {
             const std::size_t dot = target.rfind('.');
             sink(Intent{.kind = Intent::Kind::set_jinkou,
@@ -2457,6 +2481,26 @@ int main(int argc, char **argv) {
             sink(Intent{.kind = Intent::Kind::select_subchart,
                         .target = target,
                         .value = std::atoi(target.substr(dot + 1).c_str())});
+        } else if (target == "ctl.detail.geju") {
+            if (view.selected_palace != 0 && chart) {
+                const qimen::PalaceData &live =
+                    (*chart)[view.selected_palace];
+                const qimen::PalaceData &palace =
+                    !live.has_any_symbol() && chart->background_palaces
+                        ? (*chart->background_palaces)[static_cast<std::size_t>(
+                              view.selected_palace - 1)]
+                        : live;
+                if (palace.heaven_stem && palace.earth_stem) {
+                    const std::string key =
+                        std::string(qimen::utf8::first(*palace.heaven_stem)) +
+                        std::string(qimen::utf8::first(*palace.earth_stem));
+                    if (qimen::content::ge_ju81().find(key) !=
+                        qimen::content::ge_ju81().end()) {
+                        sink(Intent{.kind = Intent::Kind::show_term,
+                                    .target = "geju:" + key});
+                    }
+                }
+            }
         } else if (target.starts_with("ctl.detail.")) {
             if (view.selected_palace != 0) {
                 sink(Intent{.kind = Intent::Kind::show_term,

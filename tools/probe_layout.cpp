@@ -528,6 +528,10 @@ int main(int argc, char **argv) {
             std::fprintf(stderr, "xinpan fetch failed\n");
             return 1;
         }
+        if (!first->jin_kou) {
+            std::fprintf(stderr, "xinpan jinkou panel missing\n");
+            return 1;
+        }
         qimen::XinPanCell cell;
         cell.deity = "值符";
         cell.star = "测试星";
@@ -554,15 +558,28 @@ int main(int argc, char **argv) {
             std::fprintf(stderr, "xinpan writeback failed\n");
             return 1;
         }
+        yinpanqimen::QimenXinPanSource xinpan_source;
+        const auto yin_options = xinpan_source.kun2_options(true);
+        const auto yang_options = xinpan_source.kun2_options(false);
+        if (yin_options.first.empty() || yin_options.second.empty() ||
+            yang_options.first.empty() || yang_options.second.empty()) {
+            std::fprintf(stderr, "xinpan kun2 options failed\n");
+            return 1;
+        }
         // overlay 快照往返（last.json 路径）由 probe history 覆盖；这里验证会话内写回。
-        std::printf("xinpan writeback probe passed\n");
+        std::printf("xinpan writeback probe passed (kun2 yin=%s/%s yang=%s/%s)\n",
+                    yin_options.first.c_str(), yin_options.second.c_str(),
+                    yang_options.first.c_str(), yang_options.second.c_str());
         return 0;
     }
     if (std::strcmp(mode, "terms") == 0) {
         yinpanqimen::QimenTermSource terms;
         for (const char *key : {"xing:任", "xing:蓬", "shen:符", "shen:蛇",
                                 "men:杜", "gan:己", "gong:4", "gong:5", "stage:旺衰",
-                                "stage:墓"}) {
+                                "stage:墓", "geju:乙丙", "shi_shen:食神",
+                                "na_yin:海中金", "shen_sha:天乙贵人",
+                                "wu_cheng:shen:值符", "wu_cheng:gan_ke_ying:乙",
+                                "help:xuannv", "help:jinkou"}) {
             const auto entry = terms.lookup(key);
             std::printf("%-12s -> %s\n", key,
                         entry ? entry->title.c_str() : "(null)");
@@ -599,6 +616,8 @@ int main(int argc, char **argv) {
         snapshot.font_numeric = "DejaVu Sans Mono";
         snapshot.font_lyrics = "Noto Serif CJK SC";
         snapshot.font_alt = "Noto Sans";
+        snapshot.note = "probe note";
+        snapshot.favorite = true;
         {
             yinpanqimen::XinPanOverlay overlay;
             overlay.request_key = "probe-request-key";
@@ -622,6 +641,13 @@ int main(int argc, char **argv) {
             snapshot.xinpan = std::move(overlay);
         }
         snapshot.title = "probe";
+        const auto archive = yinpanqimen::archive_json(snapshot);
+        const auto parsed_archive = yinpanqimen::parse_archive(archive);
+        const bool archive_ok =
+            parsed_archive && parsed_archive->title == snapshot.title &&
+            parsed_archive->note == snapshot.note &&
+            parsed_archive->favorite && parsed_archive->xinpan &&
+            parsed_archive->xinpan->request_key == "probe-request-key";
         const auto saved = store.save(snapshot);
         if (!saved) {
             std::fprintf(stderr, "history save failed: %s\n",
@@ -630,7 +656,7 @@ int main(int argc, char **argv) {
         }
         const auto listed = store.list();
         const auto loaded = store.load(saved->id);
-        bool ok = listed.has_value() && listed->size() == 1 &&
+        bool ok = archive_ok && listed.has_value() && listed->size() == 1 &&
                   loaded.has_value() &&
                   loaded->request.pan_type == qimen::PanType::Ke &&
                   loaded->selected_palace == 4 &&
@@ -639,6 +665,7 @@ int main(int argc, char **argv) {
                   loaded->theme_name == "dark" &&
                   loaded->font_cjk == "Noto Serif CJK SC" &&
                   loaded->font_alt == "Noto Sans" &&
+                  loaded->note == "probe note" && loaded->favorite &&
                   std::abs(loaded->side_scroll - 12.5f) < 0.01f &&
                   loaded->xinpan &&
                   loaded->xinpan->request_key == "probe-request-key" &&
@@ -647,10 +674,38 @@ int main(int argc, char **argv) {
                   loaded->xinpan->operations[1].fill &&
                   loaded->xinpan->operations[1].fill_result.cells[0].star ==
                       "天蓬";
+        bool ok_meta = false;
+        if (loaded) {
+            yinpanqimen::HistoryMeta meta;
+            meta.title = "probe meta";
+            meta.note = "edited note";
+            meta.favorite = true;
+            const auto updated = store.update_meta(saved->id, meta);
+            const auto reloaded = store.load(saved->id);
+            ok_meta = updated.has_value() && reloaded &&
+                      reloaded->title == "probe meta" &&
+                      reloaded->note == "edited note" &&
+                      reloaded->favorite;
+            const auto exported = store.export_json();
+            ok_meta = ok_meta && exported &&
+                      exported->find("probe meta") != std::string::npos;
+            if (exported) {
+                const auto imported = store.import_json(*exported);
+                ok_meta = ok_meta && imported && *imported == 1;
+            }
+        }
         const auto removed = store.remove(saved->id);
+        const auto cleared = store.clear();
         const auto after = store.list();
-        ok = ok && removed.has_value() && after.has_value() &&
-             after->empty();
+        ok = ok && ok_meta && removed.has_value() && cleared.has_value() &&
+             after.has_value() && after->empty();
+        if (ok) {
+            const auto unique_first = store.save_unique(snapshot);
+            const auto unique_second = store.save_unique(snapshot);
+            const auto unique_list = store.list();
+            ok = unique_first && unique_second && unique_list &&
+                 unique_list->size() == 1;
+        }
         std::error_code error;
         std::filesystem::remove_all(root, error);
         if (!ok) {

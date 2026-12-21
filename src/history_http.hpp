@@ -23,6 +23,8 @@ public:
         std::string_view id) const override;
     std::expected<void, std::string> remove(
         std::string_view id) const override;
+    std::expected<void, std::string> update_meta(
+        std::string_view id, const HistoryMeta &meta) const override;
 
 private:
     std::string base_url_;

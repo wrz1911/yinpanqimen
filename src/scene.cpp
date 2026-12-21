@@ -1,6 +1,7 @@
 #include "scene.hpp"
 
 #include <algorithm>
+#include <array>
 #include <optional>
 #include <set>
 #include <string>
@@ -12,6 +13,7 @@
 
 #include <qimen/constants/changsheng.h>
 #include <qimen/constants/names.h>
+#include <qimen/content/data.h>
 #include <qimen/constants/wuxing.h>
 #include <qimen/utf8.h>
 
@@ -1425,6 +1427,15 @@ Node make_detail_card(const ViewState &view, const qimen::ChartData &chart) {
                                    palace.earth_stem.value_or("—")));
         content.push_back(info_row(id + ".hidden", "暗干",
                                    palace.hidden_stem.value_or("—")));
+        if (palace.heaven_stem && palace.earth_stem) {
+            const std::string key =
+                std::string(qimen::utf8::first(*palace.heaven_stem)) +
+                std::string(qimen::utf8::first(*palace.earth_stem));
+            if (qimen::content::ge_ju81().find(key) !=
+                qimen::content::ge_ju81().end()) {
+                content.push_back(info_row(id + ".geju", "格局", key));
+            }
+        }
 
         std::string marks;
         const auto add_mark = [&marks](std::string_view text) {
@@ -1458,6 +1469,23 @@ Node make_detail_card(const ViewState &view, const qimen::ChartData &chart) {
     Node actions = make_node("detail.actions.row", Kind::row);
     hug_size(actions);
     push(actions, make_chip(view, "ctl.detail.gong", "宫位详解"));
+    if (view.selected_palace != 0) {
+        const qimen::PalaceData &live = chart[view.selected_palace];
+        const qimen::PalaceData &palace =
+            !live.has_any_symbol() && chart.background_palaces
+                ? (*chart.background_palaces)[static_cast<std::size_t>(
+                      view.selected_palace - 1)]
+                : live;
+        if (palace.heaven_stem && palace.earth_stem) {
+            const std::string key =
+                std::string(qimen::utf8::first(*palace.heaven_stem)) +
+                std::string(qimen::utf8::first(*palace.earth_stem));
+            if (qimen::content::ge_ju81().find(key) !=
+                qimen::content::ge_ju81().end()) {
+                push(actions, make_chip(view, "ctl.detail.geju", "格局详解"));
+            }
+        }
+    }
     content.push_back(std::move(actions));
     return make_card(id, std::move(content));
 }
@@ -1592,13 +1620,28 @@ Node make_pan_card(const ViewState &view, const qimen::ChartData &chart) {
                                        "ypq.value");
                 single_line(label);
                 push(table, std::move(label));
+                std::string detail_text = join(
+                    {ming.ten_gods[at], ming.hidden_stems[at],
+                     ming.na_yin[at], ming.stage[at], ming.self_sit[at],
+                     ming.kong[at]},
+                    " ");
+                if (!ming.pillar_shen_sha[at].empty()) {
+                    std::string shensha;
+                    for (const auto &[name, nature] :
+                         ming.pillar_shen_sha[at]) {
+                        if (!shensha.empty()) {
+                            shensha += "、";
+                        }
+                        shensha += name;
+                        if (!nature.empty()) {
+                            shensha += "(" + nature + ")";
+                        }
+                    }
+                    detail_text += " 神煞 " + shensha;
+                }
                 Node detail = make_text(
                     id + ".pillar." + std::to_string(at) + ".detail",
-                    join({ming.ten_gods[at], ming.hidden_stems[at],
-                          ming.na_yin[at], ming.stage[at], ming.self_sit[at],
-                          ming.kong[at]},
-                         " "),
-                    "ypq.label");
+                    detail_text, "ypq.label");
                 // 详情列很长，允许折行（右栏可滚动）。
                 push(table, std::move(detail));
             }
@@ -1637,11 +1680,30 @@ Node make_pan_card(const ViewState &view, const qimen::ChartData &chart) {
                                              two(birth.minute), 22.0f));
             content.push_back(std::move(clock));
 
-            content.push_back(info_row(id + ".taiyuan", "胎元", ming.tai_yuan));
-            content.push_back(info_row(id + ".minggong", "命宫", ming.ming_gong));
-            content.push_back(info_row(id + ".shengong", "身宫", ming.shen_gong));
-            content.push_back(
-                info_row(id + ".wangxiang", "旺相", ming.wang_xiang));
+            content.push_back(info_row(
+                id + ".taiyuan", "胎元",
+                ming.tai_yuan +
+                    (ming.tai_yuan_na_yin.empty()
+                         ? std::string{}
+                         : " · " + ming.tai_yuan_na_yin)));
+            content.push_back(info_row(
+                id + ".minggong", "命宫",
+                ming.ming_gong +
+                    (ming.ming_gong_na_yin.empty()
+                         ? std::string{}
+                         : " · " + ming.ming_gong_na_yin)));
+            content.push_back(info_row(
+                id + ".shengong", "身宫",
+                ming.shen_gong +
+                    (ming.shen_gong_na_yin.empty()
+                         ? std::string{}
+                         : " · " + ming.shen_gong_na_yin)));
+            content.push_back(info_row(
+                id + ".wangxiang", "旺相", ming.wang_xiang));
+            if (!ming.si_ling.empty()) {
+                content.push_back(
+                    info_row(id + ".siling", "司令", ming.si_ling));
+            }
             if (!ming.qi_yun_desc.empty()) {
                 Node qi = make_text(id + ".qiyun", ming.qi_yun_desc, "ypq.label");
                 fill_width(qi);
@@ -1882,18 +1944,62 @@ Node make_jinkou_card(const ViewState &view, const qimen::ChartData &chart) {
     const std::string id = "side.jinkou";
     std::vector<Node> content;
     content.push_back(make_text(id + ".title", "金口诀", "ypq.section"));
+    Node mode_row = make_node(id + ".mode.row", Kind::row);
+    hug_size(mode_row);
+    gap_px(mode_row, 6.0f);
+    mode_row.layout.align_y = Align::center;
+    push(mode_row,
+         make_chip(view, "ctl.jinkou.jiang",
+                   view.request.jinkou_jiang_mode == 0 ? "换将：中气"
+                                                       : "换将：交节"));
+    push(mode_row, make_chip(view, "ctl.jinkou.help", "说明"));
+    content.push_back(std::move(mode_row));
     content.push_back(info_row(id + ".yuejiang", "月将",
                                pan.yue_jiang_name + " " + pan.yue_jiang));
     content.push_back(info_row(id + ".daynight", "昼夜",
                                pan.day_night + " · 贵人 " + pan.gui_ren_zhi +
                                    " " + pan.gui_ren_dir));
+    content.push_back(info_row(id + ".sizhu", "四柱",
+                               join({pan.si_zhu[0], pan.si_zhu[1],
+                                     pan.si_zhu[2], pan.si_zhu[3]},
+                                    " ")));
 
     const qimen::JinKouCourse &course = pan.current();
     content.push_back(
-        info_row(id + ".renyuan", "人元", course.ren_yuan, "ypq.value.accent"));
-    content.push_back(info_row(id + ".guishen", "贵神", course.gui_shen));
-    content.push_back(info_row(id + ".jiangshen", "将神", course.jiang_shen));
-    content.push_back(info_row(id + ".difen", "地分", course.di_fen_zhi));
+        info_row(id + ".renyuan", "人元",
+                 course.ren_yuan + " · " + course.ren_wang_shuai,
+                 "ypq.value.accent"));
+    content.push_back(info_row(
+        id + ".guishen", "贵神",
+        course.gui_shen + " · " + course.gui_gan_zhi + " · " +
+            course.gui_wang_shuai));
+    content.push_back(info_row(
+        id + ".jiangshen", "将神",
+        course.jiang_shen + " · " + course.jiang_gan_zhi + " · " +
+            course.jiang_wang_shuai));
+    content.push_back(info_row(
+        id + ".difen", "地分",
+        course.di_fen_zhi + " · " + course.di_fen_wang_shuai));
+    std::string shensha;
+    static constexpr std::array<const char *, 5> shensha_labels{
+        "", "人元", "贵神", "将神", "地分"};
+    for (std::size_t at = 1; at < pan.shen_sha.shen_shi4.size(); ++at) {
+        if (pan.shen_sha.shen_shi4[at].empty()) {
+            continue;
+        }
+        if (!shensha.empty()) {
+            shensha += " · ";
+        }
+        shensha += std::string(shensha_labels[at]) + "：" +
+                   pan.shen_sha.shen_shi4[at];
+    }
+    if (!shensha.empty()) {
+        content.push_back(info_row(id + ".shensha", "神煞", shensha));
+    }
+    if (!pan.shen_sha.si_sh.empty()) {
+        content.push_back(
+            info_row(id + ".sish", "四大空亡", pan.shen_sha.si_sh));
+    }
     if (!pan.wu_dong.empty()) {
         content.push_back(
             info_row(id + ".wudong", "五动", join(pan.wu_dong, " ")));

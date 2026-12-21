@@ -237,13 +237,19 @@ def main() -> int:
                   f"{day_before} → {n.get('ctl.mingli.drill.day', {}).get('name')}")
 
             # Mini：左右栏从 World 消失 / 回来（窗口尺寸由应用自己改）。
+            full_bounds = n.get("board.palace.5", {}).get("bounds")
             check("act ctl.mini", lap.act("ctl.mini"))
             ok, n = lap.wait(
                 lambda n: not any(i.startswith("nav.") or i.startswith("side.")
                                   for i in n))
             check("Mini 隐藏左栏与右栏", ok)
             check("act ctl.mini（还原）", lap.act("ctl.mini"))
-            ok, n = lap.wait(lambda n: any(i.startswith("nav.pan.") for i in n))
+            ok, n = lap.wait(
+                lambda n: any(i.startswith("nav.pan.") for i in n) and
+                full_bounds is not None and
+                all(abs(a - b) < 1.0 for a, b in zip(
+                    n.get("board.palace.5", {}).get("bounds", [0] * 4),
+                    full_bounds)))
             check("Mini 还原左右栏", ok)
 
             # 双击中宫切换 Mini（注入真实路径的 double_click）。

@@ -1,5 +1,7 @@
 #include "history.hpp"
 
+#include "backend.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -307,6 +309,8 @@ Json snapshot_json(const ViewSnapshot &snapshot) {
         {"font_alt", snapshot.font_alt},
         {"export_dir", snapshot.export_dir},
         {"history_url", snapshot.history_url},
+        {"note", snapshot.note},
+        {"favorite", snapshot.favorite},
     };
     if (snapshot.xinpan) {
         root["xinpan"] = xinpan_json(*snapshot.xinpan);
@@ -370,6 +374,23 @@ bool snapshot_from_json(const Json &root, ViewSnapshot &out) {
     if (!read_optional_setting("export_dir", out.export_dir) ||
         !read_optional_setting("history_url", out.history_url)) {
         return false;
+    }
+    if (!read_optional_setting("note", out.note)) {
+        return false;
+    }
+    if (!read_optional_setting("title", out.title) ||
+        !read_optional_setting("saved_at", out.saved_at)) {
+        return false;
+    }
+    {
+        const auto favorite = root.find("favorite");
+        if (favorite == root.end() || favorite->is_null()) {
+            out.favorite = false;
+        } else if (!favorite->is_boolean()) {
+            return false;
+        } else {
+            out.favorite = favorite->get<bool>();
+        }
     }
     const auto xinpan = root.find("xinpan");
     if (xinpan != root.end() && !xinpan->is_null()) {
@@ -547,7 +568,12 @@ std::expected<HistoryEntry, std::string> HistoryStore::save(
         std::filesystem::remove(temporary, error);
         return std::unexpected("commit history file: " + error.message());
     }
-    return HistoryEntry{id, copy.title, copy.saved_at};
+    return HistoryEntry{.id = id,
+                        .title = copy.title,
+                        .saved_at = copy.saved_at,
+                        .note = copy.note,
+                        .favorite = copy.favorite,
+                        .pan_type = copy.request.pan_type};
 }
 
 std::expected<std::vector<HistoryEntry>, std::string> HistoryStore::list()
@@ -582,8 +608,13 @@ std::expected<std::vector<HistoryEntry>, std::string> HistoryStore::list()
             if (!snapshot_from_json(root, snapshot)) {
                 continue;
             }
-            entries.push_back(
-                HistoryEntry{id, snapshot.title, snapshot.saved_at});
+            entries.push_back(HistoryEntry{.id = id,
+                                           .title = snapshot.title,
+                                           .saved_at = snapshot.saved_at,
+                                           .note = snapshot.note,
+                                           .favorite = snapshot.favorite,
+                                           .pan_type =
+                                               snapshot.request.pan_type});
         } catch (const std::exception &) {
             continue;
         }
@@ -658,6 +689,9 @@ std::expected<HistoryListPage, std::string> HistorySource::list_page(
     const std::string needle = lower(query.query);
     std::vector<HistoryEntry> filtered;
     for (const HistoryEntry &entry : *entries) {
+        if (query.pan_type && entry.pan_type != *query.pan_type) {
+            continue;
+        }
         if (needle.empty() ||
             lower(entry.title).find(needle) != std::string::npos) {
             filtered.push_back(entry);
@@ -671,6 +705,208 @@ std::expected<HistoryListPage, std::string> HistorySource::list_page(
         page.entries.push_back(filtered[static_cast<std::size_t>(at)]);
     }
     return page;
+}
+
+std::expected<void, std::string> HistoryStore::update_meta(
+    std::string_view id, const HistoryMeta &meta) const {
+    if (!valid_id(id)) {
+        return std::unexpected("invalid history id");
+    }
+    const std::filesystem::path path = root_ / (std::string(id) + ".json");
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream) {
+        return std::unexpected("open history file");
+    }
+    Json root;
+    try {
+        root = Json::parse(stream);
+    } catch (const std::exception &exception) {
+        return std::unexpected(std::string("parse history file: ") +
+                               exception.what());
+    }
+    ViewSnapshot snapshot;
+    if (!snapshot_from_json(root, snapshot)) {
+        return std::unexpected("history file has unsupported schema");
+    }
+    snapshot.title = meta.title.empty() ? snapshot.title : meta.title;
+    snapshot.note = meta.note;
+    snapshot.favorite = meta.favorite;
+    const std::filesystem::path temporary =
+        path.parent_path() / (path.filename().string() + ".tmp");
+    {
+        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+        if (!out) {
+            return std::unexpected("open history meta temporary file");
+        }
+        out << snapshot_json(snapshot).dump(2);
+        if (!out.good()) {
+            return std::unexpected("write history meta temporary file");
+        }
+    }
+    std::error_code error;
+    std::filesystem::rename(temporary, path, error);
+    if (error) {
+        std::filesystem::remove(temporary, error);
+        return std::unexpected("commit history meta: " + error.message());
+    }
+    return {};
+}
+
+std::expected<void, std::string> HistorySource::update_meta(
+    std::string_view id, const HistoryMeta &meta) const {
+    auto loaded = load(id);
+    if (!loaded) {
+        return std::unexpected(loaded.error());
+    }
+    loaded->title = meta.title.empty() ? loaded->title : meta.title;
+    loaded->note = meta.note;
+    loaded->favorite = meta.favorite;
+    if (auto removed = remove(id); !removed) {
+        return removed;
+    }
+    if (auto saved = save(*loaded); !saved) {
+        return std::unexpected(saved.error());
+    }
+    return {};
+}
+
+std::expected<void, std::string> HistorySource::clear(
+    std::optional<qimen::PanType> pan_type) const {
+    auto entries = list();
+    if (!entries) {
+        return std::unexpected(entries.error());
+    }
+    for (const HistoryEntry &entry : *entries) {
+        if (pan_type && entry.pan_type != *pan_type) {
+            continue;
+        }
+        if (auto removed = remove(entry.id); !removed) {
+            return removed;
+        }
+    }
+    return {};
+}
+
+std::expected<std::string, std::string> HistorySource::export_json() const {
+    auto entries = list();
+    if (!entries) {
+        return std::unexpected(entries.error());
+    }
+    Json items = Json::array();
+    for (const HistoryEntry &entry : *entries) {
+        auto snapshot = load(entry.id);
+        if (!snapshot) {
+            return std::unexpected(snapshot.error());
+        }
+        items.push_back(Json::parse(snapshot_to_json(*snapshot)));
+    }
+    return Json{{"version", 1}, {"entries", std::move(items)}}.dump(2);
+}
+
+std::expected<int, std::string> HistorySource::import_json(
+    std::string_view text) const {
+    Json root;
+    try {
+        root = Json::parse(text);
+    } catch (const std::exception &exception) {
+        return std::unexpected(std::string("parse history JSON: ") +
+                               exception.what());
+    }
+    if (!root.is_object() || root.value("version", 0) != 1 ||
+        !root.contains("entries") || !root["entries"].is_array()) {
+        return std::unexpected("history JSON version or entries invalid");
+    }
+    int imported = 0;
+    for (const Json &node : root["entries"]) {
+        ViewSnapshot snapshot;
+        if (!snapshot_from_json(node, snapshot)) {
+            continue;
+        }
+        if (auto saved = save(snapshot); !saved) {
+            return std::unexpected(saved.error());
+        }
+        ++imported;
+    }
+    return imported;
+}
+
+std::expected<HistoryEntry, std::string> HistorySource::save_unique(
+    const ViewSnapshot &snapshot) const {
+    const std::string incoming_signature = history_signature(snapshot);
+    auto entries = list();
+    if (!entries) {
+        return std::unexpected(entries.error());
+    }
+    ViewSnapshot copy = snapshot;
+    for (const HistoryEntry &entry : *entries) {
+        auto loaded = load(entry.id);
+        if (!loaded) {
+            continue;
+        }
+        if (history_signature(*loaded) != incoming_signature) {
+            continue;
+        }
+        if (copy.note.empty()) {
+            copy.note = loaded->note;
+        }
+        copy.favorite = copy.favorite || loaded->favorite;
+        if (auto removed = remove(entry.id); !removed) {
+            return std::unexpected(removed.error());
+        }
+        break;
+    }
+    auto saved = save(copy);
+    if (!saved) {
+        return saved;
+    }
+    if (auto trimmed = trim(50); !trimmed) {
+        return std::unexpected(trimmed.error());
+    }
+    return saved;
+}
+
+std::expected<void, std::string> HistorySource::trim(std::size_t keep) const {
+    auto entries = list();
+    if (!entries) {
+        return std::unexpected(entries.error());
+    }
+    if (keep >= entries->size()) {
+        return {};
+    }
+    for (std::size_t index = keep; index < entries->size(); ++index) {
+        if (auto removed = remove((*entries)[index].id); !removed) {
+            return removed;
+        }
+    }
+    return {};
+}
+
+std::string history_signature(const ViewSnapshot &snapshot) {
+    std::string out = chart_request_key(snapshot.request, snapshot.jinkou_difen);
+    if (snapshot.xinpan) {
+        out += "|xinpan=";
+        out += xinpan_json(*snapshot.xinpan).dump();
+    }
+    return out;
+}
+
+std::string archive_json(const ViewSnapshot &snapshot) {
+    return snapshot_json(snapshot).dump(2);
+}
+
+std::expected<ViewSnapshot, std::string> parse_archive(
+    std::string_view text) {
+    try {
+        Json root = Json::parse(text);
+        ViewSnapshot snapshot;
+        if (!snapshot_from_json(root, snapshot)) {
+            return std::unexpected("archive schema is unsupported");
+        }
+        return snapshot;
+    } catch (const std::exception &exception) {
+        return std::unexpected(std::string("parse archive: ") +
+                               exception.what());
+    }
 }
 
 std::filesystem::path default_state_dir() {

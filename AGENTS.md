@@ -99,7 +99,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 
 ## 已完成轮次（归档）
 
-第 60–61 轮的当前状态见 [`docs/HANDOVER.md`](docs/HANDOVER.md) 的 §9/§10；第 61 轮完成了心盘 overlay 跨启动与命理下钻完整日期 / 流时选中。
+第 60–62 轮的当前状态见 [`docs/HANDOVER.md`](docs/HANDOVER.md) 的 §9/§10/§11；第 61 轮完成心盘 overlay 跨启动与命理下钻完整日期 / 流时选中；第 62 轮完成 Qt 差距 1~4 项后端接口（TermSource、历史服务、心盘/金口诀、命理字段）。
 
 第 44–59 轮的逐轮小节已归档到
 [`docs/history/AGENTS-ROUNDS-44-59.md`](docs/history/AGENTS-ROUNDS-44-59.md)；

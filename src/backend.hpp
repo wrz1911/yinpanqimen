@@ -6,8 +6,11 @@
 #include <sstream>
 #include <string>
 
+#include <utility>
+
 #include <qimen/analysis/mingli_view.h>
 #include <qimen/engine/chart_data_factory.h>
+#include <qimen/engine/xinpan.h>
 
 namespace yinpanqimen {
 
@@ -111,20 +114,43 @@ public:
         if (!chart) {
             return chart;
         }
-        // 时盘 / 刻盘顺带起一课金口诀（后端接口 create_jinkou_panel 会把它挂到
-        // ChartData::jin_kou）。起课失败不影响主盘。
-        const bool wants_jinkou = options.pan_type == qimen::PanType::Shi ||
-                                  options.pan_type == qimen::PanType::Ke;
-        if (wants_jinkou && !chart->jin_kou) {
+        // Qt 口径：时盘直接起金口诀；心盘只借它的 jin_kou，九宫仍保留心盘背景。
+        // 刻盘不再附带金口诀（旧的时盘 + 刻盘口径见 QT-PARITY-AUDIT 第 3 项）。
+        const bool shi = options.pan_type == qimen::PanType::Shi;
+        const bool xin = options.pan_type == qimen::PanType::Xin;
+        if ((shi || xin) && !chart->jin_kou) {
             const std::optional<int> difen =
                 jinkou_difen >= 0 ? std::optional<int>(jinkou_difen)
                                   : std::nullopt;
             if (auto with_panel = qimen::create_jinkou_panel(
                     options, options.jinkou_jiang_mode, difen)) {
-                return with_panel;
+                if (shi) {
+                    return with_panel;
+                }
+                chart->jin_kou = with_panel->jin_kou;
             }
         }
         return chart;
+    }
+};
+
+// 心盘推算接口：坤 2 取局和“以此宫推算全盘”由后端给结果，前端只画选择器。
+class XinPanSource {
+public:
+    virtual ~XinPanSource() = default;
+    virtual std::pair<std::string, std::string> kun2_options(bool is_yin) = 0;
+    virtual qimen::XinPanFillResult fill(
+        const qimen::XinPanFillInput &input) = 0;
+};
+
+class QimenXinPanSource final : public XinPanSource {
+public:
+    std::pair<std::string, std::string> kun2_options(bool is_yin) override {
+        return qimen::xinpan_kun2_options(is_yin);
+    }
+    qimen::XinPanFillResult fill(
+        const qimen::XinPanFillInput &input) override {
+        return qimen::compute_xinpan_fill(input);
     }
 };
 
