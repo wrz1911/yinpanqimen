@@ -638,9 +638,10 @@ libliui 重建后导出符号可见。验证：帧探针里边距区像素 alpha
   activated。
 - 帧：浮动时先 `draw_shadow(内容盒, α0.5, 圆角 14, 模糊 18)`，再用**圆角**填充
   底色，路径裁剪后画 Plan；最大化 / 全屏时直角无阴影。
-- 标题栏：左标题，右三个按钮 `win.min` / `win.max` / `win.close`（关闭键 hover
-  用 danger）；空白处左键拖动 `move()`、双击 `toggle_maximize()`、右键
-  `show_menu()`。功能按钮（主题 / 存盘 / 导出 / 历史）挪到左侧控件之后。
+- 窗口按钮：不另起标题栏，`win.min` / `win.max` / `win.close` 直接放在工具栏
+  这一栏的最右边（用一条短竖线与功能按钮隔开；关闭键 hover 用 danger）。工具栏
+  空白处左键拖动 `move()`、双击 `toggle_maximize()`、右键 `show_menu()`。
+  第一版单独画了一条标题栏，按用户要求去掉了。
 - LAP 验证：`act win.max` → 捕获从 2244×1434 变成 2561×1371（边距消失）、图标
   □→❐；再 `act` 还原；`act win.close` → 进程退出。最小化与拖动未自动验证。
 

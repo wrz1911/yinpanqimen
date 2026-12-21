@@ -1438,10 +1438,10 @@ int main(int argc, char **argv) {
             }
             break;
         case PointerEventType::press: {
-            // 标题栏空白处：左键拖动、双击最大化、右键窗口菜单。
+            // 工具栏空白处（没有独立标题栏）：左键拖动、双击最大化、右键窗口菜单。
             if (view.csd && target.empty()) {
                 const xun::SolvedNode *titlebar =
-                    xun::find_node(plan->root, "titlebar");
+                    xun::find_node(plan->root, "toolbar.row");
                 if (titlebar != nullptr && event.y >= titlebar->box.y &&
                     event.y < titlebar->box.y + titlebar->box.height &&
                     event.x >= titlebar->box.x &&

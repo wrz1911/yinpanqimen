@@ -44,7 +44,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--term "xing:任"` | 启动时直接打开一条术语释义（演示用） |
 | `--ring none\|tianmen\|xuannv\|year\|month\|day\|hour` | 外圈模式 |
 | `--sheet` | 窗口内衬页（内缩 + 圆角 + 投影） |
-| `--ssd` | 退回服务端装饰（KWin 标题栏）；默认是客户端装饰：圆角、外框阴影、自绘标题栏 |
+| `--ssd` | 退回服务端装饰（KWin 标题栏）；默认是客户端装饰：圆角、外框阴影，窗口按钮在工具栏最右 |
 
 依赖：libliui 源码树与构建目录（`LIBLIUI_ROOT` / `LIBLIUI_BUILD`，默认
 `~/jing/libliui` 与其 `build/`）、项目内 `_prefix` 里的 qimen / tyme、zlib。
@@ -145,7 +145,7 @@ struct Intent {
 | `ctl.jinkou.<0..11>` | 金口诀十二课 |
 | `ctl.sub.<0..12>` | 山向副盘缩略图 |
 | `popup.scrim` / `popup.card.close` | 术语弹层遮罩与关闭 |
-| `win.min` / `win.max` / `win.close` | 标题栏窗口按钮（最小化 / 最大化 / 关闭） |
+| `win.min` / `win.max` / `win.close` | 工具栏最右的窗口按钮（最小化 / 最大化 / 关闭） |
 | `ctl.detail.gong` | 宫位详解（弹该宫释义） |
 | `ctl.rot.<1..7>` | 移星换斗（再点同一个 = 还原） |
 | `ctl.cr.<yongshen\|guiren\|nianming\|shike\|ziju>` | 穿壬起课参数（循环） |

@@ -45,7 +45,6 @@ constexpr float kNavItemHeight = 40.0f;
 constexpr float kCompactNavWidth = 72.0f;
 constexpr float kCompactSideWidth = 288.0f;
 constexpr float kCompactBreakpoint = 1180.0f;
-constexpr float kTitlebarHeight = 30.0f;
 constexpr float kCenterPadX = 24.0f;
 constexpr float kCenterPadY = 14.0f;
 constexpr float kPalacePadX = 8.0f;
@@ -160,8 +159,6 @@ std::vector<xun::RoleRecipe> make_roles() {
         // 顶部控件文字
         recipe("ypq.window",
                text(ui::TextRole::label, ui::ThemeColor::text_dim)),
-        recipe("ypq.window.title",
-               text(ui::TextRole::label, ui::ThemeColor::text)),
         recipe("ypq.control",
                text(ui::TextRole::caption, ui::ThemeColor::text),
                xun::StateStyle{
@@ -221,8 +218,8 @@ Node make_top(const ViewState &view, const qimen::ChartData &chart) {
     Node top = make_node("top", Kind::row);
     fill_width(top);
     top.layout.height = SizeSpec::hug();
-    // 衬页 / 自绘标题栏让内容区更矮：信息区与盘型条的上下 padding 各收 4px。
-    const bool tight = view.sheet_inset > 0.0f || view.csd;
+    // 衬页模式内容区更矮：信息区与盘型条的上下 padding 各收 4px。
+    const bool tight = view.sheet_inset > 0.0f;
     const float pad_y = tight ? kTopPadY - 4.0f : kTopPadY;
     pad(top, kTopPadX, pad_y, kTopPadX, pad_y);
 
@@ -470,9 +467,8 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
     Node cell = make_node(id, Kind::column);
     fill_size(cell);
     // 衬页模式内容区更矮：宫内上下 padding 再收 2px。
-    const float pad_y = view.sheet_inset > 0.0f || view.csd
-                            ? kPalacePadY - 2.0f
-                            : kPalacePadY;
+    const float pad_y =
+        view.sheet_inset > 0.0f ? kPalacePadY - 2.0f : kPalacePadY;
     const float pad_x = view.sheet_inset > 0.0f ? kPalacePadX - 4.0f
                                                  : kPalacePadX;
     pad(cell, pad_x, pad_y, pad_x, pad_y);
@@ -798,6 +794,29 @@ Node make_separator(const std::string &id, const char *text) {
     return node;
 }
 
+// 标题栏的窗口按钮（参考 lyren 的 window_button：hover 底色，关闭用 danger）。
+Node make_window_button(const ViewState &view, const std::string &id,
+                        const std::string &glyph, bool danger) {
+    Node button = make_node(id, Kind::column);
+    button.layout.width = SizeSpec::fixed(Length::px(44.0f));
+    button.layout.height = SizeSpec::fixed(Length::px(28.0f));
+    button.layout.align_x = Align::center;
+    button.layout.align_y = Align::center;
+    button.style.radius = 8.0f;
+    button.state_style.hover =
+        Style{.fill = danger ? ui::ThemeColor::danger : ui::ThemeColor::hover};
+    const bool hovered = view.hovered_id == id;
+    if (hovered) {
+        button.state = State::hover;
+    }
+    Node text = make_text(id + ".label", glyph, "ypq.window");
+    if (hovered && danger) {
+        text.style.text_color = ui::ThemeColor::on_accent;
+    }
+    push(button, std::move(text));
+    return button;
+}
+
 // 顶部工具栏（参考 Qt 版的顶栏）：时间选择器 + 此刻 + 自选局 / 盘型参数，
 // 右侧是功能按钮。
 Node make_toolbar(const ViewState &view, const qimen::ChartData &chart) {
@@ -889,67 +908,39 @@ Node make_toolbar(const ViewState &view, const qimen::ChartData &chart) {
         break;
     }
 
-    // 功能按钮紧跟左侧控件，右侧留给标题栏的窗口按钮。
+    Node spacer = make_node("toolbar.spacer", Kind::column);
+    fill_width(spacer);
+    spacer.layout.height = SizeSpec::hug();
+    push(row, std::move(spacer));
+
     chip("ctl.theme", view.dark ? "主题 深色" : "主题 浅色");
     chip("ctl.action.save", "存盘");
     chip("ctl.action.export", "导出");
     chip("ctl.action.history", "历史");
 
-    Node spacer = make_node("toolbar.spacer", Kind::column);
-    fill_width(spacer);
-    spacer.layout.height = SizeSpec::hug();
-    push(row, std::move(spacer));
+    if (view.csd) {
+        // 三大金刚并在这一栏的最右边，用一条短竖线隔开。
+        Node divider = make_leaf("toolbar.win.divider", "ypq.hairline");
+        divider.layout.width = SizeSpec::fixed(Length::px(1.0f));
+        divider.layout.height = SizeSpec::fixed(Length::px(18.0f));
+        Node holder = make_node("toolbar.win.divider.holder", Kind::column);
+        holder.layout.width = SizeSpec::hug();
+        holder.layout.height = SizeSpec::hug();
+        holder.layout.align_y = Align::center;
+        pad(holder, 6.0f, 0.0f, 6.0f, 0.0f);
+        push(holder, std::move(divider));
+        push(row, std::move(holder));
+        push(row, make_window_button(view, "win.min", "─", false));
+        push(row, make_window_button(view, "win.max",
+                                     view.maximized ? "❐" : "□", false));
+        push(row, make_window_button(view, "win.close", "✕", true));
+    }
 
     push(bar, std::move(row));
     push(bar, make_rule("toolbar.rule", true));
     return bar;
 }
 
-// 标题栏的窗口按钮（参考 lyren 的 window_button：hover 底色，关闭用 danger）。
-Node make_window_button(const ViewState &view, const std::string &id,
-                        const std::string &glyph, bool danger) {
-    Node button = make_node(id, Kind::column);
-    button.layout.width = SizeSpec::fixed(Length::px(44.0f));
-    button.layout.height = SizeSpec::fixed(Length::px(28.0f));
-    button.layout.align_x = Align::center;
-    button.layout.align_y = Align::center;
-    button.style.radius = 8.0f;
-    button.state_style.hover =
-        Style{.fill = danger ? ui::ThemeColor::danger : ui::ThemeColor::hover};
-    const bool hovered = view.hovered_id == id;
-    if (hovered) {
-        button.state = State::hover;
-    }
-    Node text = make_text(id + ".label", glyph, "ypq.window");
-    if (hovered && danger) {
-        text.style.text_color = ui::ThemeColor::on_accent;
-    }
-    push(button, std::move(text));
-    return button;
-}
-
-// 自绘标题栏：左侧标题，右侧 最小化 / 最大化 / 关闭。空白处可拖动。
-Node make_titlebar(const ViewState &view) {
-    Node bar = make_node("titlebar", Kind::row);
-    fill_width(bar);
-    bar.layout.height = SizeSpec::fixed(Length::px(kTitlebarHeight));
-    bar.layout.align_y = Align::center;
-    pad(bar, 14.0f, 0.0f, 8.0f, 0.0f);
-    gap_px(bar, 2.0f);
-
-    Node title = make_text("titlebar.title", "阴盘奇门", "ypq.window.title");
-    push(bar, std::move(title));
-    Node spacer = make_node("titlebar.spacer", Kind::column);
-    fill_width(spacer);
-    spacer.layout.height = SizeSpec::hug();
-    push(bar, std::move(spacer));
-
-    push(bar, make_window_button(view, "win.min", "─", false));
-    push(bar, make_window_button(view, "win.max",
-                                 view.maximized ? "❐" : "□", false));
-    push(bar, make_window_button(view, "win.close", "✕", true));
-    return bar;
-}
 
 Node make_center_header(const ViewState &view, const qimen::ChartData &chart) {
     Node header = make_node("center.header", Kind::row);
@@ -973,9 +964,8 @@ Node make_center_header(const ViewState &view, const qimen::ChartData &chart) {
 Node make_center(const ViewState &view, const qimen::ChartData &chart) {
     Node center = make_node("center", Kind::column);
     fill_size(center);
-    const float pad_y = view.sheet_inset > 0.0f || view.csd
-                            ? kCenterPadY - 4.0f
-                            : kCenterPadY;
+    const float pad_y =
+        view.sheet_inset > 0.0f ? kCenterPadY - 4.0f : kCenterPadY;
     pad(center, kCenterPadX, pad_y, kCenterPadX, pad_y);
     push(center, make_center_header(view, chart));
 
@@ -1799,9 +1789,6 @@ xun::Scene build_scene(const ViewState &view, const qimen::ChartData &chart) {
     }
     scene.root = std::move(root);
 
-    if (view.csd) {
-        push(scene.root, make_titlebar(view));
-    }
     push(scene.root, make_toolbar(view, chart));
     push(scene.root, make_top(view, chart));
 

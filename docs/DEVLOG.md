@@ -36,7 +36,7 @@
 | 14 | 详情词释义、宫位详解入口、主题切换；弹层投影到 World | LAP act + 快照 | 动作后要同步刷新 World，否则快照滞后 |
 | 15 | 移星换斗、命理出生时间与姓名、穿壬起课参数、玄女说明 | LAP act / input.inject / 快照 | 回调要在 create 前装配；key 名要宿主解析 |
 | 16 | 窗口四角圆角 + 外框阴影的可行性探针；`--sheet` 衬页近似；调研 lyren 的实现 | 帧探针 + 桌面截图 + 读 lyren / libliui 源码 | 窗口 surface 目前无法透明（L-08，根因是 `src/core/window.cpp:854` 的不透明清屏）；CSD 缺 move / show_menu |
-| 17 | 按 lyren 补 libliui 的 `move` / `show_menu` / `set_transparent`；应用默认 CSD：圆角、阴影、自绘标题栏（最小化 / 最大化 / 关闭），功能按钮靠左 | 帧探针像素 + LAP act + 捕获尺寸 | 底色填充也要带圆角；标题栏占高后行高预算再配一次 |
+| 17 | 按 lyren 补 libliui 的 `move` / `show_menu` / `set_transparent`；应用默认 CSD：圆角、阴影，窗口按钮并入工具栏最右（最小化 / 最大化 / 关闭） | 帧探针像素 + LAP act + 捕获尺寸 | 底色填充也要带圆角；去掉单独标题栏后行高预算恢复 |
 
 ## 现在的规模
 
