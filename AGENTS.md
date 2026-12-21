@@ -21,7 +21,7 @@
 | 验证 | 在用户当前 Wayland 会话里跑并截图 |
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
-| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出、第 48 轮 HistorySource 接口与导出目录、第 49 轮运行时字体切换、第 50 轮 HTTP + SQLite 服务端历史、第 51 轮异步历史与设置面板、第 52 轮公共字体枚举 API；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出、第 48 轮 HistorySource 接口与导出目录、第 49 轮运行时字体切换、第 50 轮 HTTP + SQLite 服务端历史、第 51 轮异步历史与设置面板、第 52 轮公共字体枚举 API、第 53 轮后端小修；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -182,6 +182,18 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   服务端权威、条目不可变、保存新建、删除硬删；客户端写穿，列表刷新可见。
 - `scripts/remote_history_smoke.py` 覆盖保存两条 → 恢复 → 删除 → 服务端核对。
 - 边界（第 51 轮起异步）：第 50 轮时 UI 线程同步请求；无认证 / TLS / 离线队列 / 冲突合并。
+
+## 第 53 轮（后端小修）
+
+- 导出：`pending_exports` 排队，路径在帧末 `export_path()` 生成；同秒重名加 `-2/-3…`，
+  已排队未落盘的路径用 `export_reserved` 占位（捕获回调异步，只查文件存在不够）；
+  导出结果走 `pending_notice` 显示。
+- 提示：统一 `show_notice(text, error)`，3 秒后计时线程 `post` 回主线程清除，新提示用
+  `notice_generation` 作废旧计时。
+- `history_http.cpp` 的 `valid_id` 也拒 `.` / `..`；`post_main` 失败复位
+  `history_activity`。
+- 验证：selftest / lap_smoke / probe history / probe popups；LAP 实测提示 3 s 消失、
+  预占同秒文件名后导出得 `-3` 后缀。
 
 ## 本项目踩过的坑
 

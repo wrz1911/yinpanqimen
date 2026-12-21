@@ -72,6 +72,7 @@
 | 50 | HTTP + SQLite 服务端历史（HttpHistorySource + 参考服务） | remote_history_smoke + persistence smoke + selftest/lap | 服务端权威、条目不可变、写穿；第 51 轮改为异步，无认证/TLS/离线合并 |
 | 51 | HTTP 历史异步化 + 设置面板/字体选择器 | async_history_smoke + settings_smoke + probe popups + 原冒烟 | 单 worker + Application::post；history_activity/generation/重试；设置面板初版用 fc-list 字体列表，live set_fonts |
 | 52 | 公共字体族枚举 API（B-737）并替换应用 fc-list | libliui 字体/ABI/API 索引 + 应用 settings/font smoke | 回调借用字符串；CJK/MONO/SERIF flags；应用不再依赖外部命令 |
+| 53 | 后端小修：导出排队与重名避让（路径帧末生成 + 预留表）、提示 3 秒自动消散（`show_notice` + 计时线程 + generation）、`history_http` 的 `valid_id` 对齐 `.`/`..`、`post_main` 失败复位 `history_activity`；导出结果进提示 | selftest / lap smoke / probe history / probe popups + LAP 实测（提示自动消失、同秒预占文件名得 `-3`） | 捕获回调是异步的，只查文件存在会在同帧排队时重名 → 加 `export_reserved`；`show_notice` 定义处曾被批量替换误改要留意 |
 
 ## 现在的规模
 

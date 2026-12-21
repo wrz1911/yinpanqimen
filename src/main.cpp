@@ -661,7 +661,9 @@ int main(int argc, char **argv) {
     std::function<void()> request_frame_cb;
     std::optional<std::jthread> history_worker;
     std::uint64_t history_generation = 0;
-    std::optional<std::string> pending_export;
+    int pending_exports = 0;
+    std::set<std::string> export_reserved; // 已排队、尚未落盘的导出路径
+    std::optional<Notice> pending_notice;
     std::uint64_t rebuild_count = 0;
     std::uint64_t needs_rebuild_count = 0;
     // 布局缓存：悬停 / 按下等只改少数节点的帧不必全量重算。
@@ -951,6 +953,8 @@ int main(int argc, char **argv) {
         const auto posted = application->post(&run_main_task, heap);
         if (!posted) {
             delete heap;
+            // 应用快退出、post 失败：别让界面一直停在"存盘中 / 历史…"。
+            view.history_activity = HistoryActivity::idle;
         }
     };
     const auto start_history_job = [&](HistoryActivity activity,
@@ -963,13 +967,40 @@ int main(int argc, char **argv) {
         }
         history_worker.emplace(std::move(job));
     };
+    // 顶部提示会自动消散（默认 3 秒）：新的提示会作废旧计时。
+    std::uint64_t notice_generation = 0;
+    std::optional<std::jthread> notice_timer;
+    const auto show_notice = [&](std::string text, bool error = false) {
+        view.notice = Notice{std::move(text), error};
+        const auto generation = ++notice_generation;
+        notice_timer.emplace([&, generation](std::stop_token stop) {
+            const auto deadline = std::chrono::steady_clock::now() +
+                                  std::chrono::milliseconds(3000);
+            while (!stop.stop_requested() &&
+                   std::chrono::steady_clock::now() < deadline) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(25));
+            }
+            if (stop.stop_requested()) {
+                return;
+            }
+            post_main([&, generation] {
+                if (generation != notice_generation || !view.notice) {
+                    return;
+                }
+                view.notice.reset();
+                rebuild();
+                if (request_frame_cb) {
+                    request_frame_cb();
+                }
+            });
+        });
+    };
     const auto open_history = [&]() {
         if (!remote_history) {
             auto entries = history_store.list();
             if (!entries) {
                 view.history_message = entries.error();
-                view.notice =
-                    Notice{"历史加载失败：" + entries.error(), true};
+                show_notice("历史加载失败：" + entries.error(), true);
                 std::fprintf(stderr, "history list failed: %s\n",
                              entries.error().c_str());
             } else {
@@ -1014,8 +1045,7 @@ int main(int argc, char **argv) {
                     view.history_activity = HistoryActivity::idle;
                     if (!entries) {
                         view.history_message = entries.error();
-                        view.notice = Notice{
-                            "历史加载失败：" + entries.error(), true};
+                        show_notice("历史加载失败：" + entries.error(), true);
                         std::fprintf(stderr, "history list failed: %s\n",
                                      entries.error().c_str());
                     } else {
@@ -1130,7 +1160,7 @@ int main(int argc, char **argv) {
         }
         if (!apply_fonts(view.fonts)) {
             *value = previous;
-            view.notice = Notice{"字体切换失败", true};
+            show_notice("字体切换失败", true);
         } else {
             view.notice.reset();
             if (view.settings) {
@@ -1150,7 +1180,7 @@ int main(int argc, char **argv) {
         }
         view.fonts = FontSelection{};
         if (!apply_fonts(view.fonts)) {
-            view.notice = Notice{"字体恢复默认失败", true};
+            show_notice("字体恢复默认失败", true);
         } else {
             view.notice.reset();
             if (view.settings) {
@@ -1170,15 +1200,32 @@ int main(int argc, char **argv) {
                 ? state_dir / "exports"
                 : std::filesystem::path(options.export_dir);
         std::filesystem::create_directories(export_root, error);
+        if (error) {
+            std::fprintf(stderr, "export directory: %s\n",
+                         error.message().c_str());
+            return std::string{};
+        }
         const auto now = std::chrono::system_clock::now();
         const std::time_t time = std::chrono::system_clock::to_time_t(now);
         std::tm tm{};
         localtime_r(&time, &tm);
         char buffer[32]{};
         std::strftime(buffer, sizeof(buffer), "%Y%m%d-%H%M%S", &tm);
-        return (export_root /
-                ("yinpanqimen-" + std::string(buffer) + ".png"))
-            .string();
+        const std::string stem = "yinpanqimen-" + std::string(buffer);
+        std::filesystem::path target = export_root / (stem + ".png");
+        // 文件名的精度是秒：同一秒内连点导出时加 -2 / -3… 避免覆盖。
+        // 已排队但还没落盘的路径（捕获回调是异步的）也算占用。
+        for (int attempt = 2;
+             std::filesystem::exists(target, error) ||
+             export_reserved.contains(target.string());
+             ++attempt) {
+            if (error) {
+                break;
+            }
+            target = export_root /
+                     (stem + "-" + std::to_string(attempt) + ".png");
+        }
+        return target.string();
     };
 
     // 演示用 mock 控制器：只改 ViewState，不含业务。
@@ -1228,7 +1275,7 @@ int main(int argc, char **argv) {
             }
             if (intent.target == "ctl.action.save") {
                 if (view.history_activity != HistoryActivity::idle) {
-                    view.notice = Notice{"正在处理历史请求，请稍候"};
+                    show_notice("正在处理历史请求，请稍候");
                     rebuild();
                     break;
                 }
@@ -1236,13 +1283,12 @@ int main(int argc, char **argv) {
                     auto saved = history_store.save(snapshot_now());
                     if (!saved) {
                         view.history_message = saved.error();
-                        view.notice =
-                            Notice{"保存失败：" + saved.error(), true};
+                        show_notice("保存失败：" + saved.error(), true);
                         std::fprintf(stderr, "save failed: %s\n",
                                      saved.error().c_str());
                     } else {
                         view.history_message.clear();
-                        view.notice = Notice{"已保存"};
+                        show_notice("已保存");
                         std::fprintf(stderr, "saved %s\n",
                                      saved->id.c_str());
                         if (view.history) {
@@ -1253,7 +1299,7 @@ int main(int argc, char **argv) {
                     }
                 } else {
                     const auto generation = ++history_generation;
-                    view.notice = Notice{"正在保存…"};
+                    show_notice("正在保存…");
                     start_history_job(
                         HistoryActivity::saving,
                         [&, generation, snapshot = snapshot_now()]() mutable {
@@ -1266,14 +1312,13 @@ int main(int argc, char **argv) {
                                 view.history_activity = HistoryActivity::idle;
                                 if (!saved) {
                                     view.history_message = saved.error();
-                                    view.notice = Notice{
-                                        "保存失败：" + saved.error(), true};
+                                    show_notice("保存失败：" + saved.error(), true);
                                     std::fprintf(
                                         stderr, "save failed: %s\n",
                                         saved.error().c_str());
                                 } else {
                                     view.history_message.clear();
-                                    view.notice = Notice{"已保存"};
+                                    show_notice("已保存");
                                     if (view.history) {
                                         view.history->insert(
                                             view.history->begin(), *saved);
@@ -1289,7 +1334,11 @@ int main(int argc, char **argv) {
                         });
                 }
             } else if (intent.target == "ctl.action.export") {
-                pending_export = export_path();
+                // 导出次数排队，实际路径在帧末生成（排重也放在那时）。
+                ++pending_exports;
+                if (request_frame_cb) {
+                    request_frame_cb();
+                }
             } else if (intent.target == "ctl.action.history") {
                 open_history();
             } else if (intent.target == "ctl.action.settings") {
@@ -1337,14 +1386,13 @@ int main(int argc, char **argv) {
                     auto removed = history_store.remove(id);
                     if (!removed) {
                         view.history_message = removed.error();
-                        view.notice =
-                            Notice{"删除失败：" + removed.error(), true};
+                        show_notice("删除失败：" + removed.error(), true);
                         std::fprintf(stderr, "history delete failed: %s\n",
                                      removed.error().c_str());
                         rebuild();
                     } else {
                         view.history_message.clear();
-                        view.notice = Notice{"已删除"};
+                        show_notice("已删除");
                         if (view.history) {
                             refresh_history();
                         } else {
@@ -1367,16 +1415,15 @@ int main(int argc, char **argv) {
                                     if (!removed) {
                                         view.history_message =
                                             removed.error();
-                                        view.notice = Notice{
-                                            "删除失败：" + removed.error(),
-                                            true};
+                                        show_notice("删除失败：" + removed.error(),
+                                            true);
                                         std::fprintf(
                                             stderr,
                                             "history delete failed: %s\n",
                                             removed.error().c_str());
                                     } else {
                                         view.history_message.clear();
-                                        view.notice = Notice{"已删除"};
+                                        show_notice("已删除");
                                         if (view.history) {
                                             std::erase_if(
                                                 *view.history,
@@ -1402,20 +1449,18 @@ int main(int argc, char **argv) {
                     auto loaded = history_store.load(id);
                     if (!loaded) {
                         view.history_message = loaded.error();
-                        view.notice =
-                            Notice{"恢复失败：" + loaded.error(), true};
+                        show_notice("恢复失败：" + loaded.error(), true);
                         std::fprintf(stderr, "history load failed: %s\n",
                                      loaded.error().c_str());
                         rebuild();
                     } else if (!apply_snapshot(*loaded)) {
                         view.history_message = "invalid snapshot";
-                        view.notice =
-                            Notice{"历史快照无效", true};
+                        show_notice("历史快照无效", true);
                         std::fprintf(stderr,
                                      "history snapshot is invalid\n");
                         rebuild();
                     } else {
-                        view.notice = Notice{"已恢复"};
+                        show_notice("已恢复");
                         rebuild();
                     }
                 } else {
@@ -1434,9 +1479,8 @@ int main(int argc, char **argv) {
                                     if (!loaded) {
                                         view.history_message =
                                             loaded.error();
-                                        view.notice = Notice{
-                                            "恢复失败：" + loaded.error(),
-                                            true};
+                                        show_notice("恢复失败：" + loaded.error(),
+                                            true);
                                         std::fprintf(
                                             stderr,
                                             "history load failed: %s\n",
@@ -1446,13 +1490,12 @@ int main(int argc, char **argv) {
                                     } else if (!apply_snapshot(*loaded)) {
                                         view.history_message =
                                             "invalid snapshot";
-                                        view.notice =
-                                            Notice{"历史快照无效", true};
+                                        show_notice("历史快照无效", true);
                                         std::fprintf(
                                             stderr,
                                             "history snapshot is invalid\n");
                                     } else {
-                                        view.notice = Notice{"已恢复"};
+                                        show_notice("已恢复");
                                     }
                                     rebuild();
                                     if (request_frame_cb) {
@@ -1980,6 +2023,12 @@ int main(int argc, char **argv) {
         last_frame_time = now;
         bool animating = false;
         bool needs_rebuild = false;
+        if (pending_notice) {
+            // 上一帧导出完成 / 失败的提示，在帧开头显示。
+            show_notice(pending_notice->text, pending_notice->error);
+            pending_notice.reset();
+            needs_rebuild = true;
+        }
         std::vector<float> old_nav_select(palette::pan_types.size());
         for (std::size_t index = 0; index < palette::pan_types.size();
              ++index) {
@@ -2261,20 +2310,39 @@ int main(int argc, char **argv) {
             (void)libliui::core::pop_clip_path(canvas);
         }
 
-        if (pending_export && window) {
-            const std::string path = std::move(*pending_export);
-            pending_export.reset();
-            const auto requested = window->capture_next(
-                [path](std::uint32_t width, std::uint32_t height,
-                       std::span<const std::uint8_t> pixels) {
-                    const bool ok = yinpanqimen::write_png_bgra(
-                        path, width, height, pixels);
-                    std::fprintf(stderr, "export %s %s (%ux%u)\n",
-                                 path.c_str(), ok ? "written" : "FAILED",
-                                 width, height);
-                });
-            if (!requested) {
-                pending_export = path;
+        if (pending_exports > 0 && window) {
+            const std::string path = export_path();
+            if (path.empty()) {
+                pending_exports = 0;
+                pending_notice = Notice{"导出目录不可写", true};
+            } else {
+                --pending_exports;
+                const auto requested = window->capture_next(
+                    [&, path](std::uint32_t width, std::uint32_t height,
+                              std::span<const std::uint8_t> pixels) {
+                        const bool ok = yinpanqimen::write_png_bgra(
+                            path, width, height, pixels);
+                        std::fprintf(stderr, "export %s %s (%ux%u)\n",
+                                     path.c_str(), ok ? "written" : "FAILED",
+                                     width, height);
+                        pending_notice =
+                            Notice{ok ? "已导出 " +
+                                            std::filesystem::path(path)
+                                                .filename()
+                                                .string()
+                                      : std::string("导出失败"),
+                                    !ok};
+                        export_reserved.erase(path);
+                        if (window) {
+                            (void)window->request_frame();
+                        }
+                    });
+                if (requested) {
+                    export_reserved.insert(path);
+                } else {
+                    ++pending_exports;
+                    (void)window->request_frame();
+                }
             }
         }
 

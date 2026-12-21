@@ -33,7 +33,7 @@ std::size_t write_body(char *data, std::size_t size, std::size_t count,
 }
 
 bool valid_id(std::string_view id) {
-    if (id.empty()) {
+    if (id.empty() || id == "." || id == "..") {
         return false;
     }
     for (char c : id) {

@@ -294,3 +294,20 @@ backdrop 模糊）、求解器自动动画时钟、任意字体家族 / 每 glyp
   过滤。`font.hpp` 已被 API 索引收录。
 - 验证：libliui 8 项相关 ctest、ABI 符号/头/清单/API 索引；应用设置、字体与
   popups 探针。
+
+## 18. 第 53 轮交接（2026-12-21，后端小修）
+
+后端第 45–52 轮之后的四个小修（不改变接口与快照格式）：
+
+| 项 | 做法 |
+|---|---|
+| 导出重名 | 导出次数排队（`pending_exports`），路径在帧末生成：同秒加 `-2` / `-3`…；捕获回调异步，已排队未落盘的路径用 `export_reserved` 也算占用；导出完成 / 失败进提示 |
+| 提示自动消散 | 所有 `view.notice = …` 改为 `show_notice(text, error)`：3 秒后由计时线程 `post` 回主线程清掉，新提示用 generation 作废旧计时 |
+| `valid_id` 对齐 | `history_http.cpp` 也拒绝 `.` / `..`（与本地 `history.cpp` 一致） |
+| 后台状态复位 | `post_main` 失败（应用快退出）时把 `history_activity` 清回 `idle`，界面不再停在"存盘中 / 历史…" |
+
+验证：`--selftest` PASS（36 行 ok）、`lap_smoke` 30 项 PASS、`probe history` /
+`probe popups` 通过；LAP 实测提示 0.4 s 可见 / 3.7 s 后消失；预占同秒文件名后导出
+落到带 `-3` 后缀的新文件。新的 smoke 脚本（persistence / font / remote / async /
+settings / atspi / lap_events）按用户要求未重复运行。
+
