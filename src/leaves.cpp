@@ -576,10 +576,15 @@ libliui_result draw_board_frame(libliui_core_canvas *canvas,
     const bool has_ring =
         !view.mini &&
         (chart.chuan_ren.has_value() || view.ring_mode != RingMode::none);
+    const float inner_band =
+        palette::board_has_wide_hidden(chart)
+            ? (view.mini ? palette::kBoardBandMiniWide
+                         : palette::kBoardBandWide)
+            : palette::kBoardBand;
     const float band =
-        view.mini ? palette::kBoardBand
+        view.mini ? inner_band
         : view.compact() ? 0.0f
-                         : palette::kBoardBand +
+                         : inner_band +
                                (has_ring ? palette::kBoardRing : 0.0f);
     const float width = node.box.width - band * 2.0f;
     const float height = node.box.height - band * 2.0f;
@@ -605,7 +610,10 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
         !view.mini &&
         (chart.chuan_ren.has_value() || view.ring_mode != RingMode::none);
     const float ring = has_ring ? palette::kBoardRing : 0.0f;
-    const float inner = palette::kBoardBand;
+    const float inner = palette::board_has_wide_hidden(chart)
+                            ? (view.mini ? palette::kBoardBandMiniWide
+                                         : palette::kBoardBandWide)
+                            : palette::kBoardBand;
     const float band = ring + inner;
     const float gap = palette::kBoardGap;
     const float grid_w = node.box.width - band * 2.0f;
@@ -710,6 +718,40 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
     const auto hidden = [&](int palace) {
         return chart.hidden_stems[static_cast<std::size_t>(palace - 1)];
     };
+    bool push_hidden_outward = false;
+    for (const std::string &stem : chart.hidden_stems) {
+        if (qimen::utf8::count(stem) > 1) {
+            push_hidden_outward = true;
+            break;
+        }
+    }
+    float hidden_line_height = hidden_style->size * 1.2f;
+    {
+        const libliui_text_style c_style = to_c_text_style(*hidden_style);
+        libliui_core_text_metrics metrics{};
+        metrics.struct_size = sizeof(metrics);
+        if (libliui_core_canvas_text_metrics(canvas, &c_style, &metrics) ==
+            LIBLIUI_RESULT_OK) {
+            hidden_line_height = metrics.line_height;
+        }
+    }
+    const auto hidden_width = [&](int palace) {
+        const std::string &stem = hidden(palace);
+        const libliui_text_style c_style = to_c_text_style(*hidden_style);
+        float total = 0.0f;
+        const std::size_t count = qimen::utf8::count(stem);
+        for (std::size_t index = 0; index < count; ++index) {
+            const std::string ch = qimen::utf8::at_str(stem, index);
+            float width = 0.0f;
+            if (libliui_core_canvas_measure_text(
+                    canvas, ch.data(),
+                    static_cast<std::uint32_t>(ch.size()), &c_style,
+                    &width) == LIBLIUI_RESULT_OK) {
+                total += width;
+            }
+        }
+        return total;
+    };
     // 暗干按字着四害色（无四害用正文色），并与暗干带一起放大。
     const auto draw_hidden = [&](int palace, float x, float y) {
         const std::string &text = hidden(palace);
@@ -752,24 +794,40 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
         }
         return LIBLIUI_RESULT_OK;
     };
-    libliui_result result = draw_hidden(9, column_center(1), top);
+    const float top_y = push_hidden_outward
+                            ? node.box.y + ring + 1.0f +
+                                  hidden_line_height * 0.5f
+                            : top;
+    const float bottom_y = push_hidden_outward
+                               ? node.box.y + node.box.height - ring - 1.0f -
+                                     hidden_line_height * 0.5f
+                               : bottom;
+    libliui_result result = draw_hidden(9, column_center(1), top_y);
     if (result != LIBLIUI_RESULT_OK) {
         return result;
     }
-    result = draw_hidden(1, column_center(1), bottom);
+    result = draw_hidden(1, column_center(1), bottom_y);
     if (result != LIBLIUI_RESULT_OK) {
         return result;
     }
     const std::array<int, 3> left_palaces{4, 3, 8};
     const std::array<int, 3> right_palaces{2, 7, 6};
     for (int row = 0; row < 3; ++row) {
-        result = draw_hidden(left_palaces[static_cast<std::size_t>(row)], left,
-                             row_center(row));
+        const int lp = left_palaces[static_cast<std::size_t>(row)];
+        const int rp = right_palaces[static_cast<std::size_t>(row)];
+        const float lx = push_hidden_outward
+                             ? node.box.x + ring + 1.0f +
+                                   hidden_width(lp) * 0.5f
+                             : left;
+        const float rx = push_hidden_outward
+                             ? node.box.x + node.box.width - ring - 1.0f -
+                                   hidden_width(rp) * 0.5f
+                             : right;
+        result = draw_hidden(lp, lx, row_center(row));
         if (result != LIBLIUI_RESULT_OK) {
             return result;
         }
-        result = draw_hidden(right_palaces[static_cast<std::size_t>(row)],
-                             right, row_center(row));
+        result = draw_hidden(rp, rx, row_center(row));
         if (result != LIBLIUI_RESULT_OK) {
             return result;
         }

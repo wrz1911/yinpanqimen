@@ -94,7 +94,20 @@ inline constexpr std::array<int, 9> palace_grid{4, 9, 2, 3, 5, 7, 8, 1, 6};
 // 盘面几何（逻辑像素）：九宫 grid 四周的带宽（暗干带 + 外圈带）与宫格线宽。
 // Scene（作者值）与 board.marks leaf（画法）共用这一份。
 inline constexpr float kBoardBand = 34.0f;
+// 有寄干（两字暗干）时，带内要容纳两个字同时保持字号；Qt 用 58px，
+// 这里全尺寸跟随 58，Mini 在 680 窗口下取能放下的 38，避免挤坏宫格。
+inline constexpr float kBoardBandWide = 58.0f;
+inline constexpr float kBoardBandMiniWide = 38.0f;
 inline constexpr float kBoardRing = 40.0f;
+
+inline bool board_has_wide_hidden(const qimen::ChartData &chart) {
+    for (const std::string &stem : chart.hidden_stems) {
+        if (qimen::utf8::count(stem) > 1) {
+            return true;
+        }
+    }
+    return false;
+}
 inline constexpr float kBoardGap = 2.0f;
 
 // 移星换斗：显示宫 palace 的内容来自哪一宫（与 Qt 版 BoardWidget::sourcePalace

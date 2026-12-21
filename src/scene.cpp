@@ -1298,10 +1298,15 @@ Node make_board_grid(const ViewState &view, const qimen::ChartData &chart) {
     const bool has_ring =
         !view.mini &&
         (chart.chuan_ren.has_value() || view.ring_mode != RingMode::none);
+    const float inner_band =
+        palette::board_has_wide_hidden(chart)
+            ? (view.mini ? palette::kBoardBandMiniWide
+                         : palette::kBoardBandWide)
+            : palette::kBoardBand;
     const float band =
-        view.mini ? palette::kBoardBand
+        view.mini ? inner_band
         : view.compact() ? 0.0f
-                         : palette::kBoardBand +
+                         : inner_band +
                                (has_ring ? palette::kBoardRing : 0.0f);
     pad(grid, band, band, band, band);
     // 九宫框线统一黑色；宫格底色统一用 elevated（浅色主题纯白）。
