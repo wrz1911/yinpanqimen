@@ -41,6 +41,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--screenshot PATH` | 捕获一帧写 PNG 后退出 |
 | `--quit-after-ms N` | 超时退出 |
 | `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路 |
+| `--stats` | 逐帧打印 solve / draw / scroll 耗时，退出时汇总 |
 | `--term "xing:任"` | 启动时直接打开一条术语释义（演示用） |
 | `--ring none\|tianmen\|xuannv\|year\|month\|day\|hour` | 外圈模式 |
 | `--sheet` | 窗口内衬页（内缩 + 圆角 + 投影） |
@@ -64,7 +65,8 @@ src/png.hpp       窗口捕获 BGRA8 → PNG
 src/motion.hpp    动画曲线：Bezier（standard / emphasized / exit）+ Spring + pace
 src/terms.cpp     术语释义（默认实现查 libqimen content 表）
 src/agency.cpp    LAP：World 节点投影、action / command / input、render.snapshot
-tools/probe_layout.cpp  headless 布局探针：只 solve 并打印节点 box
+tools/probe_layout.cpp  headless 布局探针：只 solve 并打印节点 box；`bench` 模式测 solve 耗时
+scripts/lap_smoke.py     LAP 冒烟测试：启动应用，经 LAP 断言 31 项关键交互
 scripts/build-deps.sh
 ```
 

@@ -38,6 +38,7 @@
 | 16 | 窗口四角圆角 + 外框阴影的可行性探针；`--sheet` 衬页近似；调研 lyren 的实现 | 帧探针 + 桌面截图 + 读 lyren / libliui 源码 | 窗口 surface 目前无法透明（L-08，根因是 `src/core/window.cpp:854` 的不透明清屏）；CSD 缺 move / show_menu |
 | 17 | 按 lyren 补 libliui 的 `move` / `show_menu` / `set_transparent`；应用默认 CSD：圆角、阴影，窗口按钮并入工具栏最右（最小化 / 最大化 / 关闭） | 帧探针像素 + LAP act + 捕获尺寸 | 底色填充也要带圆角；去掉单独标题栏后行高预算恢复 |
 | 18 | 观感：强调色只留给选中、圆角统一、通用悬停 / 按下 / 选中弹簧反馈、术语弹层淡入 + 上移 | 截图 + LAP 注入指针悬停 + 自测 | `faint` 是 42% 文字色不是淡底；弹簧收敛到非零时不能丢条目 |
+| 19 | 性能测量（接 LayoutCache）、右栏滚动平滑、LAP 冒烟脚本；修命理步进器未接分发、输入后 World 滞后、configure 后不出帧 | `probe bench` + `--stats` + `scripts/lap_smoke.py` + 自测 | `act` 返回 ok ≠ 生效；LAP 截图慢在客户端 PNG 编码；实例别共用 socket 路径 |
 
 ## 现在的规模
 

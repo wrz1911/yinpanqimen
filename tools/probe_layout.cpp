@@ -4,8 +4,13 @@
 //   ./build/yinpanqimen_probe            # 默认场景：三个 fill(1) 列
 //   ./build/yinpanqimen_probe align      # align_x=center 的 hug 子节点
 
+#include <algorithm>
+#include <array>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <functional>
+#include <numeric>
 #include <string>
 #include <vector>
 
@@ -106,6 +111,100 @@ xun::Scene make_align_scene() {
 
 int main(int argc, char **argv) {
     const char *mode = argc > 1 ? argv[1] : "";
+    const bool align_mode = std::strcmp(mode, "align") == 0;
+    const bool app_mode = std::strcmp(mode, "app") == 0;
+    auto theme = ui::Theme::create(ui::ThemeKind::light);
+    if (!theme) {
+        std::fprintf(stderr, "theme creation failed\n");
+        return 1;
+    }
+    auto engine = xun::Engine::create();
+    if (!engine) {
+        std::fprintf(stderr, "engine creation failed\n");
+        return 1;
+    }
+    if (std::strcmp(mode, "bench") == 0) {
+        // 性能基准：全量 solve、LayoutCache 命中、只改一个节点（悬停）时的增量。
+        yinpanqimen::ViewState view;
+        view.request.time = {2026, 9, 23, 14, 0, 0};
+        view.request.pan_type = qimen::PanType::Shi;
+        view.selected_palace = 4;
+        yinpanqimen::QimenChartSource source;
+        const auto chart = source.fetch(view.request);
+        if (!chart) {
+            return 1;
+        }
+        const xun::Viewport viewport{1440.0f, 900.0f};
+        const std::function<std::size_t(const xun::SolvedNode &)> count =
+            [&](const xun::SolvedNode &node) -> std::size_t {
+            std::size_t total = 1;
+            for (const xun::SolvedNode &child : node.children) {
+                total += count(child);
+            }
+            return total;
+        };
+        const auto bench = [](auto &&run, int rounds) {
+            std::vector<double> samples;
+            samples.reserve(static_cast<std::size_t>(rounds));
+            for (int at = 0; at < rounds; ++at) {
+                const auto start = std::chrono::steady_clock::now();
+                run();
+                samples.push_back(
+                    std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - start)
+                        .count());
+            }
+            std::ranges::sort(samples);
+            const double sum = std::accumulate(samples.begin(), samples.end(), 0.0);
+            return std::array<double, 3>{
+                sum / static_cast<double>(rounds),
+                samples[samples.size() / 2],
+                samples.back()};
+        };
+        const auto report = [](const char *name, const std::array<double, 3> &ms) {
+            std::printf("%-34s mean %6.3f ms  median %6.3f  max %6.3f\n", name,
+                        ms[0], ms[1], ms[2]);
+        };
+
+        const xun::Scene scene = yinpanqimen::build_scene(view, *chart);
+        std::printf("scene: %zu roles\n", scene.roles.size());
+        report("build_scene", bench([&] { (void)yinpanqimen::build_scene(view, *chart); }, 200));
+
+        std::size_t nodes = 0;
+        report("solve (no cache)", bench([&] {
+                   const auto plan = engine->solve(*theme, scene, viewport);
+                   if (plan) {
+                       nodes = count(plan->root);
+                   }
+               }, 200));
+        std::printf("solved nodes: %zu\n", nodes);
+
+        xun::LayoutCache cache;
+        report("solve (cache, same scene)", bench([&] {
+                   (void)engine->solve(*theme, scene, viewport, &cache);
+               }, 200));
+        std::printf("cache: %zu entries, %zu hits, %zu misses\n", cache.size(),
+                    cache.hits, cache.misses);
+
+        // 只改一个宫位的悬停：整棵 Scene 重建，但缓存应只失效这一棵子树。
+        yinpanqimen::ViewState hovered = view;
+        hovered.hovered_id = "board.palace.9";
+        hovered.hovered_palace = 9;
+        const xun::Scene scene2 = yinpanqimen::build_scene(hovered, *chart);
+        report("solve (cache, one hover changed)", bench([&] {
+                   (void)engine->solve(*theme, scene2, viewport, &cache);
+               }, 200));
+        std::printf("cache: %zu entries, %zu hits, %zu misses\n", cache.size(),
+                    cache.hits, cache.misses);
+
+        // 动画期间的真实路径：每帧重建 Scene + solve。
+        report("rebuild + solve (cache)", bench([&] {
+                   const xun::Scene next =
+                       yinpanqimen::build_scene(hovered, *chart);
+                   (void)engine->solve(*theme, next, viewport, &cache);
+               }, 200));
+        return 0;
+    }
     if (std::strcmp(mode, "terms") == 0) {
         yinpanqimen::QimenTermSource terms;
         for (const char *key : {"xing:任", "xing:蓬", "shen:符", "shen:蛇",
@@ -121,18 +220,6 @@ int main(int argc, char **argv) {
             }
         }
         return 0;
-    }
-    const bool align_mode = std::strcmp(mode, "align") == 0;
-    const bool app_mode = std::strcmp(mode, "app") == 0;
-    auto theme = ui::Theme::create(ui::ThemeKind::light);
-    if (!theme) {
-        std::fprintf(stderr, "theme creation failed\n");
-        return 1;
-    }
-    auto engine = xun::Engine::create();
-    if (!engine) {
-        std::fprintf(stderr, "engine creation failed\n");
-        return 1;
     }
     xun::Scene scene = align_mode ? make_align_scene() : make_fill_scene();
     if (app_mode) {

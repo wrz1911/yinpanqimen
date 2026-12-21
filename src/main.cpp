@@ -66,6 +66,7 @@ struct Options {
     std::string agency;
     bool sheet = false;
     bool csd = true;
+    bool stats = false;
     RingMode ring_mode = RingMode::tianmen;
     unsigned quit_after_ms = 0;
     qimen::PanType pan = qimen::PanType::Shi;
@@ -168,6 +169,8 @@ bool parse_options(int argc, char **argv, Options &options) {
             options.sheet = true;
         } else if (argument == "--ssd") {
             options.csd = false;
+        } else if (argument == "--stats") {
+            options.stats = true;
         } else if (argument == "--agency") {
             const char *value = next();
             if (value == nullptr) {
@@ -204,7 +207,7 @@ bool parse_options(int argc, char **argv, Options &options) {
                          "          [--select 0..9] [--theme light|dark]\n"
                          "          [--size WxH] [--screenshot PATH]\n"
                          "          [--term \"xing:任\"] [--agency SOCKET] [--sheet]\n"
-                         "          [--ssd]\n"
+                         "          [--ssd] [--stats]\n"
                          "          [--quit-after-ms N]\n"
                          "          [--selftest]\n",
                          argv[0]);
@@ -411,11 +414,15 @@ int main(int argc, char **argv) {
     std::optional<qimen::ChartData> chart;
     xun::Scene scene;
     xun::Scene popup_scene;
+    // 布局缓存：悬停 / 按下等只改少数节点的帧不必全量重算。
+    xun::LayoutCache layout_cache;
+    xun::LayoutCache popup_cache;
     xun::DrawResources resources;
     std::optional<xun::Plan> plan;
     std::optional<xun::Plan> popup_plan;
     SelfTest selftest;
     selftest.enabled = options.selftest;
+    int selftest_birth_year = 0;
 
     // 动画时钟：弹簧按真实时间推进，盘面淡入按时间曲线重放。
     using Clock = std::chrono::steady_clock;
@@ -515,6 +522,7 @@ int main(int argc, char **argv) {
             view.request.pan_type = qimen::pan_type_from_value(intent.value);
             view.selected_palace = 0;
             view.side_scroll = 0.0f;
+            view.side_scroll_target = 0.0f;
             view.xinpan.reset();
             view.term.reset();
             rebuild();
@@ -560,9 +568,12 @@ int main(int argc, char **argv) {
                                                 scroller->content.height);
                 }
             }
-            view.side_scroll = std::clamp(
-                view.side_scroll + static_cast<float>(intent.value), 0.0f,
-                maximum);
+            view.side_scroll_target = std::clamp(
+                view.side_scroll_target + static_cast<float>(intent.value),
+                0.0f, maximum);
+            if (!animate) {
+                view.side_scroll = view.side_scroll_target;
+            }
             rebuild();
             break;
         }
@@ -962,6 +973,10 @@ int main(int argc, char **argv) {
         } else if (target.starts_with("ctl.tool.")) {
             sink(Intent{.kind = Intent::Kind::toggle_display,
                         .target = target});
+        } else if (target.starts_with("ctl.mingli.")) {
+            sink(Intent{.kind = Intent::Kind::step_field,
+                        .target = target,
+                        .value = target.ends_with(".prev") ? -1 : 1});
         } else if (target.starts_with("ctl.xinpan.")) {
             if (target.ends_with(".prev") || target.ends_with(".next")) {
                 sink(Intent{.kind = Intent::Kind::edit_xinpan,
@@ -989,13 +1004,14 @@ int main(int argc, char **argv) {
         if (!agency.active() || !chart) {
             return;
         }
-        auto solved = engine->solve(*theme, scene, last_viewport);
+        auto solved = engine->solve(*theme, scene, last_viewport, &layout_cache);
         if (!solved) {
             return;
         }
         std::optional<xun::Plan> overlay;
         if (view.term) {
-            if (auto popup = engine->solve(*theme, popup_scene, last_viewport)) {
+            if (auto popup = engine->solve(*theme, popup_scene, last_viewport,
+                                           &popup_cache)) {
                 overlay = std::move(*popup);
             }
         }
@@ -1008,6 +1024,9 @@ int main(int argc, char **argv) {
 
     unsigned frame_count = 0;
     bool reported = false;
+    double stats_solve = 0.0, stats_draw = 0.0, stats_frame = 0.0;
+    double stats_frame_max = 0.0, stats_solve_max = 0.0;
+    unsigned stats_frames = 0;
     std::optional<Window> window;
     std::function<void(const std::string &, float, float)> window_control;
 
@@ -1133,6 +1152,24 @@ int main(int argc, char **argv) {
                 }
             }
         }
+        // 右栏滚动：指数逼近目标（时间常数 70 ms），差值足够小就落位。
+        {
+            const float gap = view.side_scroll_target - view.side_scroll;
+            if (std::abs(gap) > 0.25f) {
+                if (animate) {
+                    // dt 上限 1/30 s：事件后第一帧的间隔常常很大，不限制的话
+                    // 第一步就跳过大半。
+                    const double k = 1.0 - std::exp(-std::min(dt, 1.0 / 30.0) / 0.07);
+                    view.side_scroll += static_cast<float>(gap * k);
+                    animating = true;
+                } else {
+                    view.side_scroll = view.side_scroll_target;
+                }
+            } else if (gap != 0.0f) {
+                view.side_scroll = view.side_scroll_target;
+                animating = true;
+            }
+        }
         if (board_fade_start >= 0.0) {
             const double t = (now - board_fade_start) / motion::pace::arrive;
             if (t >= 1.0) {
@@ -1188,10 +1225,12 @@ int main(int argc, char **argv) {
                 (void)canvas.fill_rect(sheet, *background, corner);
             }
         }
-        auto solved = engine->solve(*theme, scene, last_viewport);
+        const auto t_frame = std::chrono::steady_clock::now();
+        auto solved = engine->solve(*theme, scene, last_viewport, &layout_cache);
         if (!solved) {
             return;
         }
+        const auto t_solved = std::chrono::steady_clock::now();
         if (!reported) {
             reported = true;
             std::fprintf(stderr,
@@ -1231,7 +1270,8 @@ int main(int argc, char **argv) {
         // 浮层是独立的 Scene：单独 solve，叠加绘制在主场景之上。
         std::optional<xun::Plan> overlay_plan;
         if (view.term) {
-            auto overlay = engine->solve(*theme, popup_scene, last_viewport);
+            auto overlay = engine->solve(*theme, popup_scene, last_viewport,
+                                         &popup_cache);
             if (overlay) {
                 (void)xun::draw_plan(canvas.native_handle(), *overlay,
                                      resources);
@@ -1258,6 +1298,26 @@ int main(int argc, char **argv) {
         }
         plan = std::move(*solved);
         popup_plan = std::move(overlay_plan);
+        if (options.stats) {
+            const auto t_end = std::chrono::steady_clock::now();
+            const auto ms = [](auto a, auto b) {
+                return std::chrono::duration<double, std::milli>(b - a).count();
+            };
+            const double solve_ms = ms(t_frame, t_solved);
+            const double frame_ms = ms(t_frame, t_end);
+            stats_solve += solve_ms;
+            stats_draw += ms(t_solved, t_end);
+            stats_frame += frame_ms;
+            stats_frames += 1;
+            stats_frame_max = std::max(stats_frame_max, frame_ms);
+            stats_solve_max = std::max(stats_solve_max, solve_ms);
+            if (stats_frames <= 80) {
+                std::fprintf(stderr,
+                             "frame %2u: solve %.3f  draw %.3f  scroll %.1f\n",
+                             stats_frames, solve_ms, frame_ms - solve_ms,
+                             view.side_scroll);
+            }
+        }
 
         if (window) {
             libliui::core::TextInputState input;
@@ -1427,9 +1487,52 @@ int main(int argc, char **argv) {
                                  view.xinpan->cell.star,
                     "点「应用」→ apply_xinpan 意图 → 宫内九星落到盘面");
                 break;
-            case 70:
-                selftest.expect(view.nav_anim[2].select.value > 0.9,
-                                "左栏选中过渡收敛（心盘）");
+            case 46:
+                click(nav_id(qimen::PanType::MingLi));
+                break;
+            case 49:
+                selftest.expect(view.request.pan_type == qimen::PanType::MingLi,
+                                "点击「命理」→ switch_pan 意图 → 盘型=命理");
+                selftest_birth_year = view.request.mingli_time
+                                          ? view.request.mingli_time->year
+                                          : view.request.time.year;
+                click("ctl.mingli.year.next");
+                break;
+            case 52:
+                selftest.expect(view.request.mingli_time.has_value() &&
+                                    view.request.mingli_time->year ==
+                                        selftest_birth_year + 1,
+                                "点出生年份 › → 出生时间步进");
+                click("ctl.name");
+                break;
+            case 55: {
+                selftest.expect(view.name_editing, "点姓名 → 进入编辑");
+                libliui::core::TextInputEvent text;
+                text.commit = "张三";
+                (void)window->inject_text_input(text);
+                KeyEvent enter;
+                enter.pressed = true;
+                enter.keysym = 0xff0d; // Return
+                (void)window->inject_key(enter);
+                break;
+            }
+            case 58:
+                selftest.expect(!view.name_editing &&
+                                    view.request.name == std::optional<std::string>("张三"),
+                                "输入姓名 + Enter → 提交");
+                break;
+            case 70: {
+                std::size_t mingli_index = 0;
+                for (std::size_t index = 0; index < palette::pan_types.size();
+                     ++index) {
+                    if (palette::pan_types[index] == qimen::PanType::MingLi) {
+                        mingli_index = index;
+                    }
+                }
+                selftest.expect(
+                    view.nav_anim[mingli_index].select.value > 0.9,
+                    "左栏选中过渡收敛（命理）");
+            }
                 selftest.expect(view.board_fade >= 0.99f, "盘面淡入收敛");
                 selftest.expect(selftest.failures.empty(),
                                 "全部通过");
@@ -1643,6 +1746,11 @@ int main(int argc, char **argv) {
     };
 
     // 姓名编辑：提交 / 删除；IME 候选窗锚在输入框上。
+    callbacks.close = [&application]() {
+        // 合成器请求关闭（Alt+F4、窗口菜单里的"关闭"等）。
+        std::fprintf(stderr, "close requested by compositor\n");
+        (void)application->stop();
+    };
     callbacks.state = [&](const libliui::core::WindowState &state) {
         const bool changed =
             view.maximized != state.maximized ||
@@ -1653,7 +1761,17 @@ int main(int argc, char **argv) {
         view.fullscreen = state.fullscreen;
         view.activated = state.activated;
         if (changed) {
+            std::fprintf(stderr,
+                         "window: %ux%u maximized=%d tiled=%d fullscreen=%d "
+                         "activated=%d csd=%d\n",
+                         state.width, state.height, state.maximized ? 1 : 0,
+                         state.tiled ? 1 : 0, state.fullscreen ? 1 : 0,
+                         state.activated ? 1 : 0,
+                         state.client_side_decorations ? 1 : 0);
             rebuild();
+            if (window) {
+                (void)window->request_frame();
+            }
         }
     };
     callbacks.text_input = [&](const libliui::core::TextInputEvent &event) {
@@ -1728,14 +1846,22 @@ int main(int argc, char **argv) {
             refresh_world();
             (void)window->request_frame();
         };
+        // 注入之后立即同步 World：否则紧接着的 observe.snapshot 拿到的是
+        // 上一帧的投影（输入不经过 hooks.intent / hooks.invoke）。
         hooks.pointer = [&](const libliui::core::PointerEvent &event) {
             (void)window->inject_pointer(event);
+            refresh_world();
+            (void)window->request_frame();
         };
         hooks.key = [&](const libliui::core::KeyEvent &event) {
             (void)window->inject_key(event);
+            refresh_world();
+            (void)window->request_frame();
         };
         hooks.text = [&](const libliui::core::TextInputEvent &event) {
             (void)window->inject_text_input(event);
+            refresh_world();
+            (void)window->request_frame();
         };
         hooks.request_frame = [&] { (void)window->request_frame(); };
         if (!agency.start(options.agency, std::move(hooks))) {
@@ -1795,5 +1921,16 @@ int main(int argc, char **argv) {
         return 1;
     }
     std::fprintf(stderr, "rendered %u frame(s)\n", frame_count);
+    if (options.stats && stats_frames != 0) {
+        const double n = static_cast<double>(stats_frames);
+        std::fprintf(stderr,
+                     "stats: %u frames | solve %.3f ms (max %.3f) | "
+                     "draw+sync %.3f ms | frame cb %.3f ms (max %.3f) | "
+                     "cache %zu entries, %zu hits, %zu misses\n",
+                     stats_frames, stats_solve / n, stats_solve_max,
+                     stats_draw / n, stats_frame / n, stats_frame_max,
+                     layout_cache.size(), layout_cache.hits,
+                     layout_cache.misses);
+    }
     return frame_count > 0 ? 0 : 1;
 }

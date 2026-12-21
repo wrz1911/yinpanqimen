@@ -78,6 +78,8 @@ struct ViewState {
 
     // 右栏滚动偏移（逻辑像素）。巽为风不接管滚动，偏移是显式输入。
     float side_scroll = 0.0f;
+    // 右栏滚动的目标值；side_scroll 每帧向它逼近（滚轮不再一步到位）。
+    float side_scroll_target = 0.0f;
 
     // 术语释义弹层（非空时显示）。
     std::optional<TermPopup> term;

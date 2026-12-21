@@ -154,6 +154,7 @@
 | 巽为风：leaf 失败不要中断整棵树 | 一个装饰 leaf 的小错会让后续子树全部不画（X-13） |
 | 巽为风：动画 / 插值原语 | 过渡要宿主每帧重建 Scene；`Style` 表达不了颜色插值（X-14）。现在靠"反馈层 leaf + 弹簧值写进 opacity"绕过；hug 宽度的节点仍做不了（Fill 需要有界父轴） |
 | ~~libliui：透明窗口输出~~ | 已补 `set_transparent`（L-08）；圆角窗口 + 外框阴影已实现 |
+| libliui：`scripts/lap` 的截图编码 | `write_bgra_png` 是纯 Python，2244×1434 一张 3.5 s；自动化里判断状态用 `observe.snapshot`，截图只留一张 |
 | ~~libliui：CSD 的移动 / 窗口菜单入口~~ | 已补 `move()` / `show_menu()`；`minimize()` / `toggle_maximize()` 本来就有。缩放（resize）仍只有边距自带的 resize_border |
 | 巽为风：aspect-ratio | 九宫正方形、缩略图 |
 | 巽为风：leaf 与 `ui::*` 控件互通 | 指示条、色块、圆环不用重写 |

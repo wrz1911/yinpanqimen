@@ -686,6 +686,79 @@ libliui 重建后导出符号可见。验证：帧探针里边距区像素 alpha
 - `--screenshot` 与 `--selftest` 下弹簧直接到位（response = 0），弹层不做淡入，
   否则截到中间态。
 
+---
+
+## 第 19 轮 · 性能测量、右栏滚动平滑、LAP 冒烟脚本
+
+### P-55 过渡动画的帧耗时：不用优化（已验证）
+
+工具：`./build/yinpanqimen_probe bench`（headless）与 `--stats`（应用内逐帧）。
+
+| 场景 | 耗时 |
+|---|---|
+| `build_scene`（675 节点） | 中位 0.2 ms |
+| `solve` 无缓存 | 中位 0.85 ms |
+| `solve` + `LayoutCache` | 中位 0.33 ms |
+| 重建 Scene + `solve`（缓存） | 中位 0.54 ms |
+| 应用内动画帧（solve + draw + World 同步） | 中位 3.1 ms，p90 3.8 ms |
+| 应用内静态帧 solve | 0.4–0.5 ms |
+
+- 16.7 ms 的帧预算下，3 ms 的动画帧还有五倍余量；**首帧是例外**（冷启动
+  46–53 ms：字形图集、着色器、缓存全 miss），之后不再出现。
+- `LayoutCache` 已接进主循环与 `refresh_world`：静态帧的 solve 从约 1.4 ms 降到
+  0.45 ms。测量时机器同时跑着 Firefox（load≈3），数字有噪声，量级不变。
+
+### P-56 右栏滚动：指数逼近（已验证）
+
+- 滚轮只改 `side_scroll_target`；每帧 `current += gap × (1 − exp(−dt/τ))`，τ = 70 ms，
+  差值 < 0.25 px 落位。`--stats` 逐帧打印的 scroll：0 → 55.9 → 105 → 139 → 165 → …
+  → 240，约 24 帧（0.4 s）收敛。
+- dt 要封顶（1/30 s）：事件后第一帧的间隔常常很大，不封顶的话第一步就跳过大半
+  （实测 240 px 的滚动第一帧到了 182 px）。
+- 截图 / 自测模式下直接到位。
+
+### P-57 命理出生时间步进器之前根本没接上（已验证，已修）
+
+- `step_field` 支持 `ctl.mingli.*`，但 `dispatch_target` 没有这一分支，点击落到
+  默认的 `cycle_param` 上——**鼠标点出生时间步进器一直没反应**。第 15 轮验证时
+  只看了"`act` 返回 ok、15 个节点都在"，没看值变没变。
+- 冒烟脚本按"值变了没有"断言时查出来的。教训：**`act` 返回 ok ≠ 生效**，LAP
+  验证要断言效果。自测也补了这项（点年份 › → 出生时间 +1）和姓名编辑。
+
+### P-58 输入注入之后要立刻同步 World（已验证）
+
+- `hooks.intent` / `hooks.invoke` 之后都调 `refresh_world()`，但 `hooks.pointer` /
+  `key` / `text` 没调——注入后紧跟的 `observe.snapshot` 拿到的是上一帧的投影
+  （"姓名 张三" 还没提交时的 "张三▏"）。现在三个输入钩子后面也同步 + 请求一帧。
+
+### P-59 窗口 configure 之后要请求一帧（已验证）
+
+- `callbacks.state` 里只 `rebuild()` 不够：libliui 在下一次 `prepare_present` 才
+  ack configure 并改 surface 几何，没有新帧就一直不生效——最大化后连续截图尺寸
+  不变。状态回调里补了 `request_frame()`。
+
+### P-60 LAP 截图慢是客户端编码（已验证）
+
+- `lap` 的 `capture` 一步要 3.5–3.9 s，`cProfile` 显示大头在 `write_bgra_png`
+  （纯 Python，2244×1434）与 17 MB base64 的 socket 读取；应用侧只重试了一次
+  "not ready"（50 ms）。
+- 所以自动化里判断窗口状态要用 `observe.snapshot`（0.2 s），截图只留一张做
+  "能出图"的断言。
+
+### P-61 不要让两个实例共用同一个 `--agency` socket 路径（已验证）
+
+- 调试时先后启动的实例用了同一个路径：先退出的实例在 `agency.stop()` 里把路径
+  删掉，后启动的实例就"失去 socket"（`lap: no LAP socket`），日志也互相覆盖。
+  每次用独立的 socket / 日志名后不再出现。
+
+### 验证工具
+
+- `python3 scripts/lap_smoke.py`：启动应用 → 经 LAP 走 31 项断言（节点、移星换斗、
+  宫位、弹层、穿壬、命理、姓名、窗口最大化 / 还原 / 关闭）→ 约 10 s。
+  图形会话变量没继承时自动探测。
+- `./build/yinpanqimen --stats`：逐帧打印 solve / draw / scroll，退出时汇总。
+- `./build/yinpanqimen_probe bench`：headless 性能基准。
+
 ### P-49 底色填充也要用圆角（已验证）
 
 - 路径裁剪在底色填充**之后**才生效，所以底色必须自己带圆角
