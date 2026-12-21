@@ -181,8 +181,13 @@ std::vector<xun::RoleRecipe> make_roles() {
                                .style = style,
                                .state_style = state_style};
     };
-    const auto text = [](ui::TextRole role, ui::ThemeColor color) {
-        return Style{.text_role = role, .text_color = color};
+    const auto text = [](ui::TextRole role, ui::ThemeColor color,
+                         bool alternate = false) {
+        Style style{.text_role = role, .text_color = color};
+        if (alternate) {
+            style.font_family = xun::FontFamily::alternate;
+        }
+        return style;
     };
     return {
         recipe("ypq.label", text(ui::TextRole::caption, ui::ThemeColor::text_dim)),
@@ -201,19 +206,19 @@ std::vector<xun::RoleRecipe> make_roles() {
                    .selected = Style{.text_color = ui::ThemeColor::accent}}),
         // 盘面：八神 / 九星 / 八门 / 天盘干 / 地盘干
         recipe("ypq.palace.symbol",
-               text(ui::TextRole::display, ui::ThemeColor::text)),
+               text(ui::TextRole::display, ui::ThemeColor::text, true)),
         // 盘面：四维字（玄女）
         recipe("ypq.palace.corner",
-               text(ui::TextRole::body, ui::ThemeColor::accent)),
+               text(ui::TextRole::body, ui::ThemeColor::accent, true)),
         // 盘面：人八神 / 地八神
         recipe("ypq.palace.minor",
-               text(ui::TextRole::body, ui::ThemeColor::text_dim)),
+               text(ui::TextRole::body, ui::ThemeColor::text_dim, true)),
         // 心盘底图：原盘符号的淡色影子
         recipe("ypq.palace.ghost",
-               text(ui::TextRole::display, ui::ThemeColor::text_dim)),
+               text(ui::TextRole::display, ui::ThemeColor::text_dim, true)),
         // 天盘干 / 地盘干上方的十二长生注音
         recipe("ypq.palace.stage",
-               text(ui::TextRole::micro, ui::ThemeColor::text_dim)),
+               text(ui::TextRole::micro, ui::ThemeColor::text_dim, true)),
         // 顶部控件文字
         recipe("ypq.window",
                text(ui::TextRole::label, ui::ThemeColor::text_dim)),

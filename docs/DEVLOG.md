@@ -52,6 +52,7 @@
 | 30 | 采用 text_align（工具/窗口按钮）与 aspect（弹层卡片）；B-723 修正 custom 诊断并复核头注释 | libliui `core.xun` + 应用重建/selftest/lap smoke/截图 | X-03/X-06/X-08/X-09 已采用/已修；X-05/X-12/X-14 等仍待 |
 | 31 | 术语弹层改用主 Scene 的 layout_exempt 子节点，去掉独立 popup Scene/Plan | 应用重建/selftest/lap smoke/普通与 sheet 弹层截图 | X-12 已采用；非 sheet 视觉一致，sheet 弹层改在衬页内；X-05/X-14 等仍待 |
 | 32 | 采用 libliui B-724 grid fill 内容盒修正 | libliui `core.xun_draw` + 应用重建/selftest/lap smoke/截图 | X-05 已修；应用无需改 Scene，marks 仍画外带；X-14 等仍待 |
+| 33 | 采用 libliui B-725 alternate 字体族与按节点 font_family | libliui core/ABI/API + 应用默认/alt selftest、lap smoke、截图 | 盘面角色可单独用宋/楷；仍只有 default/alternate 两个字体角色 |
 
 ## 现在的规模
 

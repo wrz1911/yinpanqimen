@@ -5,7 +5,7 @@
 > 标注：**已验证** = 亲手复现并确认；**推测** = 读源码/文档得出，未复现；
 > **未验证** = 没跑过。
 >
-> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接、B-722 字体族入口、B-723 诊断/采用、B-724 grid fill；
+> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接、B-722 字体族入口、B-723 诊断/采用、B-724 grid fill、B-725 alternate 字体；
 > 下面带"已修 / 部分修 / 未采用"的标题是这一轮复验后的状态。完整对照与复现命令见
 > [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。
 
@@ -106,7 +106,7 @@
   `--accent #RRGGBB` 使用它；不传选项时视觉不变。
 - B-720 又把全部 22 个颜色 token 与 10 个度量 token 变成可覆盖；仍没有主题文件、多套命名主题、新增 token 或从空主题开始的入口。
 
-### L-02 字体族不可选（已验证；B-722 部分修，应用级四族可选）
+### L-02 字体族不可选（已验证；B-722/B-725 部分修，应用级五族 + 按节点 alternate）
 
 - 启动日志：`font: /usr/share/fonts/noto/NotoSans-Regular.ttf (+178 fallbacks)`。
   `Fonts` / `FontSpec` 是内部实现（`src/core/detail/text/fonts.*`），公开头没有入口，
@@ -114,7 +114,8 @@
 - B-722 增加 `libliui_core_font_desc`、`Application::set_fonts` 和
   `Engine::create_with_fonts`；应用新增 `--font-latin/cjk/numeric/lyrics`，
   用同一 descriptor 设置窗口与测量。仍没有每节点 face，所以盘面可以整体选
-  宋体/楷体，但不能同一 Scene 内混用。
+  宋体/楷体。B-725 又增加 `--font-alt` 与 `Style::font_family`，盘面角色可单独
+  切到 alternate；仍只有 default/alternate 两个角色，不能按节点指定任意家族名。
 
 ### L-03 巽为风与 `libliui::ui` 控件不互通（已验证；B-721 部分修，leaf 可调 `ui::*`）
 
@@ -985,3 +986,18 @@ padding；其他容器（column/overlay/card）仍覆盖整 box。应用 Scene �
 `scripts/lap_smoke.py` 30 项 PASS；截图检查盘面/九宫线/外带正常，截图 hash 因
 band 绘制来源变化而改变。详见
 [`LIBLIUI-2026-12-21-GRIDFILL.md`](LIBLIUI-2026-12-21-GRIDFILL.md)。
+
+
+---
+
+## 第 33 轮 · B-725 alternate 字体族与按节点 font_family
+
+libliui 在 `2cf8802` 增加第五个 alternate 族与 `Style::font_family`；
+应用新增 `--font-alt`，并让 `ypq.palace.symbol/corner/minor/ghost/stage`
+使用 alternate，其他文本保持默认。默认视觉不变；
+`--font-alt "Noto Serif CJK SC"` 截图确认只有盘面切衬线。
+
+验证：默认字体 `--selftest` PASS（70 帧）、`lap_smoke.py` 30 项 PASS；
+`--font-alt` 的 `--selftest` PASS（70 帧）；libliui `core.xun`/`core.xun_draw`/
+`core.xun_json`、ABI 与 API 索引通过。详见
+[`LIBLIUI-2026-12-21-FONT-ALT.md`](LIBLIUI-2026-12-21-FONT-ALT.md)。

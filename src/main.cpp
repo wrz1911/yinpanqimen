@@ -78,6 +78,7 @@ struct Options {
     std::string font_cjk;
     std::string font_numeric;
     std::string font_lyrics;
+    std::string font_alt;
     bool selftest = false;
     float width = 1440.0f;
     float height = 900.0f;
@@ -85,7 +86,8 @@ struct Options {
 
 bool has_font_options(const Options &options) {
     return !options.font_latin.empty() || !options.font_cjk.empty() ||
-           !options.font_numeric.empty() || !options.font_lyrics.empty();
+           !options.font_numeric.empty() || !options.font_lyrics.empty() ||
+           !options.font_alt.empty();
 }
 
 libliui_core_font_desc font_desc_for(const Options &options) {
@@ -100,6 +102,7 @@ libliui_core_font_desc font_desc_for(const Options &options) {
     set(options.font_cjk, desc.cjk, desc.cjk_length);
     set(options.font_numeric, desc.numeric, desc.numeric_length);
     set(options.font_lyrics, desc.lyrics, desc.lyrics_length);
+    set(options.font_alt, desc.alternate, desc.alternate_length);
     return desc;
 }
 
@@ -219,7 +222,8 @@ bool parse_options(int argc, char **argv, Options &options) {
         } else if (argument == "--font-latin" ||
                    argument == "--font-cjk" ||
                    argument == "--font-numeric" ||
-                   argument == "--font-lyrics") {
+                   argument == "--font-lyrics" ||
+                   argument == "--font-alt") {
             const char *value = next();
             if (value == nullptr) {
                 std::fprintf(stderr, "%.*s needs a font family\n",
@@ -233,8 +237,10 @@ bool parse_options(int argc, char **argv, Options &options) {
                 options.font_cjk = value;
             } else if (argument == "--font-numeric") {
                 options.font_numeric = value;
-            } else {
+            } else if (argument == "--font-lyrics") {
                 options.font_lyrics = value;
+            } else {
+                options.font_alt = value;
             }
         } else if (argument == "--size") {
             const char *value = next();
@@ -299,6 +305,7 @@ bool parse_options(int argc, char **argv, Options &options) {
                          "          [--accent #RRGGBB]\n"
                          "          [--font-latin FAM] [--font-cjk FAM]\n"
                          "          [--font-numeric FAM] [--font-lyrics FAM]\n"
+                         "          [--font-alt FAM]\n"
                          "          [--size WxH] [--screenshot PATH]\n"
                          "          [--term \"xing:任\"] [--agency SOCKET] [--sheet]\n"
                          "          [--ssd] [--stats]\n"

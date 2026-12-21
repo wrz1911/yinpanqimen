@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，业务待后端（2026-12，第 32 轮：grid.fill 内容盒修正采用）。前端不含排盘、规则、历史与持久化；接手清单见 [交接心得](docs/HANDOVER.md)。
+**阶段：** 界面完成，业务待后端（2026-12，第 33 轮：alternate 字体族与按节点 font_family）。前端不含排盘、规则、历史与持久化；接手清单见 [交接心得](docs/HANDOVER.md)。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -54,6 +54,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--theme light\|dark` | 主题（默认浅色 Paper） |
 | `--accent #RRGGBB` | 覆盖主题的 accent 色（其余 token 不变） |
 | `--font-latin FAM` / `--font-cjk FAM` / `--font-numeric FAM` / `--font-lyrics FAM` | 设置窗口与测量的字体族；同一 descriptor 同时用于应用和 Engine |
+| `--font-alt FAM` | 设置 alternate 族；盘面角色按 `Style::font_family = alternate` 使用 |
 | `--size WxH` | 窗口逻辑尺寸（默认 1440×900，最小 1024×680；窄于 1180 进入紧凑布局） |
 | `--screenshot PATH` | 捕获一帧写 PNG 后退出 |
 | `--quit-after-ms N` | 超时退出 |
@@ -251,8 +252,9 @@ libliui B-712 已优化 `lap` 透明窗口的 PNG 编码（纯 Python 边带反�
 ## 已知限制
 
 - 主题是 22 个语义色、字号仍是 9 个 `TextRole`；字体族可用 `--font-*` 在应用级
-  选择（没有每节点 face）。所有颜色/度量 token 可用 `Theme::with_color` /
-  `with_metric` 覆盖；阴影 / 渐变等质感由 custom leaf 用 Canvas 画。
+  选择，盘面角色用 alternate 按节点切换（只有 default/alternate 两个角色）。
+  所有颜色/度量 token 可用 `Theme::with_color` / `with_metric` 覆盖；阴影 /
+  渐变等质感由 custom leaf 用 Canvas 画。
 - 盘面符号字号仍由 `TextRole` 固定；巽为风已提供 `text_scale` / `shrink_text`，
   本应用尚未接入，最小尺寸仍为 1024×680。
 - 外圈竖排位只有 44px 高，五个字放不下，竖排时取前 3 字（月将全名 / 天将 + 地支）；
@@ -275,7 +277,7 @@ MIT，见 [LICENSE](LICENSE)。
 | [docs/USAGE-NOTES.md](docs/USAGE-NOTES.md) | 19 轮开发过程里的问题与结论，71 条，按轮次 |
 | [docs/DEVLOG.md](docs/DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [docs/FRAMEWORK-NOTES.md](docs/FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
-| [docs/LIBLIUI-2026-12-21.md](docs/LIBLIUI-2026-12-21.md) | libliui B-703…B-724 复验、已修 / 未修状态与验证命令 |
+| [docs/LIBLIUI-2026-12-21.md](docs/LIBLIUI-2026-12-21.md) | libliui B-703…B-725 复验、已修 / 未修状态与验证命令 |
 | [docs/LIBLIUI-2026-12-21-MOTION.md](docs/LIBLIUI-2026-12-21-MOTION.md) | B-715 公开动画原语与 yinpanqimen 的采用记录 |
 | [docs/LIBLIUI-2026-12-21-THEME.md](docs/LIBLIUI-2026-12-21-THEME.md) | B-716 主题颜色覆盖与 yinpanqimen 的 `--accent` 采用记录 |
 | [docs/LIBLIUI-2026-12-21-RICH.md](docs/LIBLIUI-2026-12-21-RICH.md) | B-717 rich runs 与顶部四柱的采用记录 |
@@ -287,4 +289,5 @@ MIT，见 [LICENSE](LICENSE)。
 | [docs/LIBLIUI-2026-12-21-ADOPTION.md](docs/LIBLIUI-2026-12-21-ADOPTION.md) | B-723 text_align / aspect 采用与诊断修正 |
 | [docs/LIBLIUI-2026-12-21-POPUP.md](docs/LIBLIUI-2026-12-21-POPUP.md) | 术语弹层改用 layout_exempt 单 Scene 记录 |
 | [docs/LIBLIUI-2026-12-21-GRIDFILL.md](docs/LIBLIUI-2026-12-21-GRIDFILL.md) | grid style.fill 内容盒修正记录 |
+| [docs/LIBLIUI-2026-12-21-FONT-ALT.md](docs/LIBLIUI-2026-12-21-FONT-ALT.md) | alternate 字体族与按节点 font_family 采用 |
 | [AGENTS.md](AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |

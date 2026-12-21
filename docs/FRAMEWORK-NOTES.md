@@ -36,9 +36,9 @@
    `libliui_ui_theme_with_color`，可复制内置主题并覆盖一个基础 token，派生
    token 仍由框架计算。22 个语义色之外想加一个品牌色仍不能新增 token，只能改
    已有基础 token；主题文件 / 多套命名主题仍不做。
-2. **字体族不可选**（已验证，**B-722 部分修**）。应用级 `--font-*` 与 Engine 同名
-   descriptor 已经可用；但 `TextStyle` 仍没有 face 字段，没有每节点字体族，
-   弹层/盘面/正文不能在同一 Scene 内混用不同字体。
+2. **字体族不可选**（已验证，**B-722/B-725 部分修**）。应用级 `--font-*`、Engine 同名 descriptor 和
+   `Style::font_family`（default/alternate）已经可用；仍没有任意家族名或每
+   glyph face，两个角色之外不能混用。
 3. **巽为风与 `libliui::ui` 控件两套画法不互通**（已验证，**B-721 部分修**：leaf 可经 `Canvas::from_native` 调 `ui::*`；ui 控件仍未进入 Scene 节点模型）。`draw_plan` 只调
    Canvas 原语，不调 `ui::*`；反过来 ui 控件也进不了巽为风的节点模型。结果是
    指示条、色块、圆环这类小东西我在 leaf 里又实现了一遍。
