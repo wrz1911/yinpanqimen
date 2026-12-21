@@ -14,7 +14,9 @@
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <set>
@@ -953,6 +955,13 @@ int main(int argc, char **argv) {
         } else {
             view.mingli_drill_view.reset();
         }
+        // 心盘坤 2 取局选项（XinPanSource；只在选中坤2宫出编辑草稿时需要）。
+        if (view.xinpan && view.xinpan->palace == 2 && chart) {
+            const auto options = xinpan_source.kun2_options(chart->yin_yang == "阴");
+            view.xinpan_kun2_options = {options.first, options.second};
+        } else {
+            view.xinpan_kun2_options = {};
+        }
         auto previous_channels = std::move(scene.animations);
         scene = build_scene(view, *chart);
         for (auto &[name, channel] : previous_channels) {
@@ -1097,14 +1106,48 @@ int main(int argc, char **argv) {
         {
             ViewState history_view = view;
             history_view.history = std::vector<HistoryEntry>{
-                HistoryEntry{.id = "20261221-100000-001", .title = "2026-09-23 时盘"},
-                HistoryEntry{.id = "20261221-100001-002", .title = "2026-09-23 刻盘"}};
+                HistoryEntry{.id = "20261221-100000-001",
+                             .title = "2026-09-23 时盘",
+                             .saved_at = "2026-12-21T10:00:00Z",
+                             .note = "示例备注",
+                             .favorite = true,
+                             .pan_type = qimen::PanType::Shi},
+                HistoryEntry{.id = "20261221-100001-002",
+                             .title = "2026-09-23 刻盘",
+                             .saved_at = "2026-12-21T10:01:00Z",
+                             .pan_type = qimen::PanType::Ke}};
             history_view.history_total = 20;
             history_view.history_page = 1;
             history_view.history_query = "2026";
-            history_view.history_search_editing = true;
-            history_view.history_search_buffer = "2026";
+            history_view.history_pan_filter =
+                qimen::pan_type_value(qimen::PanType::Shi);
+            history_view.text_focus = "history.search";
+            history_view.text_buffer = "2026";
+            history_view.history_clear_confirm = true;
             check_state(history_view, "历史弹层（搜索 + 分页）");
+            ViewState save_view = view;
+            save_view.history_save = HistorySaveDraft{
+                .title = "2026-09-23 时盘", .note = "示例备注",
+                .auto_title = "2026-09-23 14:00:00 时盘"};
+            check_state(save_view, "存盘对话框");
+            ViewState detail_view = view;
+            DetailPopup detail_popup;
+            detail_popup.palace = 4;
+            detail_popup.pages.push_back(DetailPage{
+                .title = "宫位",
+                .blocks = {TermBlock{.kind = TermBlockKind::paragraph,
+                                     .spans = {TermSpan{.text = "示例段落"}}},
+                           TermBlock{.kind = TermBlockKind::numbered,
+                                     .number = "1",
+                                     .title = "示例条目",
+                                     .description = "示例说明"},
+                           TermBlock{.kind = TermBlockKind::gap,
+                                     .height = 6.0}},
+                .paragraphs = {"示例段落"}});
+            detail_popup.pages.push_back(
+                DetailPage{.title = "八神 · 值符", .paragraphs = {"示例"}});
+            detail_view.detail = std::move(detail_popup);
+            check_state(detail_view, "宫位完整详解");
         }
     }
 
@@ -1191,14 +1234,21 @@ int main(int argc, char **argv) {
         view.term_fade = 1.0f;
         view.xinpan.reset();
         view.history.reset();
+        view.detail.reset();
         view.settings.reset();
         view.notice.reset();
         view.history_activity = HistoryActivity::idle;
         view.history_message.clear();
         xinpan_overlay.reset();
         pending_xinpan = snapshot.xinpan;
-        view.name_editing = false;
-        view.name_buffer.clear();
+        view.text_focus.clear();
+        view.text_buffer.clear();
+        view.history_save.reset();
+        view.history_pan_filter.reset();
+        view.history_clear_confirm = false;
+        view.history_query.clear();
+        view.history_page = 0;
+        view.history_total = 0;
         view.board_fade = 1.0f;
         view.crossfade = 0.0f;
         view.previous_display.reset();
@@ -1273,11 +1323,19 @@ int main(int argc, char **argv) {
         });
     };
     const auto history_list_query = [&]() {
-        return HistoryListQuery{view.history_query, kHistoryPageSize,
-                                view.history_page * kHistoryPageSize};
+        return HistoryListQuery{
+            .query = view.history_query,
+            .limit = kHistoryPageSize,
+            .offset = view.history_page * kHistoryPageSize,
+            .pan_type = view.history_pan_filter
+                            ? std::optional<qimen::PanType>(
+                                  qimen::pan_type_from_value(
+                                      *view.history_pan_filter))
+                            : std::nullopt};
     };
     std::function<void()> open_history;
     open_history = [&]() {
+        view.detail.reset();
         if (!remote_history) {
             auto page = history_store.list_page(history_list_query());
             if (page && page->entries.empty() && page->total > 0 &&
@@ -1376,6 +1434,384 @@ int main(int argc, char **argv) {
         view.history_message.clear();
         rebuild();
     };
+    // 统一的历史写操作：本地同步执行；远端进 worker（generation 防过期）。
+    // op 在 worker 线程执行并返回「在主线程应用结果」的 lambda（可为空）。
+    const auto submit_history_op =
+        [&](HistoryActivity activity,
+            std::function<std::function<void()>()> op) {
+            if (!remote_history) {
+                if (auto apply = op()) {
+                    apply();
+                }
+                rebuild();
+                if (request_frame_cb) {
+                    request_frame_cb();
+                }
+                return;
+            }
+            if (view.history_activity != HistoryActivity::idle) {
+                show_notice("正在处理历史请求，请稍候");
+                rebuild();
+                return;
+            }
+            const auto generation = ++history_generation;
+            start_history_job(
+                activity, [&, generation, op = std::move(op)]() mutable {
+                    auto apply = op();
+                    post_main(
+                        [&, generation, apply = std::move(apply)]() mutable {
+                            if (generation != history_generation) {
+                                return;
+                            }
+                            view.history_activity = HistoryActivity::idle;
+                            if (apply) {
+                                apply();
+                            }
+                            rebuild();
+                            if (request_frame_cb) {
+                                request_frame_cb();
+                            }
+                        });
+                });
+        };
+    const auto apply_history_entry = [&](const std::string &id,
+                                         const std::string &title,
+                                         const std::string &note,
+                                         bool favorite) {
+        if (!view.history) {
+            return;
+        }
+        for (HistoryEntry &entry : *view.history) {
+            if (entry.id == id) {
+                if (!title.empty()) {
+                    entry.title = title;
+                }
+                entry.note = note;
+                entry.favorite = favorite;
+            }
+        }
+    };
+    const auto history_update_meta = [&](const std::string &id,
+                                         const std::string &title,
+                                         const std::string &note,
+                                         bool favorite) {
+        submit_history_op(
+            HistoryActivity::saving,
+            [&, id, title, note, favorite] {
+                auto updated = history_store.update_meta(
+                    id, HistoryMeta{title, note, favorite});
+                return [&, id, title, note, favorite,
+                        updated = std::move(updated)]() mutable {
+                    if (!updated) {
+                        show_notice("更新失败：" + updated.error(), true);
+                    } else {
+                        apply_history_entry(id, title, note, favorite);
+                        show_notice("已更新");
+                    }
+                };
+            });
+    };
+    const auto export_root_dir = [&]() -> std::filesystem::path {
+        return options.export_dir.empty()
+                   ? state_dir / "exports"
+                   : std::filesystem::path(options.export_dir);
+    };
+    const auto ensure_export_dir = [&]() {
+        std::error_code error;
+        std::filesystem::create_directories(export_root_dir(), error);
+        if (error) {
+            return error.message();
+        }
+        return std::string{};
+    };
+    const auto history_file_path = [&]() {
+        return export_root_dir() / "qimen-history.json";
+    };
+    const auto archive_file_path = [&]() {
+        return export_root_dir() / "chart.qimen";
+    };
+    const auto open_save_dialog = [&]() {
+        if (view.history_activity != HistoryActivity::idle) {
+            show_notice("正在处理历史请求，请稍候");
+            rebuild();
+            return;
+        }
+        const ViewSnapshot snapshot = snapshot_now();
+        view.detail.reset();
+        view.history_save =
+            HistorySaveDraft{.title = {}, .note = {}, .auto_title = snapshot.title};
+        view.text_focus.clear();
+        view.text_buffer.clear();
+        rebuild();
+        if (request_frame_cb) {
+            request_frame_cb();
+        }
+    };
+    const auto confirm_save = [&]() {
+        if (!view.history_save) {
+            return;
+        }
+        ViewSnapshot snapshot = snapshot_now();
+        const std::string title = view.history_save->title.empty()
+                                      ? view.history_save->auto_title
+                                      : view.history_save->title;
+        if (!title.empty()) {
+            snapshot.title = title;
+        }
+        snapshot.note = view.history_save->note;
+        snapshot.favorite = false;
+        view.history_save.reset();
+        view.text_focus.clear();
+        view.text_buffer.clear();
+        submit_history_op(HistoryActivity::saving, [&, snapshot] {
+            auto saved = history_store.save_unique(snapshot);
+            return [&, saved = std::move(saved)]() mutable {
+                if (!saved) {
+                    view.history_message = saved.error();
+                    show_notice("保存失败：" + saved.error(), true);
+                    std::fprintf(stderr, "save failed: %s\n",
+                                 saved.error().c_str());
+                    return;
+                }
+                view.history_message.clear();
+                show_notice("已保存");
+                std::fprintf(stderr, "saved %s\n", saved->id.c_str());
+                if (view.history) {
+                    if (remote_history) {
+                        open_history();
+                    } else {
+                        refresh_history();
+                    }
+                }
+            };
+        });
+    };
+    const auto confirm_clear_history = [&]() {
+        view.history_clear_confirm = false;
+        const std::optional<qimen::PanType> pan =
+            view.history_pan_filter
+                ? std::optional<qimen::PanType>(qimen::pan_type_from_value(
+                      *view.history_pan_filter))
+                : std::nullopt;
+        submit_history_op(HistoryActivity::deleting, [&, pan] {
+            auto cleared = history_store.clear(pan);
+            return [&, pan, cleared = std::move(cleared)]() mutable {
+                if (!cleared) {
+                    show_notice("清空失败：" + cleared.error(), true);
+                    return;
+                }
+                view.history_page = 0;
+                show_notice(pan ? "已清空该盘型的历史" : "已清空全部历史");
+                open_history();
+            };
+        });
+    };
+    const auto export_history_json = [&]() {
+        const std::string problem = ensure_export_dir();
+        if (!problem.empty()) {
+            show_notice("导出目录不可写：" + problem, true);
+            rebuild();
+            return;
+        }
+        const std::filesystem::path path = history_file_path();
+        submit_history_op(HistoryActivity::listing, [&, path] {
+            auto exported = history_store.export_json();
+            return [&, path, exported = std::move(exported)]() mutable {
+                if (!exported) {
+                    show_notice("导出历史失败：" + exported.error(), true);
+                    return;
+                }
+                std::ofstream out(path, std::ios::binary);
+                out << *exported;
+                if (!out) {
+                    show_notice("导出历史失败：写入 " + path.string() +
+                                    " 失败",
+                                true);
+                    return;
+                }
+                show_notice("已导出历史 → " + path.string());
+            };
+        });
+    };
+    const auto import_history_json = [&]() {
+        const std::filesystem::path path = history_file_path();
+        std::ifstream in(path, std::ios::binary);
+        if (!in) {
+            show_notice("找不到 " + path.string() +
+                            "（先导出历史，或把文件放到这里）",
+                        true);
+            rebuild();
+            return;
+        }
+        const std::string text((std::istreambuf_iterator<char>(in)),
+                               std::istreambuf_iterator<char>());
+        submit_history_op(HistoryActivity::saving, [&, text] {
+            auto imported = history_store.import_json(text);
+            return [&, imported = std::move(imported)]() mutable {
+                if (!imported) {
+                    show_notice("导入历史失败：" + imported.error(), true);
+                    return;
+                }
+                view.history_page = 0;
+                view.history_query.clear();
+                view.history_pan_filter.reset();
+                show_notice("已导入 " + std::to_string(*imported) + " 条历史");
+                open_history();
+            };
+        });
+    };
+    const auto export_archive = [&]() {
+        const std::string problem = ensure_export_dir();
+        if (!problem.empty()) {
+            show_notice("导出目录不可写：" + problem, true);
+            rebuild();
+            return;
+        }
+        const std::filesystem::path path = archive_file_path();
+        std::ofstream out(path, std::ios::binary);
+        out << archive_json(snapshot_now());
+        if (!out) {
+            show_notice("导出存档失败：写入 " + path.string() + " 失败", true);
+        } else {
+            show_notice("已导出存档 → " + path.string());
+        }
+        rebuild();
+    };
+    const auto import_archive = [&]() {
+        const std::filesystem::path path = archive_file_path();
+        std::ifstream in(path, std::ios::binary);
+        if (!in) {
+            show_notice("找不到 " + path.string() +
+                            "（先导出存档，或把 .qimen 放到这里）",
+                        true);
+            rebuild();
+            return;
+        }
+        const std::string text((std::istreambuf_iterator<char>(in)),
+                               std::istreambuf_iterator<char>());
+        auto parsed = parse_archive(text);
+        if (!parsed) {
+            show_notice("导入存档失败：" + parsed.error(), true);
+            rebuild();
+            return;
+        }
+        if (!apply_snapshot(*parsed)) {
+            show_notice("导入存档失败：字段越界", true);
+            rebuild();
+            return;
+        }
+        show_notice("已导入存档");
+    };
+    const auto open_detail = [&](int palace, bool geju_tab) {
+        if (!chart || palace < 1 || palace > 9) {
+            return;
+        }
+        DetailPopup popup;
+        popup.palace = palace;
+        const auto add_page = [&](std::string title,
+                                  const std::vector<std::string> &keys) {
+            DetailPage page;
+            page.title = std::move(title);
+            for (const std::string &key : keys) {
+                const auto entry = terms.lookup(key);
+                if (!entry) {
+                    continue;
+                }
+                if (entry->blocks.empty()) {
+                    for (const std::string &text : entry->paragraphs) {
+                        TermBlock block;
+                        block.kind = TermBlockKind::paragraph;
+                        block.spans.push_back(TermSpan{.text = text});
+                        page.blocks.push_back(std::move(block));
+                    }
+                } else {
+                    page.blocks.insert(page.blocks.end(),
+                                       entry->blocks.begin(),
+                                       entry->blocks.end());
+                }
+                if (!entry->paragraphs.empty()) {
+                    page.paragraphs.insert(page.paragraphs.end(),
+                                           entry->paragraphs.begin(),
+                                           entry->paragraphs.end());
+                }
+            }
+            popup.pages.push_back(std::move(page));
+        };
+        if (palace == 5) {
+            DetailPage page;
+            page.title = "提示";
+            page.paragraphs.push_back("中宫不排主盘符号；选中 1–9 宫里的普通宫查看完整详解。");
+            popup.pages.push_back(std::move(page));
+        } else {
+            const qimen::ChartData display =
+                palette::rotated_chart(*chart, view.rotation);
+            const qimen::PalaceData &p = display[palace];
+            add_page("宫位", {"gong:" + std::to_string(palace)});
+            if (p.deity) {
+                const std::string full(
+                    qimen::names::deity_full_name(*p.deity));
+                add_page("八神 · " + full,
+                         {"shen:" + *p.deity, "wu_cheng:shen:" + full});
+            }
+            if (p.star) {
+                const std::string full(
+                    qimen::names::star_full_name(*p.star));
+                add_page("九星 · " + full,
+                         {"xing:" + *p.star, "wu_cheng:xing:" + full});
+            }
+            if (p.gate) {
+                const std::string full(
+                    qimen::names::gate_full_name(*p.gate));
+                add_page("八门 · " + full,
+                         {"men:" + *p.gate, "wu_cheng:men:" + full});
+            }
+            if (p.heaven_stem || p.earth_stem) {
+                std::vector<std::string> keys;
+                const auto add_stem = [&keys](const std::string &stem) {
+                    if (stem.empty()) {
+                        return;
+                    }
+                    const std::string first =
+                        std::string(qimen::utf8::first(stem));
+                    keys.push_back("gan:" + first);
+                    keys.push_back("wu_cheng:san_qi:" + first);
+                };
+                if (p.heaven_stem) {
+                    add_stem(*p.heaven_stem);
+                }
+                if (p.earth_stem &&
+                    (!p.heaven_stem || *p.earth_stem != *p.heaven_stem)) {
+                    add_stem(*p.earth_stem);
+                }
+                add_page("干支", keys);
+            }
+            if (p.heaven_stem && p.earth_stem) {
+                const std::string tian(qimen::utf8::first(*p.heaven_stem));
+                const std::string di(qimen::utf8::first(*p.earth_stem));
+                add_page("格局", {"geju:" + tian + di,
+                                  "wu_cheng:gan_ke_ying:" + tian});
+            }
+        }
+        if (geju_tab) {
+            for (std::size_t at = 0; at < popup.pages.size(); ++at) {
+                if (popup.pages[at].title.starts_with("格局")) {
+                    popup.tab = static_cast<int>(at);
+                    break;
+                }
+            }
+        }
+        view.term.reset();
+        view.history.reset();
+        view.settings.reset();
+        view.history_save.reset();
+        view.text_focus.clear();
+        view.text_buffer.clear();
+        view.detail = std::move(popup);
+        rebuild();
+        if (request_frame_cb) {
+            request_frame_cb();
+        }
+    };
     const auto open_settings = [&]() {
         if (view.font_families.empty()) {
             view.font_families = system_font_families();
@@ -1387,8 +1823,13 @@ int main(int argc, char **argv) {
         view.term_closing = false;
         view.term_fade = 1.0f;
         view.history.reset();
+        view.detail.reset();
         view.notice.reset();
         view.history_message.clear();
+        view.history_save.reset();
+        view.history_clear_confirm = false;
+        view.text_focus.clear();
+        view.text_buffer.clear();
         SettingsPopup popup;
         popup.font_note =
             view.font_families.empty()
@@ -1689,65 +2130,7 @@ int main(int argc, char **argv) {
                 selftest.last_activate = intent.target;
             }
             if (intent.target == "ctl.action.save") {
-                if (view.history_activity != HistoryActivity::idle) {
-                    show_notice("正在处理历史请求，请稍候");
-                    rebuild();
-                    break;
-                }
-                if (!remote_history) {
-                    auto saved = history_store.save(snapshot_now());
-                    if (!saved) {
-                        view.history_message = saved.error();
-                        show_notice("保存失败：" + saved.error(), true);
-                        std::fprintf(stderr, "save failed: %s\n",
-                                     saved.error().c_str());
-                    } else {
-                        view.history_message.clear();
-                        show_notice("已保存");
-                        std::fprintf(stderr, "saved %s\n",
-                                     saved->id.c_str());
-                        if (view.history) {
-                            refresh_history();
-                        } else {
-                            rebuild();
-                        }
-                    }
-                } else {
-                    const auto generation = ++history_generation;
-                    show_notice("正在保存…");
-                    start_history_job(
-                        HistoryActivity::saving,
-                        [&, generation, snapshot = snapshot_now()]() mutable {
-                            auto saved = history_store.save(snapshot);
-                            post_main([&, generation,
-                                       saved = std::move(saved)]() mutable {
-                                if (generation != history_generation) {
-                                    return;
-                                }
-                                view.history_activity = HistoryActivity::idle;
-                                if (!saved) {
-                                    view.history_message = saved.error();
-                                    show_notice("保存失败：" + saved.error(), true);
-                                    std::fprintf(
-                                        stderr, "save failed: %s\n",
-                                        saved.error().c_str());
-                                } else {
-                                    view.history_message.clear();
-                                    show_notice("已保存");
-                                    if (view.history) {
-                                        view.history->insert(
-                                            view.history->begin(), *saved);
-                                    }
-                                    std::fprintf(stderr, "saved %s\n",
-                                                 saved->id.c_str());
-                                }
-                                rebuild();
-                                if (request_frame_cb) {
-                                    request_frame_cb();
-                                }
-                            });
-                        });
-                }
+                open_save_dialog();
             } else if (intent.target == "ctl.action.export") {
                 // 导出次数排队，实际路径在帧末生成（排重也放在那时）。
                 ++pending_exports;
@@ -1756,16 +2139,44 @@ int main(int argc, char **argv) {
                 }
             } else if (intent.target == "ctl.action.history") {
                 if (!view.history) {
-                    // 重新打开弹层：清掉上次的搜索与页码。
+                    // 重新打开弹层：清掉上次的搜索 / 筛选 / 页码。
                     view.history_query.clear();
-                    view.history_search_buffer.clear();
-                    view.history_search_editing = false;
+                    view.history_pan_filter.reset();
                     view.history_page = 0;
                     view.history_total = 0;
+                    view.history_clear_confirm = false;
+                    if (view.text_focus.starts_with("history.")) {
+                        view.text_focus.clear();
+                        view.text_buffer.clear();
+                    }
                 }
                 open_history();
             } else if (intent.target == "ctl.action.settings") {
                 open_settings();
+            } else if (intent.target == "ctl.detail.gong") {
+                if (view.selected_palace != 0) {
+                    open_detail(view.selected_palace, false);
+                }
+            } else if (intent.target == "ctl.detail.geju") {
+                if (view.selected_palace != 0) {
+                    open_detail(view.selected_palace, true);
+                }
+            } else if (intent.target == "ctl.detail.close" ||
+                       intent.target == "ctl.detail.scrim" ||
+                       intent.target == "ctl.detail.center") {
+                view.detail.reset();
+                rebuild();
+            } else if (intent.target.starts_with("ctl.detail.tab.")) {
+                if (view.detail && !view.detail->pages.empty()) {
+                    const int tab = std::atoi(
+                        intent.target
+                            .substr(std::string_view("ctl.detail.tab.").size())
+                            .c_str());
+                    view.detail->tab = std::clamp(
+                        tab, 0, static_cast<int>(view.detail->pages.size()) - 1);
+                    view.detail->scroll = 0.0f;
+                }
+                rebuild();
             } else if (intent.target == "ctl.mini") {
                 toggle_mini();
             } else if (intent.target == "ctl.settings.close" ||
@@ -1793,8 +2204,8 @@ int main(int argc, char **argv) {
                 cycle_font(rest, direction);
             } else if (intent.target == "ctl.history.search") {
                 if (view.history_activity == HistoryActivity::idle) {
-                    view.history_search_editing = true;
-                    view.history_search_buffer = view.history_query;
+                    view.text_focus = "history.search";
+                    view.text_buffer = view.history_query;
                 }
                 rebuild();
                 if (request_frame_cb) {
@@ -1815,16 +2226,150 @@ int main(int argc, char **argv) {
                     (intent.target.ends_with(".prev") ? -1 : 1);
                 view.history_page = std::clamp(next, 0, std::max(0, pages - 1));
                 open_history();
+            } else if (intent.target == "ctl.history.filter") {
+                if (view.history_activity == HistoryActivity::idle) {
+                    const auto &order = palette::pan_types;
+                    if (!view.history_pan_filter) {
+                        view.history_pan_filter =
+                            qimen::pan_type_value(order.front());
+                    } else {
+                        bool cleared = false;
+                        for (std::size_t at = 0; at < order.size(); ++at) {
+                            if (qimen::pan_type_value(order[at]) !=
+                                *view.history_pan_filter) {
+                                continue;
+                            }
+                            if (at + 1 < order.size()) {
+                                view.history_pan_filter =
+                                    qimen::pan_type_value(order[at + 1]);
+                            } else {
+                                view.history_pan_filter.reset();
+                                cleared = true;
+                            }
+                            break;
+                        }
+                        (void)cleared;
+                    }
+                    view.history_page = 0;
+                    view.history_clear_confirm = false;
+                    open_history();
+                }
+            } else if (intent.target == "ctl.history.clear") {
+                if (view.history_activity == HistoryActivity::idle) {
+                    view.history_clear_confirm = true;
+                    rebuild();
+                    if (request_frame_cb) {
+                        request_frame_cb();
+                    }
+                }
+            } else if (intent.target == "ctl.history.clear.confirm") {
+                if (view.history_activity == HistoryActivity::idle) {
+                    confirm_clear_history();
+                }
+            } else if (intent.target == "ctl.history.clear.cancel") {
+                view.history_clear_confirm = false;
+                rebuild();
+            } else if (intent.target == "ctl.history.export") {
+                export_history_json();
+            } else if (intent.target == "ctl.history.import") {
+                import_history_json();
+            } else if (intent.target.starts_with("ctl.history.fav.")) {
+                const std::string id = intent.target.substr(
+                    std::string_view("ctl.history.fav.").size());
+                if (view.history &&
+                    view.history_activity == HistoryActivity::idle) {
+                    for (const HistoryEntry &entry : *view.history) {
+                        if (entry.id == id) {
+                            history_update_meta(id, entry.title, entry.note,
+                                                !entry.favorite);
+                            break;
+                        }
+                    }
+                }
+            } else if (intent.target.starts_with("ctl.history.note.commit.")) {
+                const std::string id = intent.target.substr(
+                    std::string_view("ctl.history.note.commit.").size());
+                if (view.history &&
+                    view.history_activity == HistoryActivity::idle) {
+                    for (const HistoryEntry &entry : *view.history) {
+                        if (entry.id == id) {
+                            history_update_meta(id, entry.title,
+                                                view.text_buffer,
+                                                entry.favorite);
+                            break;
+                        }
+                    }
+                }
+                if (view.text_focus.starts_with("history.note:")) {
+                    view.text_focus.clear();
+                    view.text_buffer.clear();
+                }
+                rebuild();
+            } else if (intent.target.starts_with("ctl.history.note.cancel.")) {
+                if (view.text_focus.starts_with("history.note:")) {
+                    view.text_focus.clear();
+                    view.text_buffer.clear();
+                }
+                rebuild();
+            } else if (intent.target.starts_with("ctl.history.note.")) {
+                const std::string id = intent.target.substr(
+                    std::string_view("ctl.history.note.").size());
+                if (view.history &&
+                    view.history_activity == HistoryActivity::idle &&
+                    view.text_focus != "history.note:" + id) {
+                    for (const HistoryEntry &entry : *view.history) {
+                        if (entry.id == id) {
+                            view.text_focus = "history.note:" + id;
+                            view.text_buffer = entry.note;
+                            break;
+                        }
+                    }
+                }
+                rebuild();
+                if (request_frame_cb) {
+                    request_frame_cb();
+                }
+            } else if (intent.target == "ctl.history.save.title" ||
+                       intent.target == "ctl.history.save.note") {
+                if (view.history_save) {
+                    const bool title = intent.target.ends_with(".title");
+                    view.text_focus =
+                        title ? "history.save.title" : "history.save.note";
+                    view.text_buffer =
+                        title ? view.history_save->title
+                              : view.history_save->note;
+                    rebuild();
+                    if (request_frame_cb) {
+                        request_frame_cb();
+                    }
+                }
+            } else if (intent.target == "ctl.history.save.confirm") {
+                confirm_save();
+            } else if (intent.target == "ctl.history.save.cancel" ||
+                       intent.target == "ctl.history.save.scrim") {
+                view.history_save.reset();
+                view.text_focus.clear();
+                view.text_buffer.clear();
+                rebuild();
+            } else if (intent.target == "ctl.settings.archive.export") {
+                export_archive();
+            } else if (intent.target == "ctl.settings.archive.import") {
+                import_archive();
             } else if (intent.target == "ctl.history.close" ||
                        intent.target == "ctl.history.scrim" ||
                        intent.target == "ctl.history.center") {
                 view.history.reset();
                 view.history_message.clear();
-                view.history_search_editing = false;
-                view.history_search_buffer.clear();
                 view.history_query.clear();
+                view.history_pan_filter.reset();
                 view.history_page = 0;
                 view.history_total = 0;
+                view.history_clear_confirm = false;
+                view.history_save.reset();
+                if (view.text_focus.starts_with("history.")) {
+                    view.text_focus.clear();
+                    view.text_buffer.clear();
+                }
                 rebuild();
             } else if (intent.target == "ctl.history.retry") {
                 if (view.history_activity == HistoryActivity::idle) {
@@ -2105,18 +2650,22 @@ int main(int argc, char **argv) {
         }
         case Intent::Kind::edit_name: {
             if (intent.target == "open") {
-                view.name_editing = true;
-                view.name_buffer = view.request.name.value_or("");
+                view.text_focus = "name";
+                view.text_buffer = view.request.name.value_or("");
             } else if (intent.target == "commit") {
-                view.name_editing = false;
-                view.request.name = view.name_buffer.empty()
+                if (view.text_focus == "name") {
+                    view.text_focus.clear();
+                }
+                view.request.name = view.text_buffer.empty()
                                         ? std::nullopt
                                         : std::optional<std::string>(
-                                              view.name_buffer);
-            } else {
-                view.name_editing = false;
+                                              view.text_buffer);
+                view.text_buffer.clear();
+            } else if (view.text_focus == "name") {
+                view.text_focus.clear();
+                view.text_buffer.clear();
             }
-            rebuild(); // 文本输入的开关由帧回调按 name_editing 处理
+            rebuild(); // 文本输入的开关由帧回调按 text_focus 处理
             break;
         }
         case Intent::Kind::set_ju:
@@ -2224,13 +2773,16 @@ int main(int argc, char **argv) {
             if (const auto entry = terms.lookup(intent.target)) {
                 popup.title = entry->title;
                 popup.paragraphs = entry->paragraphs;
+                popup.blocks = entry->blocks;
             } else {
                 popup.title = intent.target;
                 popup.paragraphs.push_back("暂无释义");
             }
             view.term = std::move(popup);
+            view.detail.reset();
             view.settings.reset();
             view.history.reset();
+            view.history_save.reset();
             view.term_closing = false;
             view.term_fade = 1.0f;
             if (animate) {
@@ -2309,6 +2861,22 @@ int main(int argc, char **argv) {
                 break;
             }
             const int palace = view.xinpan->palace;
+            if (intent.target.starts_with("ctl.xinpan.kun2.")) {
+                const std::size_t index =
+                    intent.target.ends_with(".1") ? 1 : 0;
+                const std::string &option =
+                    view.xinpan_kun2_options[index];
+                if (!option.empty()) {
+                    view.xinpan->cell.earth_stem =
+                        qimen::utf8::at_str(option, 0);
+                    view.xinpan->cell.earth_stem2 =
+                        qimen::utf8::count(option) > 1
+                            ? qimen::utf8::at_str(option, 1)
+                            : std::string{};
+                }
+                rebuild();
+                break;
+            }
             if (intent.target.ends_with("apply")) {
                 if (!qimen::apply_xinpan_cell(*chart, palace,
                                               view.xinpan->cell)) {
@@ -2481,32 +3049,8 @@ int main(int argc, char **argv) {
             sink(Intent{.kind = Intent::Kind::select_subchart,
                         .target = target,
                         .value = std::atoi(target.substr(dot + 1).c_str())});
-        } else if (target == "ctl.detail.geju") {
-            if (view.selected_palace != 0 && chart) {
-                const qimen::PalaceData &live =
-                    (*chart)[view.selected_palace];
-                const qimen::PalaceData &palace =
-                    !live.has_any_symbol() && chart->background_palaces
-                        ? (*chart->background_palaces)[static_cast<std::size_t>(
-                              view.selected_palace - 1)]
-                        : live;
-                if (palace.heaven_stem && palace.earth_stem) {
-                    const std::string key =
-                        std::string(qimen::utf8::first(*palace.heaven_stem)) +
-                        std::string(qimen::utf8::first(*palace.earth_stem));
-                    if (qimen::content::ge_ju81().find(key) !=
-                        qimen::content::ge_ju81().end()) {
-                        sink(Intent{.kind = Intent::Kind::show_term,
-                                    .target = "geju:" + key});
-                    }
-                }
-            }
         } else if (target.starts_with("ctl.detail.")) {
-            if (view.selected_palace != 0) {
-                sink(Intent{.kind = Intent::Kind::show_term,
-                            .target = "gong:" +
-                                      std::to_string(view.selected_palace)});
-            }
+            sink(Intent{.kind = Intent::Kind::activate, .target = target});
         } else if (target == "ctl.theme") {
             view.dark = !view.dark;
             options.theme_name = view.dark ? "dark" : "light";
@@ -3004,10 +3548,24 @@ int main(int argc, char **argv) {
 
         if (window) {
             libliui::core::TextInputState input;
-            if (view.name_editing || view.history_search_editing) {
-                const xun::SolvedNode *anchor = xun::find_node(
-                    plan->root, view.name_editing ? "ctl.name"
-                                                  : "ctl.history.search");
+            if (!view.text_focus.empty()) {
+                std::string anchor_id;
+                if (view.text_focus == "name") {
+                    anchor_id = "ctl.name";
+                } else if (view.text_focus == "history.search") {
+                    anchor_id = "ctl.history.search";
+                } else if (view.text_focus == "history.save.title") {
+                    anchor_id = "ctl.history.save.title";
+                } else if (view.text_focus == "history.save.note") {
+                    anchor_id = "ctl.history.save.note";
+                } else if (view.text_focus.starts_with("history.note:")) {
+                    anchor_id = "ctl.history.note." +
+                                view.text_focus.substr(
+                                    std::string_view("history.note:").size());
+                }
+                const xun::SolvedNode *anchor =
+                    anchor_id.empty() ? nullptr
+                                      : xun::find_node(plan->root, anchor_id);
                 if (anchor != nullptr) {
                     input.enabled = true;
                     input.x = static_cast<std::int32_t>(anchor->box.x);
@@ -3194,7 +3752,7 @@ int main(int argc, char **argv) {
                 click("ctl.name");
                 break;
             case 55: {
-                selftest.expect(view.name_editing, "点姓名 → 进入编辑");
+                selftest.expect(view.text_focus == "name", "点姓名 → 进入编辑");
                 libliui::core::TextInputEvent text;
                 text.commit = "张三";
                 (void)window->inject_text_input(text);
@@ -3206,7 +3764,7 @@ int main(int argc, char **argv) {
             }
             case 58:
                 selftest.expect(
-                    !view.name_editing &&
+                    view.text_focus.empty() &&
                         view.request.name == std::optional<std::string>("张三"),
                     "输入姓名 + Enter → 提交");
                 selftest.expect(
@@ -3266,6 +3824,29 @@ int main(int argc, char **argv) {
 
     callbacks.pointer = [&](const PointerEvent &event) {
         if (!plan) {
+            return;
+        }
+        if (view.detail) {
+            const xun::HitResult hit =
+                engine->hit_test(*plan, event.x, event.y);
+            const std::string target = interactive_id(hit.hit ? hit.node : "");
+            if (event.type == PointerEventType::press &&
+                event.button == PointerButton::left) {
+                if (target == "ctl.detail.scrim" ||
+                    target == "ctl.detail.close" ||
+                    target.starts_with("ctl.detail.tab.")) {
+                    sink(Intent{.kind = Intent::Kind::activate,
+                                .target = target});
+                }
+            } else if (event.type == PointerEventType::scroll &&
+                       view.detail) {
+                view.detail->scroll =
+                    std::max(0.0f, view.detail->scroll + event.scroll_y);
+                rebuild();
+            }
+            if (window) {
+                (void)window->request_frame();
+            }
             return;
         }
         if (view.term) {
@@ -3363,10 +3944,12 @@ int main(int argc, char **argv) {
                 rebuild();
             }
             if (event.button == PointerButton::right) {
-                // 玄女十六诀：右键看说明。
+                // 玄女十六诀：右键看说明；宫位上右键打开完整详解。
                 if (target == "ctl.tool.xuannv") {
                     sink(Intent{.kind = Intent::Kind::show_term,
                                 .target = "help:xuannv"});
+                } else if (const int palace = palace_of(target); palace != 0) {
+                    open_detail(palace, false);
                 }
                 break;
             }
@@ -3416,29 +3999,58 @@ int main(int argc, char **argv) {
         if (!event.pressed) {
             return;
         }
-        if (view.name_editing) {
+        if (!view.text_focus.empty()) {
+            const std::string focus = view.text_focus;
             if (event.keysym == 0xff0d || event.keysym == 0xff8d) { // Enter
-                sink(Intent{.kind = Intent::Kind::edit_name,
-                            .target = "commit"});
+                if (focus == "name") {
+                    sink(Intent{.kind = Intent::Kind::edit_name,
+                                .target = "commit"});
+                } else if (focus == "history.search") {
+                    view.text_focus.clear();
+                    view.history_query = view.text_buffer;
+                    view.history_page = 0;
+                    view.text_buffer.clear();
+                    open_history();
+                } else if (focus == "history.save.title") {
+                    if (view.history_save) {
+                        view.history_save->title = view.text_buffer;
+                    }
+                    view.text_focus.clear();
+                    view.text_buffer.clear();
+                    rebuild();
+                } else if (focus == "history.save.note") {
+                    if (view.history_save) {
+                        view.history_save->note = view.text_buffer;
+                    }
+                    view.text_focus.clear();
+                    view.text_buffer.clear();
+                    rebuild();
+                } else if (focus.starts_with("history.note:")) {
+                    const std::string id = focus.substr(
+                        std::string_view("history.note:").size());
+                    view.text_focus.clear();
+                    if (view.history) {
+                        for (const HistoryEntry &entry : *view.history) {
+                            if (entry.id == id) {
+                                history_update_meta(id, entry.title,
+                                                    view.text_buffer,
+                                                    entry.favorite);
+                                break;
+                            }
+                        }
+                    }
+                    view.text_buffer.clear();
+                    rebuild();
+                }
             } else if (event.keysym == 0xff1b) { // Escape
-                sink(Intent{.kind = Intent::Kind::edit_name,
-                            .target = "cancel"});
-            }
-            if (window) {
-                (void)window->request_frame();
-            }
-            return;
-        }
-        if (view.history_search_editing) {
-            if (event.keysym == 0xff0d || event.keysym == 0xff8d) { // Enter
-                view.history_search_editing = false;
-                view.history_query = view.history_search_buffer;
-                view.history_page = 0;
-                open_history();
-            } else if (event.keysym == 0xff1b) { // Escape
-                view.history_search_editing = false;
-                view.history_search_buffer = view.history_query;
-                rebuild();
+                if (focus == "name") {
+                    sink(Intent{.kind = Intent::Kind::edit_name,
+                                .target = "cancel"});
+                } else {
+                    view.text_focus.clear();
+                    view.text_buffer.clear();
+                    rebuild();
+                }
             }
             if (window) {
                 (void)window->request_frame();
@@ -3489,11 +4101,10 @@ int main(int argc, char **argv) {
         }
     };
     callbacks.text_input = [&](const libliui::core::TextInputEvent &event) {
-        if (!view.name_editing && !view.history_search_editing) {
+        if (view.text_focus.empty()) {
             return;
         }
-        std::string &buffer = view.name_editing ? view.name_buffer
-                                                : view.history_search_buffer;
+        std::string &buffer = view.text_buffer;
         for (std::uint32_t at = 0; at < event.delete_before; ++at) {
             if (buffer.empty()) {
                 break;

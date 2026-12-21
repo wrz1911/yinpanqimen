@@ -143,6 +143,9 @@ def main(argv: list[str] | None = None) -> int:
                      "state", {}).get("selected") is True,
                  "select ke")
         client.act("ctl.action.save")
+        wait_for(client, lambda nodes: "ctl.history.save.confirm" in nodes,
+                 "save dialog")
+        client.act("ctl.history.save.confirm")
         history_dir = state_dir / "history"
         first = None
         for _ in range(50):
@@ -169,6 +172,9 @@ def main(argv: list[str] | None = None) -> int:
                      "state", {}).get("selected") is True,
                  "select shi")
         client.act("ctl.action.save")
+        wait_for(client, lambda nodes: "ctl.history.save.confirm" in nodes,
+                 "save dialog")
+        client.act("ctl.history.save.confirm")
         second = None
         for _ in range(50):
             files = sorted(history_dir.glob("*.json"))

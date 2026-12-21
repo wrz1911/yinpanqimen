@@ -83,10 +83,11 @@
 | 61 | 心盘 overlay 跨启动（last.json 存操作序列，启动取盘后重放；清空同步清 overlay）；libqimen 命理视图加 `MingLiSelection`、`selected_day_index`、`selected_hour`；前端流日改完整索引、流时可点 | libqimen unit；app selftest / lap_smoke / last_state_smoke / 新 xinpan_persist_smoke；probe mingli/xinpan/history/golden；golden 指纹更新 | overlay 目前只保存当前请求的一份记录；fill 的跨启动重放只由 probe JSON 往返覆盖，未在真实 LAP 中单测；流日重复日号的旧限制已移除 |
 | 62 | Qt 差距 1~4 项接口：TermSource 全量（geju/武称/十神/纳音/神煞/结构块/help:jinkou）；历史元数据/过滤/清空/导入导出/存档/去重/trim + HTTP PATCH/DELETE；XinPanSource + 坤2取局；金口诀时盘+心盘、细项、换将/说明；命理四柱神煞/司令/纳音展示 | libqimen unit；app selftest / lap / persistence / remote / auth / last_state / xinpan_persist；probe terms/history/xinpan/mingli/popup/golden；金口诀切换/说明 LAP 手点 | 历史 UI 未画；TermEntry.blocks 未渲染；玄女说明未重写；金口诀口径按 Qt 改为时盘+心盘 |
 | 63 | 前端复扫 Qt 版：用 qimen_app --screenshot 预览六盘型 + 选中 4，读 board_widget / detail_documents / main_window 的绘制与交互；清点缺口写入 QT-PARITY-AUDIT §7（A 前端可做 16 项 / B 视觉行为差异 6 项 / C 后端 2+释义 / D libliui 4） | Qt 预览 7 张 + 新版 7 张对照 + 代码核对（未改功能） | B 组（图标 / 页签 / 列式表 / 着色口径 / 控件形态 / 主题选项）需用户先定是否对齐 |
+| 64 | 前端 Qt 缺口收口 A1–A9 + A11：存盘对话框（标题/备注、去重）、收藏/备注/筛选/清空、历史 JSON 与 .qimen 存档导入导出、宫位完整详解页签 + 武称 + blocks 排版（右键宫位入口）、坤 2 取局；文本编辑统一 text_focus/text_buffer | 7 个 smoke 适配对话框流程；settings_smoke 适配去重；selftest 50 行（22 项诊断）；lap_smoke 44 项；probe golden 13 cases / popups；LAP 手测各新控件 | 历史/存档导入导出走导出目录固定文件名（无文件选择框）；libliui 无字重，粗体用 accent 近似；A10 / A12–A16 仍待排 |
 
 ## 现在的规模
 
-- 源码（src + tools）约 11000 行；Scene 时盘 1440×900 约 620 个 solved 节点（golden 数据，各盘型 400–730），World 节点 69 个。
+- 源码（src + tools）约 13000 行；Scene 时盘 1440×900 635 个 solved 节点（golden 数据，各盘型 400–780），World 节点随盘型约 70–90。
 - 自测 48 行 ok（含 20 项场景诊断）；LAP 冒烟 44 项、8 个 command；使用心得
   [USAGE-NOTES.md](USAGE-NOTES.md) 74 条仍在有效期（另有 18 条已修条目与第 21–43 轮
   记录在 [history/](history/README.md)）。

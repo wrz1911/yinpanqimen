@@ -15,7 +15,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 |---|---|
 | 界面 | 六种盘型、顶部信息区、九宫、盘外带、工具列、右栏卡片、术语弹层、心盘布盘编辑器（含寄宫第二字）、移星换斗、命理下钻（大运 / 流年 / 流月 / 流日 / 流时）、命理与穿壬参数、主题切换、设置弹层、历史弹层（搜索 + 分页）、Mini 模式（隐藏左右栏）、圆角窗口与外框阴影——都画完了 |
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零）；HTTP 历史操作异步化；Mini 可双击中宫或点工具栏按钮切换 |
-| 验证 | `--selftest` 48 行 ok（含 20 项场景诊断）、`scripts/lap_smoke.py` 44 项、`persistence/font/remote/async/settings/last_state/xinpan_persist/auth/atspi/lap_events smoke`、`probe mingli|xinpan|history|popups|golden`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
+| 验证 | `--selftest` 50 行 ok（含 22 项场景诊断）、`scripts/lap_smoke.py` 44 项、`persistence/font/remote/async/settings/last_state/xinpan_persist/auth/atspi/lap_events smoke`、`probe mingli|xinpan|terms|history|popups|golden`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；存盘 / 历史有本地 `HistoryStore` 与 HTTP + SQLite 实现 |
 | 后端待办 | 历史服务生产化（多用户隔离 / 离线队列 / 冲突合并 / 增量同步 / 日期范围过滤）、玄女说明重写、桌面服务与前端接新接口 |
 | libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–56 轮采用 libliui B-703…B-737，逐轮记录在 [history/](history/README.md)（总表 [LIBLIUI-2026-12-21.md](history/LIBLIUI-2026-12-21.md)） |
@@ -273,3 +273,27 @@ Mini 契约在 [history/MINI-MODE.md](history/MINI-MODE.md)。这一轮只做归
   时盘多金口诀与命理字段）。
 - 边界：历史元数据/存档/Dedupe **接口**已给，前端 UI 未画；TermEntry.blocks 暂未渲染；
   金口诀换将切换已通过 LAP 手点验证，帮助弹层仅验证出现。
+
+## 12. 第 64 轮交接（2026-12-21，前端：Qt 差距 A1–A9 + A11 收口）
+
+第 63 轮扫描（[QT-PARITY-AUDIT.md](QT-PARITY-AUDIT.md) §7）推荐的 A1–A9 + A11 已全部在前端
+落地，接口沿用第 56 / 62 轮已留好的（`TermSource`、`HistorySource`、`XinPanSource`）：
+
+- **历史弹层**：存盘先弹对话框（标题 / 备注；`save_unique` 同签名去重 + 50 条 trim）；
+  行内 ★ 收藏、备注编辑、按盘型筛选、清空（范围跟筛选、二次确认）、历史 JSON 导出/导入
+  （`<导出目录>/qimen-history.json`）。
+- **存档**：设置弹层导出 / 导入当前盘 `.qimen`（`<导出目录>/chart.qimen`）；PNG 导出
+  （`ctl.action.export`）保持不变。
+- **宫位完整详解**：`DetailPopup` 六页签（宫位 / 八神 / 九星 / 八门 / 干支 / 格局；后几页带
+  武称），右键宫位或「宫位详解 / 格局详解」打开；`TermEntry.blocks` 编号块排版在术语
+  弹层与详解共用（libliui 无字重，粗体用强调色近似）。
+- **坤 2 取局**：心盘坤 2 卡片显示 `XinPanSource::kun2_options` 的两个选项，点选填地盘干 /
+  次干。
+- **编辑态**：`text_focus` / `text_buffer` 统一姓名、历史搜索、存盘对话框与备注编辑。
+- **验证**：`--selftest` 50 行 ok（22 项场景诊断）、`lap_smoke` 44 项、7 个历史相关 smoke
+  （已按存盘对话框流程适配）、`probe golden` 13 cases × 3 档尺寸 0 诊断、`popups`；LAP
+  手测存盘/收藏/备注/筛选/清空/导出导入/存档/详解/右键/坤 2。
+- **仍未做**：A10 命理术语点击，A12 年/月/日/时/分下拉、A13 快捷键、A14 关于/路径、A15
+  窗口尺寸、A16 流月节气；B 组视觉差异待用户取舍；C1 单实例、C2 历史服务生产化、C3 玄女
+  文案归后端。
+

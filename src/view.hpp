@@ -15,6 +15,7 @@
 
 #include "motion.hpp"
 #include "history.hpp"
+#include "terms.hpp"
 
 namespace yinpanqimen {
 
@@ -23,7 +24,30 @@ struct TermPopup {
     std::string key;
     std::string title;
     std::vector<std::string> paragraphs;
+    // 可选的详解结构（编号 / 段落 / 间隔）；为空时按 paragraphs 渲染。
+    std::vector<TermBlock> blocks;
     float scroll = 0.0f;
+};
+
+// 宫位完整详解弹层：每页是预解析好的术语块（或退回段落）。
+struct DetailPage {
+    std::string title;
+    std::vector<TermBlock> blocks;
+    std::vector<std::string> paragraphs;
+};
+
+struct DetailPopup {
+    int palace = 0;
+    int tab = 0;
+    std::vector<DetailPage> pages;
+    float scroll = 0.0f;
+};
+
+// 存盘对话框的草稿（标题 / 备注；title 留空时用 auto_title）。
+struct HistorySaveDraft {
+    std::string title;
+    std::string note;
+    std::string auto_title;
 };
 
 // 心盘布盘草稿：正在编辑的宫与五个字段。
@@ -126,16 +150,27 @@ struct ViewState {
 
     // 术语释义弹层（非空时显示）。
     std::optional<TermPopup> term;
+    // 宫位完整详解弹层（页签 + 术语块）。
+    std::optional<DetailPopup> detail;
     // 历史弹层：非空时显示本地存盘列表（当前页）。
     std::optional<std::vector<HistoryEntry>> history;
-    // 历史弹层：标题搜索与分页（limit = kHistoryPageSize）。
-    bool history_search_editing = false;
-    std::string history_search_buffer;
+    // 历史弹层：搜索 / 盘型筛选 / 分页（limit = kHistoryPageSize）。
     std::string history_query;
+    std::optional<int> history_pan_filter; // qimen::PanType value；nullopt = 全部
     int history_page = 0;
     int history_total = 0;
+    // 存盘对话框（标题 / 备注）与清空确认。
+    std::optional<HistorySaveDraft> history_save;
+    bool history_clear_confirm = false;
     // 设置弹层。
     std::optional<SettingsPopup> settings;
+
+    // 通用文本编辑焦点与缓冲：一次只编辑一处。
+    // "" 无；"name" 命理姓名；"history.search" 标题搜索；
+    // "history.save.title" / "history.save.note" 存盘对话框；
+    // "history.note:<id>" 历史条目备注。
+    std::string text_focus;
+    std::string text_buffer;
 
     // 历史后台状态：界面只读，由宿主在完成后清回 idle。
     HistoryActivity history_activity = HistoryActivity::idle;
@@ -163,6 +198,9 @@ struct ViewState {
     // Mini 模式：按 mini_mode.hpp 的契约隐藏左栏与右栏。
     bool mini = false;
 
+    // 心盘坤 2 取局的两个选项（「2局 → 戊X」/「5局 → X戊」），由 XinPanSource 给。
+    std::array<std::string, 2> xinpan_kun2_options{};
+
     // 设置弹层里展示的路径与令牌状态（宿主填）。
     std::string export_dir_label;
     std::string history_token_label;
@@ -175,10 +213,6 @@ struct ViewState {
 
     // 移星换斗：0 = 不转，1–7 = 顺转 N 宫。
     int rotation = 0;
-
-    // 命理姓名编辑。
-    bool name_editing = false;
-    std::string name_buffer;
 
     // 金口诀地分索引；-1 = 自动。
     int jinkou_difen = -1;

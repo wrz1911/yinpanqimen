@@ -125,6 +125,9 @@ def main(argv: list[str] | None = None) -> int:
         _, snapshot_latency = timed(client.snapshot)
         if snapshot_latency > 0.5:
             raise RuntimeError(f"snapshot blocked for {snapshot_latency:.2f}s")
+        wait_for(client, lambda nodes: "ctl.history.save.confirm" in nodes,
+                 "save dialog")
+        client.act("ctl.history.save.confirm")
         entries = wait_server_entries(base_url, 1)
         id_a = entries[0]["id"]
         wait_for(client,
@@ -174,6 +177,9 @@ def main(argv: list[str] | None = None) -> int:
         if offline_save_latency > 1.0:
             raise RuntimeError(
                 f"offline save blocked UI for {offline_save_latency:.2f}s")
+        wait_for(client, lambda nodes: "ctl.history.save.confirm" in nodes,
+                 "offline save dialog")
+        client.act("ctl.history.save.confirm")
         time.sleep(1.0)
         if app.poll() is not None:
             raise RuntimeError("app exited after offline save")

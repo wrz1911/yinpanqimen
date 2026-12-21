@@ -271,3 +271,30 @@ face、毛玻璃、诊断分级 / 聚合。
 - **B 组不要顺手做**：B1/B2/B3/B5/B6 是两种 UI 取向，B4 是配色口径；先定要不要
   向 Qt 对齐再动。
 - C1 单实例与 C2 历史生产化交给后端；C3 释义文案也归后端；真太阳时仍然不做。
+
+## 8. 第 64 轮完成状态（前端）
+
+第 63 轮推荐的 **A1–A9 + A11** 已经在前端完成（接口全部沿用第 56 / 62 轮已留好的）：
+
+| # | 项 | 落点 |
+|---|---|---|
+| A1 | 存盘对话框（标题 / 备注） | 存盘按钮开 `ctl.history.save.*` 对话框；`save_unique` 去重 + 50 条 trim；标题留空用自动标题 |
+| A2 | 历史收藏 / 备注 / 创建时间 | 行内 `ctl.history.fav.<id>`（★/☆）、`ctl.history.note.<id>` 编辑备注（Enter/Esc 或保存备注按钮）；列表显示 `saved_at` 与备注 |
+| A3 | 盘型筛选 | `ctl.history.filter` 循环 全部→六盘型→全部；`HistoryListQuery::pan_type` |
+| A4 | 清空（范围跟筛选） | `ctl.history.clear` → 确认行 `ctl.history.clear.confirm/.cancel` → `HistorySource::clear(pan)` |
+| A5 | 历史 JSON 导入导出 | `ctl.history.export/import` ↔ `<导出目录>/qimen-history.json`（`export_json/import_json`） |
+| A6 | 当前盘存档 | 设置弹层 `ctl.settings.archive.export/import` ↔ `<导出目录>/chart.qimen`（`archive_json/parse_archive`）；PNG 导出保持不变 |
+| A7 | 宫位完整详解页签弹层 | `DetailPopup`：宫位 / 八神 / 九星 / 八门 / 干支 / 格局；`ctl.detail.gong|geju|tab.<n>|close`；右键宫位也打开 |
+| A8 | 武称五表 | 八神/九星/八门页各带对应武称；格局页带 `gan_ke_ying`；干支页带 `san_qi` |
+| A9 | `TermEntry.blocks` | 术语弹层与详解共用 `push_term_blocks`（编号 / 段落 / 间隔；粗体用 accent 近似） |
+| A11 | 坤 2 取局 | 心盘坤 2 卡片显示 `ctl.xinpan.kun2.0/.1`（阴/阳遁 2局/5局 → 戊X / X戊），点选填地盘干与次干 |
+
+验证：`--selftest` 50 行 ok（22 项场景诊断，新增 存盘对话框 / 宫位完整详解）、
+`lap_smoke` 44 项、7 个历史相关 smoke（已按存盘对话框流程适配）、`probe golden`
+（13 cases × 3 档尺寸、0 诊断）/ `popups`；LAP 手测：存盘对话框、收藏/备注、筛选、
+清空、导出/导入历史、导出存档、详解页签与右键、坤 2 取局。
+
+**仍未做**：A10 命理术语点击（A10 属第 63 轮"单独排"的一批：A10、A12–A16）、
+B 组视觉/行为取舍、C1 单实例、C2 历史服务生产化、C3 玄女文案；A12 年/月/日/时/分
+下拉、A13 快捷键、A14 关于/路径、A15 窗口尺寸、A16 流月节气。
+

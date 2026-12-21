@@ -409,8 +409,43 @@ int main(int argc, char **argv) {
             {
                 yinpanqimen::ViewState term = base;
                 term.term = yinpanqimen::TermPopup{
-                    .key = "shen:符", .title = "八神", .paragraphs = {"示例"}};
+                    .key = "shen:符",
+                    .title = "八神",
+                    .paragraphs = {"示例"},
+                    .blocks = {
+                        yinpanqimen::TermBlock{
+                            .kind = yinpanqimen::TermBlockKind::numbered,
+                            .number = "1",
+                            .title = "条目标题",
+                            .description = "条目说明"},
+                        yinpanqimen::TermBlock{
+                            .kind = yinpanqimen::TermBlockKind::paragraph,
+                            .spans = {yinpanqimen::TermSpan{.text = "示例段落"}}},
+                        yinpanqimen::TermBlock{
+                            .kind = yinpanqimen::TermBlockKind::gap,
+                            .height = 6.0}}};
                 add_case("state.term", term, *shi_chart);
+            }
+            {
+                yinpanqimen::ViewState detail = base;
+                yinpanqimen::DetailPopup popup;
+                popup.palace = 4;
+                popup.pages.push_back(yinpanqimen::DetailPage{
+                    .title = "宫位",
+                    .blocks = {yinpanqimen::TermBlock{
+                                   .kind = yinpanqimen::TermBlockKind::paragraph,
+                                   .spans = {yinpanqimen::TermSpan{.text = "示例段落"}}},
+                               yinpanqimen::TermBlock{
+                                   .kind = yinpanqimen::TermBlockKind::numbered,
+                                   .number = "1",
+                                   .title = "示例条目",
+                                   .description = "示例说明"}},
+                    .paragraphs = {"示例段落"}});
+                popup.pages.push_back(
+                    yinpanqimen::DetailPage{.title = "八神 · 值符",
+                                            .paragraphs = {"示例"}});
+                detail.detail = std::move(popup);
+                add_case("state.detail", detail, *shi_chart);
             }
             {
                 yinpanqimen::ViewState history = base;
@@ -420,8 +455,8 @@ int main(int argc, char **argv) {
                 history.history_total = 20;
                 history.history_page = 1;
                 history.history_query = "2026";
-                history.history_search_editing = true;
-                history.history_search_buffer = "2026";
+                history.text_focus = "history.search";
+                history.text_buffer = "2026";
                 add_case("state.history", history, *shi_chart);
             }
             {

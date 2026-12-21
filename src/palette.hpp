@@ -236,6 +236,10 @@ inline std::string interactive_id(std::string_view id) {
                     return std::string(base);
                 }
             }
+            // 坤 2 取局的两个选项（ctl.xinpan.kun2.0 / .1）。
+            if (base.starts_with("ctl.xinpan.kun2.")) {
+                return std::string(base);
+            }
             return {};
         }
         return std::string(base);

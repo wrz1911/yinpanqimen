@@ -22,7 +22,7 @@
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
 | 时间口径 | 不做真太阳时 / 时区换算；直接用输入的时辰 / 本地时间 |
-| 交接 | 前端功能到第 19 轮；第 21–59 轮（libliui 采用、后端 MVP、前端 UI 与收尾）逐轮记录在 [`docs/history/`](docs/history/README.md)（HANDOVER-ROUNDS-21-43 / 44-59、AGENTS-ROUNDS-44-59、LIBLIUI-*）；当前后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21–64 轮（libliui 采用、后端 MVP、前端 UI 与收尾）逐轮记录见 [`docs/DEVLOG.md`](docs/DEVLOG.md) / [`docs/HANDOVER.md`](docs/HANDOVER.md) 与 [`docs/history/`](docs/history/README.md)；当前后端待办与坑见 HANDOVER |
 
 ## 环境与构建
 
@@ -105,6 +105,28 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 [`docs/history/AGENTS-ROUNDS-44-59.md`](docs/history/AGENTS-ROUNDS-44-59.md)；
 仍在有效的能力边界、用户决定、踩坑与要点都在本文件上面 / 下面。
 
+## 第 64 轮（Qt 缺口前端收口：A1–A9 + A11）
+
+- 历史弹层升级：存盘对话框（标题/备注，`ctl.history.save.*`，`save_unique` 去重 +
+  50 条 trim）、收藏/备注（`ctl.history.fav.<id>` / `note.<id>`）、盘型筛选
+  （`ctl.history.filter` 循环 PanType）、清空确认（范围跟筛选）、历史 JSON 导出/导入
+  到 `<导出目录>/qimen-history.json`。
+- 存档：设置弹层 `ctl.settings.archive.export/import`，固定文件 `chart.qimen`；
+  导出仍保留 PNG（`ctl.action.export` 不变）。
+- 宫位完整详解：`DetailPopup`（宫位 / 八神 / 九星 / 八门 / 干支 / 格局 页签，后三页
+  带武称；右键宫位打开）；`TermEntry.blocks` 编号块渲染（在术语弹层与详解里共用；
+  bold span 用 accent 近似）；`wu_cheng` 五表接上。
+- 坤 2 取局：`XinPanSource::kun2_options` 进 `xinpan_kun2_options`，心盘坤 2 卡片出现
+  两个选项（`ctl.xinpan.kun2.0/.1`），点选填地盘干/次干。
+- 编辑态重构：`name_editing/name_buffer` + `history_search_editing/buffer` →
+  统一 `text_focus` / `text_buffer`（name / history.search / history.save.title|note /
+  history.note:<id>）。
+- 测试适配：7 个 smoke 的存盘流程加了「对话框 → confirm」；settings_smoke 适配去重
+  （同签名替换而不是 2 个文件）；golden 13 cases（新增 state.detail）；selftest 50 行
+  （22 项场景诊断：新增 存盘对话框 / 宫位完整详解）。
+- 验证：selftest / lap_smoke / persistence / remote / auth / async / settings /
+  font_history / last_state / xinpan_persist / atspi / lap_events / probe golden+popups。
+
 ## 本项目踩过的坑
 
 1. ~~**`board.marks` 挡住命中**~~（已修，B-703）：盘外暗干 / 驿马 leaf 覆盖整个
@@ -143,7 +165,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 逐轮遇到的问题（现象 / 复现 / 定位 / 建议 / 本项目处理）见
 [`docs/USAGE-NOTES.md`](docs/USAGE-NOTES.md)。后端从
 [`docs/HANDOVER.md`](docs/HANDOVER.md) 接手。验证与复现工具：
-`./build/yinpanqimen --selftest`（48 行 ok，含 20 项场景诊断）、`python3 scripts/lap_smoke.py`
+`./build/yinpanqimen --selftest`（50 行 ok，含 22 项场景诊断）、`python3 scripts/lap_smoke.py`
 （44 项 LAP 断言）、`python3 scripts/persistence_smoke.py`、
 `python3 scripts/font_history_smoke.py`、`python3 scripts/remote_history_smoke.py`、
 `python3 scripts/async_history_smoke.py`、`python3 scripts/settings_smoke.py`、

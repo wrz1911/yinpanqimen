@@ -144,6 +144,9 @@ def main(argv: list[str] | None = None) -> int:
             "restored pan/palace",
         )
         client2.act("ctl.action.save")
+        wait_for(client2, lambda nodes: "ctl.history.save.confirm" in nodes,
+                 "save dialog")
+        client2.act("ctl.history.save.confirm")
         history_dir = state_dir / "history"
         history_file = None
         for _ in range(50):

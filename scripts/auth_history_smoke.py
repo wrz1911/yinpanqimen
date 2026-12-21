@@ -147,6 +147,9 @@ def main(argv: list[str] | None = None) -> int:
         wait_for(client, lambda nodes: "ctl.action.save" in nodes,
                  "initial nodes")
         client.act("ctl.action.save")
+        wait_for(client, lambda nodes: "ctl.history.save.confirm" in nodes,
+                 "save dialog")
+        client.act("ctl.history.save.confirm")
         wait_for(client,
                  lambda nodes: nodes.get("ctl.action.save", {}).get("name") ==
                  "存盘",

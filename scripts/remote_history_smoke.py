@@ -129,6 +129,9 @@ def main(argv: list[str] | None = None) -> int:
                      "state", {}).get("selected") is True,
                  "select ke")
         client.act("ctl.action.save")
+        wait_for(client, lambda nodes: "ctl.history.save.confirm" in nodes,
+                 "save dialog")
+        client.act("ctl.history.save.confirm")
         entries_a = wait_server(lambda entries: len(entries) == 1,
                                 "first save")
         id_a = entries_a[0]["id"]
@@ -143,6 +146,9 @@ def main(argv: list[str] | None = None) -> int:
                      "state", {}).get("selected") is True,
                  "select shi")
         client.act("ctl.action.save")
+        wait_for(client, lambda nodes: "ctl.history.save.confirm" in nodes,
+                 "save dialog")
+        client.act("ctl.history.save.confirm")
         entries_b = wait_server(lambda entries: len(entries) == 2,
                                 "second save")
         id_b = next(entry["id"] for entry in entries_b if entry["id"] != id_a)

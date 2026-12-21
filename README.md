@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，后端接口补齐（2026-12，第 62 轮：TermSource 全量、历史元数据/归档接口、心盘/金口诀收口、命理字段）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [交接心得](docs/HANDOVER.md)。
+**阶段：** 界面完成，Qt 缺口前端收口（2026-12，第 64 轮：历史元数据/筛选/清空/存档/导入导出、宫位完整详解页签与武称、坤 2 取局）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [交接心得](docs/HANDOVER.md)。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -18,7 +18,7 @@ yinpanqimen 是一个阴盘奇门的**前端**。它用 libliui 的巽为风（`
 > 验证入口：`--selftest`、`scripts/lap_smoke.py`、`scripts/persistence_smoke.py`、
 > `scripts/font_history_smoke.py`、`scripts/remote_history_smoke.py`、
 > `scripts/async_history_smoke.py`、`scripts/settings_smoke.py`、`scripts/last_state_smoke.py`、
-> `scripts/auth_history_smoke.py`、`scripts/xinpan_persist_smoke.py`、`yinpanqimen_probe mingli|xinpan|history|popups|golden|bench`、`--stats`。改完先跑前两个与 persistence smoke。
+> `scripts/auth_history_smoke.py`、`scripts/xinpan_persist_smoke.py`、`yinpanqimen_probe mingli|xinpan|terms|history|popups|golden|bench`、`--stats`。改完先跑前两个与 persistence smoke。
 
 ## 界面结构
 
@@ -74,7 +74,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--size WxH` | 窗口逻辑尺寸（默认 1440×900，最小 1024×680；窄于 1180 或矮于 740 进入紧凑布局） |
 | `--screenshot PATH` | 捕获一帧写 PNG 后退出 |
 | `--quit-after-ms N` | 超时退出 |
-| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（48 行 ok，含 20 项场景诊断） |
+| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（50 行 ok，含 22 项场景诊断） |
 | `scripts/lap_events.py` | LAP host-only 过滤与 observe.subscribe 通知冒烟 |
 | `scripts/atspi_smoke.py` | AT-SPI host-only 顶部信息 / 四柱冒烟 |
 | `scripts/persistence_smoke.py` | 本地保存 / 历史恢复 / 删除 / 导出冒烟 |
@@ -224,6 +224,12 @@ struct Intent {
 | `popup.scrim` / `popup.card.close` | 术语弹层遮罩与关闭 |
 | `ctl.history.close` / `ctl.history.search` / `ctl.history.page.<prev\|next>` | 历史弹层：关闭 / 标题搜索（点击编辑） / 分页 |
 | `ctl.history.item.<id>` / `ctl.history.delete.<id>` / `ctl.history.retry` | 历史弹层：恢复 / 删除 / 重试 |
+| `ctl.history.filter` / `ctl.history.clear` / `ctl.history.clear.confirm` / `ctl.history.export` / `ctl.history.import` | 历史弹层：盘型筛选循环 / 清空确认 / 历史 JSON 导出导入 |
+| `ctl.history.fav.<id>` / `ctl.history.note.<id>` / `ctl.history.note.commit.<id>` / `ctl.history.note.cancel.<id>` | 历史条目：收藏切换 / 备注编辑（Enter 提交、Esc 取消） |
+| `ctl.history.save.title` / `ctl.history.save.note` / `ctl.history.save.confirm` / `ctl.history.save.cancel` | 存盘对话框：标题 / 备注编辑、保存、取消（存盘按钮先开它） |
+| `ctl.settings.archive.export` / `ctl.settings.archive.import` | 设置弹层：导出当前盘 `.qimen` / 导入存档（固定 `导出目录/chart.qimen`） |
+| `ctl.detail.gong` / `ctl.detail.geju` / `ctl.detail.tab.<n>` / `ctl.detail.close` | 宫位完整详解弹层：打开 / 格局页 / 页签 / 关闭（右键宫位也打开） |
+| `ctl.xinpan.kun2.<0\|1>` | 坤 2 取局（2 局 / 5 局，`XinPanSource::kun2_options`） |
 | `board.palace.<1..9>` | 九宫（宫内符号是它的子节点） |
 | `board.grid` / `board.marks` | 九宫网格 / 盘外标记（覆盖盘面，命中时由应用映射回宫号） |
 | `side.scroll` | 右栏滚动容器 |
@@ -272,7 +278,7 @@ struct Intent {
 ## 验证
 
 ```sh
-# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（48 行 ok，含 20 项场景诊断）
+# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（50 行 ok，含 22 项场景诊断）
 WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   ./build/yinpanqimen --selftest --quit-after-ms 25000
 
@@ -322,6 +328,11 @@ p90 2.2 ms（通道化前 3.1 / 3.8 ms）；静态帧 solve 0.4–0.5 ms；首�
   用 `--font-*` 在应用级选择，盘面角色用 alternate 按节点切换（只有
   default/alternate 两个角色）。颜色/度量可用 `Theme::with_color` /
   `with_metric` 覆盖，主题文件可覆盖；阴影 / 渐变由 custom leaf 用 Canvas 画。
+- 历史 / 存档导入导出没有文件选择对话框：统一走 `<导出目录>/qimen-history.json`
+  （历史）与 `<导出目录>/chart.qimen`（当前盘存档），路径会出现在提示里；存盘先弹
+  标题/备注对话框，同签名（请求 + 心盘 overlay）再去重替换；玄女说明仍抄自 Qt。
+- 宫位完整详解里 libliui 没有字重，术语块的粗体 span 用强调色近似；`wu_cheng:san_qi`
+  也接进了「干支」页。
 - 盘面符号字号：紧凑布局里两字干用 `Style::text_scale = 0.9` 缩小，缩略图用
   `Fill + aspect = 1`（不再固定 56px），1100×720 与 1024×680 诊断都已归零；
   `Layout::shrink_text` 仍未接入，最小尺寸仍为 1024×680。

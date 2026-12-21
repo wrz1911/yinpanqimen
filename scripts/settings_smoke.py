@@ -79,6 +79,9 @@ def main(argv: list[str] | None = None) -> int:
         wait_for(client, lambda nodes: "ctl.settings.close" not in nodes,
                  "close settings")
         client.act("ctl.action.save")
+        wait_for(client, lambda nodes: "ctl.history.save.confirm" in nodes,
+                 "save dialog")
+        client.act("ctl.history.save.confirm")
         history_dir = state_dir / "history"
         first = None
         for _ in range(50):
@@ -104,11 +107,23 @@ def main(argv: list[str] | None = None) -> int:
         wait_for(client, lambda nodes: "ctl.settings.close" not in nodes,
                  "close settings again")
         client.act("ctl.action.save")
+        wait_for(client, lambda nodes: "ctl.history.save.confirm" in nodes,
+                 "save dialog")
+        client.act("ctl.history.save.confirm")
+        # 同一请求签名（请求 + 心盘 overlay）再次保存会替换旧条目（去重），
+        # 所以这里等的是内容更新后的那一条，而不是第二个文件。
         second = None
         for _ in range(50):
-            files = sorted(history_dir.glob("*.json"))
-            if len(files) >= 2:
-                second = next(path for path in files if path != first)
+            for path in sorted(history_dir.glob("*.json")):
+                try:
+                    data = json.loads(path.read_text(encoding="utf-8"))
+                except ValueError:
+                    continue
+                if (data.get("theme_name") == "dark" and
+                        data.get("font_cjk") == ""):
+                    second = path
+                    break
+            if second is not None:
                 break
             time.sleep(0.1)
         if second is None:
@@ -116,6 +131,8 @@ def main(argv: list[str] | None = None) -> int:
         saved2 = json.loads(second.read_text(encoding="utf-8"))
         if saved2.get("font_cjk") != "":
             raise RuntimeError("reset fonts did not save defaults")
+        if len(list(history_dir.glob("*.json"))) != 1:
+            raise RuntimeError("same signature save should replace old entry")
         if app.poll() is not None:
             raise RuntimeError("app exited during settings smoke")
         client.call("session.close")
