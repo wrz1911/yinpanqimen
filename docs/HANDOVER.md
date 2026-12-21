@@ -182,6 +182,7 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 | golden 更新 | `yinpanqimen_probe golden` 比 `tests/golden/layout.json`；有意改结构后 `--write` 更新，探针主题要带 `brand` 自定义色 | [第 59 轮](history/HANDOVER-ROUNDS-44-59.md) |
 | 巽为风边界 | 22 个语义色（可覆盖）、9 个 TextRole、字体族限于五族 + alternate 两角色；`custom` 节点两个轴都要显式尺寸；`row` 的 Fill 是"剩余空间"不是铺满 | AGENTS.md |
 | agency 泵饿死主循环 | 每 16ms 无条件 `post(agency_tick)`：tick 慢于 16ms 时主循环 `process_posts` 排不空，帧 / 窗口事件全被饿死（术语淡出不完成、Mini 还原不动、最大化不动、退出卡住）。同一时刻最多挂一个 tick（`agency_tick_pending`）+ 退出先置 `stopping` 停泵 | 第 66 轮 |
+| 帧内 solve 别传长期 LayoutCache | libliui LayoutCache 的 key 只含 Style 静态字段与通道名、不含动画通道值；Scene 不重建只更新 `scene.animations` 时缓存会返回旧 `ResolvedStyle`（`board.fade` opacity 卡 0.885 → 真实启动盘面发灰）。前端帧内 solve 与 `refresh_world` 已改传 `nullptr`（solve ≈1.0 ms）；待 libliui 修复（缓存键纳入通道值或缓存只存布局）。复现 / 修法 / 验收见 BACKEND-HANDOFF §3.6 | 第 72 轮 |
 
 ## 7. 没验证过的
 
@@ -482,4 +483,6 @@ A16）：
 - **验证**：selftest 78 行 ok（27 诊断）；lap_smoke 77 项 PASS；probe golden 18 cases
   × 3 档 0 诊断；popups / mingli / history / xinpan 通过；12 个 smoke 全过；真实启动
   LAP 截图盘面像素 min L=21（修复前 104、整块发灰），`--stats` 无缓存帧耗时约 1 ms。
+- **给 libliui / 巽为风侧的交接**：根因定位、复现步骤、建议修法与验收建议已写进
+  [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md) §3.6（前端当前用 `nullptr` 规避）。
 

@@ -229,6 +229,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 - Mini 真实合成器手测：用户确认通过，文档移除该待办（只剩右键菜单 / 命令入口）。
 - 验证：selftest 78 行（27 诊断）；lap_smoke 77 项；probe golden 18 cases；12 个 smoke；
   真实启动 LAP 截图盘面 min L=21（修前 104）。
+- 给 libliui 侧的定位 / 复现 / 修法 / 验收已写到 `docs/BACKEND-HANDOFF.md` §3.6。
 
 ## 本项目踩过的坑
 

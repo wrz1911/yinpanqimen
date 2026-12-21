@@ -195,6 +195,52 @@ offset,pan_type})` / `load` / `remove` / `update_meta(id, HistoryMeta{title,note
 - `fill(XinPanFillInput)` 用于「推算全盘」；`remember` / `forget` / `fetch` 与 overlay
   持久化沿用第 61 轮实现。
 
+### 3.6 libliui 侧待修：LayoutCache 与动画通道（第 72 轮，请转 libliui / 巽为风侧）
+
+**现象（已复现）**：真实启动（动画模式）后九宫盘面整块蒙灰、符号变浅；`--screenshot` /
+`--selftest`（`animate=false`）看不出来；LAP 实时截图能复现。
+
+**根因定位（libliui，`~/jing/libliui` 提交 `457fa73`）**：
+
+- `include/libliui/xun.hpp` 的 `measure`（约 3611 起）在 `env.cache != nullptr` 时用
+  `cache_key(env, node)`（约 1491）查 `LayoutCache`；命中直接返回旧的 `Measure`
+  （含 `ResolvedStyle`），不重新解析动画通道。
+- `cache_append_style`（约 1287）只把 **Style 静态字段** 与 **通道名**
+  （`opacity_channel` / `scale_channel` / `text_mix|fill_mix|border_mix.amount_channel`）
+  写进 key，**不写通道当前值**；而 `resolve_style`（约 1971 起）在 solve 时用
+  `scene.animations` 的当前值覆盖 `ResolvedStyle.opacity / text / fill / scale`。
+- 因此：Scene 不重建、只更新 `scene.animations` 通道值（动画帧）时，缓存命中节点永远
+  拿到第一次算出的样式。本仓库真实启动里 `board.fade` 的 solved opacity 卡在 0.885
+  （应为 0）→ 盘面被 surface 色整块盖住。受影响的还有 hover/press 的 `fill_mix`、
+  弹层淡出 `popup.fade`、交叉淡化 `board.crossfade`、导航选中过渡等所有通道动画。
+  （`--stats` 里 `layout_cache` 统计之前显示 505 entries / 10 hits / 505 misses。）
+
+**复现方式**：
+
+1. 前端当前已规避：`src/main.cpp` 帧内 solve（约 3868 行）与 `refresh_world`
+   （约 3551 行）都传 `nullptr`。把这两处临时改回 `&layout_cache`，重新构建并真实启动
+   （`--state-dir X --agency X/a.sock`），用 LAP 在启动 2.5 s 后 `capture`：盘面发灰
+   （盘面亮度 min ≈ 104；修复后 ≈ 21），`scene.animations["board.fade"]` 已为 0 但
+   solved 节点 opacity 仍是 0.885。
+2. 直接看代码：`cache_key` 中不出现 `animations` 或通道值；`measure` 命中时复用旧
+   `Measure.style`。
+
+**前端当前规避（已提交 9b05e73，第 72 轮）**：帧内 solve 不传长期 `LayoutCache`
+（solve ≈1.0 ms，原 ≈0.9 ms；整帧 ≈2.7 ms，可接受）；`--screenshot` / selftest 的
+check_state 仍用独立缓存。**不要在帧内 solve 再传长期 cache**，除非 libliui 修复。
+
+**建议 libliui 修法（任一）**：
+
+- `cache_key` 把节点 Style 引用到的动画通道**当前值**纳入 key（`scene.animations` 里
+  查 `opacity_channel`、`scale_channel`、`*_mix.amount_channel` 等的 value）；
+- 或缓存只保存布局（测量尺寸 / 位置），`ResolvedStyle` 每次 solve 重新解析；
+- 或给 `solve` 提供「不使用缓存」的显式选项 / 动画帧自动绕过缓存。
+
+**修复后的验收建议**：给 libliui 加一个最小回归：Scene 不变、只改 `animations`
+通道值，连续两次 solve 后目标节点的 `ResolvedStyle.opacity` 应等于当前通道值；前端
+恢复传 `&layout_cache` 后，`--stats` 的 solve 应回到 ≈0.9 ms 且真实启动盘面不发灰；
+现有 selftest / lap_smoke / probe golden / 全部 smoke 通过。
+
 ## 4. 验证与复现
 
 ```sh
