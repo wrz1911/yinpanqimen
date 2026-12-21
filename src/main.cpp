@@ -3933,7 +3933,14 @@ int main(int argc, char **argv) {
             animating = true;
             needs_rebuild = true;
         }
-        view.viewport_height = size->height;
+        {
+            const bool compact_before = view.compact();
+            view.viewport_height = size->height;
+            if (compact_before != view.compact()) {
+                animating = true;
+                needs_rebuild = true;
+            }
+        }
         if (needs_rebuild) {
             ++needs_rebuild_count;
             rebuild();
@@ -4231,6 +4238,23 @@ int main(int argc, char **argv) {
                         xun::find_node(plan->root,
                                        "board.palace.4.fx.hover") == nullptr,
                         "九宫格无悬停动画层");
+                    {
+                        const xun::SolvedNode *kong = nullptr;
+                        for (int palace = 1; palace <= 9; ++palace) {
+                            if (const xun::SolvedNode *node = xun::find_node(
+                                    plan->root,
+                                    "board.palace." +
+                                        std::to_string(palace) + ".kong")) {
+                                kong = node;
+                                break;
+                            }
+                        }
+                        selftest.expect(
+                            kong != nullptr &&
+                                std::abs(kong->box.width - 28.0f) < 0.5f &&
+                                std::abs(kong->box.height - 28.0f) < 0.5f,
+                            "空亡圈与宫内字符同尺寸");
+                    }
                     sink(Intent{.kind = Intent::Kind::select_palace,
                                 .target = "board.palace.5",
                                 .value = 5});

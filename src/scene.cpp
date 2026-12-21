@@ -596,12 +596,9 @@ Node stem_symbols(const std::string &id, int palace, const std::string &text,
             Node note = make_leaf(id + ".stage", "ypq.palace.stage");
             note.text = stage;
             note.role_name = "ypq.palace.stage";
-            // 注音只在竿字宽度内居中，不把干字推到槽位中央。
-            const float glyph_width =
-                28.0f * text_scale * static_cast<float>(count) +
-                (count > 1 ? 2.0f * static_cast<float>(count - 1) : 0.0f);
-            note.layout.width =
-                SizeSpec::fixed(Length::px(std::max(1.0f, glyph_width)));
+            // 注音铺满槽位，绘制时按当前干字的实际字宽取绝对中心；
+            // 窗口缩放/拖动只改布局，不会依赖构建时的固定宽度。
+            fill_width(note);
             note.layout.height = SizeSpec::fixed(Length::px(1.0f));
             note.layout.align_y = Align::start;
             note.hit_transparent = true;
@@ -718,8 +715,9 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
     std::optional<Node> kong;
     if (palace.is_kong) {
         Node ring = make_leaf(id + ".kong", "ypq.ring");
-        ring.layout.width = SizeSpec::fixed(Length::px(14.0f));
-        ring.layout.height = SizeSpec::fixed(Length::px(14.0f));
+        // 与宫内符号同字号，才能和八神同行、和九星同列对齐。
+        ring.layout.width = SizeSpec::fixed(Length::px(28.0f));
+        ring.layout.height = SizeSpec::fixed(Length::px(28.0f));
         // 颜色由 ypq.ring 自绘时读取 sihai.kong；不要设 style.border，
         // 否则通用盒子还会多画一圈方形边。
         ring.style.border_width = 1.5f;
@@ -766,7 +764,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                                 ? chart.xuan_nv_corners[index]
                                 : std::string(),
                             "ypq.palace.corner"),
-                     std::move(kong), Align::start, true), Align::start,
+                     std::move(kong), Align::center, true), Align::start,
                "layer");
     place_row(palace_line(id + ".row2",
                      stem_symbols(id + ".heaven",

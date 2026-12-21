@@ -416,24 +416,74 @@ struct CenteredText {
     }
 };
 
-// 长生注音：节点 box 是干字所在行，文字画在它上方；不占布局高度。
+// 长生注音：节点 box 铺满槽位，文字按当前天盘/地盘干的绝对字宽取中心；
+// 不占布局高度，也不依赖构建时的估算宽度。
 libliui_result draw_palace_stage(libliui_core_canvas *canvas,
-                                 const xun::SolvedNode &node) {
+                                 const xun::SolvedNode &node,
+                                 const ui::Theme &theme,
+                                 const qimen::ChartData &chart,
+                                 const ViewState &view) {
     if (node.text_content.empty() || !node.style.text) {
         return LIBLIUI_RESULT_OK;
     }
     const libliui_text_style style = to_c_text_style(*node.style.text);
-    float width = 0.0f;
-    const libliui_result measured = libliui_core_canvas_measure_text(
+    float stage_width = 0.0f;
+    libliui_result result = libliui_core_canvas_measure_text(
         canvas, node.text_content.data(),
         static_cast<std::uint32_t>(node.text_content.size()), &style,
-        &width);
-    if (measured != LIBLIUI_RESULT_OK) {
-        return measured;
+        &stage_width);
+    if (result != LIBLIUI_RESULT_OK) {
+        return result;
     }
-    const float x = node.box.x + (node.box.width - width) * 0.5f;
+
+    // id: [board.prev.board.]board.palace.<N>.(heaven|earth).stage
+    const std::size_t palace_at = node.id.find("palace.");
+    int number = 0;
+    if (palace_at != std::string::npos) {
+        number = std::atoi(node.id.c_str() + palace_at + 7);
+    }
+    float stem_width = node.box.width;
+    bool earth = node.id.ends_with(".earth.stage");
+    if (number >= 1 && number <= 9) {
+        const qimen::PalaceData &palace = chart[number];
+        const std::string &text =
+            earth ? palace.earth_stem.value_or("")
+                  : palace.heaven_stem.value_or("");
+        if (!text.empty()) {
+            const float stem_scale =
+                view.compact() && !view.mini ? 0.9f : 1.0f;
+            const auto bare =
+                ui::text_style(theme, ui::TextRole::display,
+                               ui::ThemeColor::text);
+            if (bare) {
+                libliui_text_style glyph_style = to_c_text_style(*bare);
+                glyph_style.size *= stem_scale;
+                stem_width = 0.0f;
+                const std::size_t count = qimen::utf8::count(text);
+                for (std::size_t index = 0; index < count; ++index) {
+                    const std::string ch = qimen::utf8::at_str(text, index);
+                    float glyph_width = 0.0f;
+                    result = libliui_core_canvas_measure_text(
+                        canvas, ch.data(),
+                        static_cast<std::uint32_t>(ch.size()), &glyph_style,
+                        &glyph_width);
+                    if (result != LIBLIUI_RESULT_OK) {
+                        return result;
+                    }
+                    stem_width += glyph_width;
+                    if (index > 0) {
+                        stem_width += 2.0f;
+                    }
+                }
+            }
+        }
+    }
+    const float center =
+        node.box.x + (number >= 1 && number <= 9 ? stem_width * 0.5f
+                                                 : node.box.width * 0.5f);
     return libliui_core_canvas_draw_text(
-        canvas, x, node.box.y - 2.0f, node.text_content.data(),
+        canvas, center - stage_width * 0.5f, node.box.y - 2.0f,
+        node.text_content.data(),
         static_cast<std::uint32_t>(node.text_content.size()), &style);
 }
 
@@ -1145,9 +1195,10 @@ void register_leaves(xun::DrawResources &resources, const ui::Theme &theme,
         });
     (void)resources.leaves.add(
         "ypq.palace.stage",
-        [](libliui_core_canvas *canvas,
-           const xun::SolvedNode &node) -> libliui_result {
-            return draw_palace_stage(canvas, node);
+        [&theme, &chart, &view](libliui_core_canvas *canvas,
+                                const xun::SolvedNode &node)
+            -> libliui_result {
+            return draw_palace_stage(canvas, node, theme, chart, view);
         });
     (void)resources.leaves.add(
         "ypq.swatch",
