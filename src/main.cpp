@@ -782,6 +782,8 @@ int main(int argc, char **argv) {
     // LAP：World 节点投影 + action / command / input + render.snapshot。
     AgencyRuntime agency;
     std::optional<qimen::ChartData> chart;
+    std::optional<XinPanOverlay> xinpan_overlay;
+    std::optional<XinPanOverlay> pending_xinpan;
     xun::Scene scene;
     std::unique_ptr<HistorySource> history_backend;
     if (options.history_url.empty()) {
@@ -906,6 +908,21 @@ int main(int argc, char **argv) {
                 view.subcharts.clear();
             }
         }
+        if (chart && pending_xinpan && pending_xinpan->request_key == key) {
+            for (const XinPanOperation &operation :
+                 pending_xinpan->operations) {
+                if (operation.fill) {
+                    (void)qimen::apply_xinpan_fill(*chart,
+                                                   operation.fill_result);
+                } else {
+                    (void)qimen::apply_xinpan_cell(*chart, operation.palace,
+                                                   operation.cell);
+                }
+            }
+            source.remember(view.request, view.jinkou_difen, *chart);
+            xinpan_overlay = pending_xinpan;
+            pending_xinpan.reset();
+        }
         // 命理下钻视图：MingLiSource 只做纯领域计算，选择变了或有新盘都重算。
         if (chart->pan_type == qimen::PanType::MingLi && chart->ming_li) {
             const MingLiQuery query{
@@ -913,6 +930,8 @@ int main(int argc, char **argv) {
                 .year = view.mingli_drill.year,
                 .month = view.mingli_drill.month,
                 .day = view.mingli_drill.day,
+                .day_index = view.mingli_drill.day_index,
+                .hour = view.mingli_drill.hour,
                 .current_year = view.request.now_year};
             auto drilled = mingli_source.view(*chart, query);
             if (drilled) {
@@ -934,6 +953,9 @@ int main(int argc, char **argv) {
         seed_scene_channels(scene);
         ++rebuild_count;
     };
+    if (startup_snapshot) {
+        pending_xinpan = startup_snapshot->xinpan;
+    }
     rebuild();
     if (!chart) {
         return 1;
@@ -1124,6 +1146,11 @@ int main(int argc, char **argv) {
         snapshot.font_alt = view.fonts.alt;
         snapshot.export_dir = options.export_dir;
         snapshot.history_url = options.history_url;
+        if (xinpan_overlay &&
+            xinpan_overlay->request_key ==
+                chart_request_key(view.request, view.jinkou_difen)) {
+            snapshot.xinpan = *xinpan_overlay;
+        }
         snapshot.title =
             chart
                 ? chart->solar_text + " " +
@@ -1157,6 +1184,8 @@ int main(int argc, char **argv) {
         view.notice.reset();
         view.history_activity = HistoryActivity::idle;
         view.history_message.clear();
+        xinpan_overlay.reset();
+        pending_xinpan = snapshot.xinpan;
         view.name_editing = false;
         view.name_buffer.clear();
         view.board_fade = 1.0f;
@@ -1518,6 +1547,8 @@ int main(int argc, char **argv) {
                                                     : 0);
             drill.dayun = std::clamp(current + direction, 0, 9);
             drill.year = 0;
+            drill.day_index = -1;
+            drill.hour = -1;
         } else if (target.starts_with("ctl.mingli.drill.year")) {
             const int current = drill.year > 0 ? drill.year : default_year;
             int next = current + direction;
@@ -1528,6 +1559,8 @@ int main(int argc, char **argv) {
                 next = std::clamp(next, 1900, 2200);
             }
             drill.year = next;
+            drill.day_index = -1;
+            drill.hour = -1;
         } else if (target.starts_with("ctl.mingli.drill.month")) {
             if (drill.year <= 0) {
                 drill.year = default_year;
@@ -1536,12 +1569,30 @@ int main(int argc, char **argv) {
                 drill.month > 0 ? drill.month : local.tm_mon + 1;
             drill.month = ((current - 1 + direction) % 12 + 12) % 12 + 1;
             drill.day = 0;
+            drill.day_index = -1;
+            drill.hour = -1;
         } else if (target.starts_with("ctl.mingli.drill.day")) {
             if (drill.year <= 0) {
                 drill.year = default_year;
             }
             if (drill.month <= 0) {
                 drill.month = local.tm_mon + 1;
+            }
+            if (data != nullptr && data->day &&
+                !data->day->days.empty()) {
+                const int count =
+                    static_cast<int>(data->day->days.size());
+                const int current =
+                    drill.day_index >= 0
+                        ? std::clamp(drill.day_index, 0, count - 1)
+                        : (data->day->selected_day_index >= 0
+                               ? data->day->selected_day_index
+                               : 0);
+                const int next = (current + direction + count) % count;
+                drill.day_index = next;
+                drill.day = data->day->days[static_cast<std::size_t>(next)].d;
+                drill.hour = -1;
+                return;
             }
             static constexpr std::array<int, 12> days{
                 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
@@ -1562,6 +1613,8 @@ int main(int argc, char **argv) {
                 next = limit;
             }
             drill.day = next;
+            drill.day_index = -1;
+            drill.hour = -1;
         }
     };
 
@@ -2080,19 +2133,37 @@ int main(int argc, char **argv) {
                     if (kind == "dayun") {
                         drill.dayun = std::clamp(value, 0, 9);
                         drill.year = 0;
+                        drill.day_index = -1;
+                        drill.hour = -1;
                     } else if (kind == "year") {
                         drill.year = value;
+                        drill.day_index = -1;
+                        drill.hour = -1;
                     } else if (kind == "month") {
                         if (drill.year <= 0) {
                             drill.year = default_year;
                         }
                         drill.month = std::clamp(value, 1, 12);
                         drill.day = 0;
+                        drill.day_index = -1;
+                        drill.hour = -1;
                     } else if (kind == "day") {
                         if (drill.year <= 0) {
                             drill.year = default_year;
                         }
-                        drill.day = std::max(1, value);
+                        if (data != nullptr && data->day &&
+                            value >= 0 &&
+                            value < static_cast<int>(data->day->days.size())) {
+                            drill.day_index = value;
+                            drill.day =
+                                data->day->days[static_cast<std::size_t>(value)].d;
+                        } else {
+                            drill.day = std::max(1, value);
+                            drill.day_index = -1;
+                        }
+                        drill.hour = -1;
+                    } else if (kind == "hour") {
+                        drill.hour = value;
                     }
                 }
                 rebuild();
@@ -2227,6 +2298,15 @@ int main(int argc, char **argv) {
                     std::fprintf(stderr, "apply_xinpan_cell 未应用\n");
                 } else {
                     source.remember(view.request, view.jinkou_difen, *chart);
+                    const std::string key = request_key();
+                    if (!xinpan_overlay ||
+                        xinpan_overlay->request_key != key) {
+                        xinpan_overlay = XinPanOverlay{.request_key = key};
+                    }
+                    XinPanOperation operation;
+                    operation.palace = palace;
+                    operation.cell = view.xinpan->cell;
+                    xinpan_overlay->operations.push_back(std::move(operation));
                 }
             } else if (intent.target.ends_with("fill")) {
                 qimen::XinPanFillInput input;
@@ -2239,12 +2319,24 @@ int main(int argc, char **argv) {
                 if (fill.error.empty()) {
                     (void)qimen::apply_xinpan_fill(*chart, fill);
                     source.remember(view.request, view.jinkou_difen, *chart);
+                    const std::string key = request_key();
+                    if (!xinpan_overlay ||
+                        xinpan_overlay->request_key != key) {
+                        xinpan_overlay = XinPanOverlay{.request_key = key};
+                    }
+                    XinPanOperation operation;
+                    operation.fill = true;
+                    operation.palace = palace;
+                    operation.fill_result = fill;
+                    xinpan_overlay->operations.push_back(std::move(operation));
                 } else {
                     std::fprintf(stderr, "心盘推算失败: %s\n",
                                  fill.error.c_str());
                 }
             } else if (intent.target.ends_with("clear")) {
                 source.forget(view.request, view.jinkou_difen);
+                xinpan_overlay.reset();
+                pending_xinpan.reset();
                 if (const auto fresh =
                         source.fetch(view.request, view.jinkou_difen)) {
                     chart = *fresh;
@@ -2286,6 +2378,8 @@ int main(int argc, char **argv) {
                 theme_dirty = true;
             } else if (target == "ctl.tool.clear") {
                 source.forget(view.request, view.jinkou_difen);
+                xinpan_overlay.reset();
+                pending_xinpan.reset();
                 if (const auto fresh =
                         source.fetch(view.request, view.jinkou_difen)) {
                     chart = *fresh;

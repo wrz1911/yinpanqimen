@@ -49,6 +49,8 @@ struct MingLiDrill {
     int year = 0;   // 0 = 自动（当前年，落在所选大运内）
     int month = 0;  // 0 = 未选
     int day = 0;    // 0 = 未选
+    int day_index = -1; // 流日完整日期索引；跨节气流日重号时用于消歧
+    int hour = -1;      // 流时（LiuShiItem::hour）
 };
 
 // 历史后台操作状态；本地同步路径始终是 idle。

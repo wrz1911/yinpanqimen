@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，后端基础能力已接（2026-12，第 56 轮：后端 1~6 项 MVP；UI 留前端）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [交接心得](docs/HANDOVER.md)。
+**阶段：** 界面完成，后端基础能力已接（2026-12，第 61 轮：心盘 overlay 跨启动 + 命理流日完整索引/流时选中）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [交接心得](docs/HANDOVER.md)。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -18,7 +18,7 @@ yinpanqimen 是一个阴盘奇门的**前端**。它用 libliui 的巽为风（`
 > 验证入口：`--selftest`、`scripts/lap_smoke.py`、`scripts/persistence_smoke.py`、
 > `scripts/font_history_smoke.py`、`scripts/remote_history_smoke.py`、
 > `scripts/async_history_smoke.py`、`scripts/settings_smoke.py`、`scripts/last_state_smoke.py`、
-> `scripts/auth_history_smoke.py`、`yinpanqimen_probe mingli|xinpan|history|popups|golden|bench`、`--stats`。改完先跑前两个与 persistence smoke。
+> `scripts/auth_history_smoke.py`、`scripts/xinpan_persist_smoke.py`、`yinpanqimen_probe mingli|xinpan|history|popups|golden|bench`、`--stats`。改完先跑前两个与 persistence smoke。
 
 ## 界面结构
 
@@ -85,6 +85,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `scripts/async_history_smoke.py` | 慢服务/离线/中途关闭下的异步历史冒烟 |
 | `scripts/settings_smoke.py` | 设置面板、主题与运行时字体选择器冒烟 |
 | `scripts/last_state_smoke.py` | 跨启动恢复 last.json 与设置持久化冒烟 |
+| `scripts/xinpan_persist_smoke.py` | 心盘 overlay 写入 last.json 并跨启动恢复冒烟 |
 | `--stats` | 逐帧打印 solve / draw / scroll 耗时与 rebuild 次数，退出时汇总 |
 | `--term "xing:任"` | 启动时直接打开一条术语释义（演示用） |
 | `--ring none\|tianmen\|xuannv\|year\|month\|day\|hour` | 外圈模式 |
@@ -202,7 +203,7 @@ struct Intent {
 | `ctl.gender` | 命理性别 |
 | `ctl.mingli.<year\|month\|day\|hour\|minute>.<prev\|next>` | 命理出生时间步进 |
 | `ctl.mingli.drill.<dayun\|year\|month\|day>.<prev\|next>` | 命理下钻：大运 / 流年 / 流月 / 流日 |
-| `ctl.mingli.drill.pick.<dayun\|year\|month\|day>.<value>` | 命理下钻列表点选（大运 0 小运 / 1..9、流年、流月、流日；流日跨月重复日号只第一次可点） |
+| `ctl.mingli.drill.pick.<dayun\|year\|month\|day\|hour>.<value>` | 命理下钻列表点选（大运 0 小运 / 1..9、流年、流月、流日完整索引、流时）；流日用 `day_index` 消歧 |
 | `ctl.name` | 命理姓名（点击进入编辑，Enter 提交 / Esc 取消） |
 | `ctl.cr.<yongshen\|guiren\|nianming\|shike\|ziju>` | 穿壬起课参数（循环） |
 | `ctl.rot.<1..7>` | 移星换斗（再点同一个 = 还原） |
@@ -295,7 +296,10 @@ python3 scripts/last_state_smoke.py
 # 9. 历史服务认证 / 分页 / 搜索冒烟
 python3 scripts/auth_history_smoke.py
 
-# 10. headless 性能基准 / 弹层诊断 / 应用内逐帧耗时
+# 10. 心盘 overlay 跨启动冒烟
+python3 scripts/xinpan_persist_smoke.py
+
+# 11. headless 性能基准 / 弹层诊断 / 应用内逐帧耗时
 ./build/yinpanqimen_probe bench
 ./build/yinpanqimen_probe history
 ./build/yinpanqimen_probe popups

@@ -503,16 +503,17 @@ int main(int argc, char **argv) {
         yinpanqimen::QimenMingLiSource source;
         const yinpanqimen::MingLiQuery query{
             .dayun = 1, .year = 2026, .month = 6, .day = 15,
-            .current_year = 2026};
+            .day_index = 1, .hour = 0, .current_year = 2026};
         auto view = source.view(*chart, query);
         if (!view || !view->month || !view->day || !view->hour) {
             std::fprintf(stderr, "mingli view incomplete\n");
             return 1;
         }
-        std::printf("mingli dayun=%zu years=%zu months=%zu days=%zu hours=%zu\n",
+        std::printf("mingli dayun=%zu years=%zu months=%zu days=%zu hours=%zu selected_day=%d hour=%d\n",
                     view->dayun.dayuns.size(), view->dayun.years.size(),
                     view->month->months.size(), view->day->days.size(),
-                    view->hour->hours.size());
+                    view->hour->hours.size(), view->day->selected_day_index,
+                    view->hour->selected_hour);
         return 0;
     }
     if (std::strcmp(mode, "xinpan") == 0) {
@@ -553,6 +554,7 @@ int main(int argc, char **argv) {
             std::fprintf(stderr, "xinpan writeback failed\n");
             return 1;
         }
+        // overlay 快照往返（last.json 路径）由 probe history 覆盖；这里验证会话内写回。
         std::printf("xinpan writeback probe passed\n");
         return 0;
     }
@@ -597,6 +599,28 @@ int main(int argc, char **argv) {
         snapshot.font_numeric = "DejaVu Sans Mono";
         snapshot.font_lyrics = "Noto Serif CJK SC";
         snapshot.font_alt = "Noto Sans";
+        {
+            yinpanqimen::XinPanOverlay overlay;
+            overlay.request_key = "probe-request-key";
+            yinpanqimen::XinPanOperation cell_op;
+            cell_op.palace = 6;
+            cell_op.cell.deity = "值符";
+            cell_op.cell.star = "测试星";
+            cell_op.cell.gate = "开门";
+            cell_op.cell.heaven_stem = "甲";
+            cell_op.cell.earth_stem = "乙";
+            overlay.operations.push_back(std::move(cell_op));
+            yinpanqimen::XinPanOperation fill_op;
+            fill_op.fill = true;
+            fill_op.palace = 4;
+            fill_op.fill_result.ju_gong = 1;
+            for (std::size_t at = 0; at < 9; ++at) {
+                fill_op.fill_result.an_gan[at] = "甲";
+                fill_op.fill_result.cells[at].star = "天蓬";
+            }
+            overlay.operations.push_back(std::move(fill_op));
+            snapshot.xinpan = std::move(overlay);
+        }
         snapshot.title = "probe";
         const auto saved = store.save(snapshot);
         if (!saved) {
@@ -615,7 +639,14 @@ int main(int argc, char **argv) {
                   loaded->theme_name == "dark" &&
                   loaded->font_cjk == "Noto Serif CJK SC" &&
                   loaded->font_alt == "Noto Sans" &&
-                  std::abs(loaded->side_scroll - 12.5f) < 0.01f;
+                  std::abs(loaded->side_scroll - 12.5f) < 0.01f &&
+                  loaded->xinpan &&
+                  loaded->xinpan->request_key == "probe-request-key" &&
+                  loaded->xinpan->operations.size() == 2 &&
+                  loaded->xinpan->operations[0].cell.star == "测试星" &&
+                  loaded->xinpan->operations[1].fill &&
+                  loaded->xinpan->operations[1].fill_result.cells[0].star ==
+                      "天蓬";
         const auto removed = store.remove(saved->id);
         const auto after = store.list();
         ok = ok && removed.has_value() && after.has_value() &&

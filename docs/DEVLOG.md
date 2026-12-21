@@ -80,6 +80,7 @@
 | 58 | 前端拿到后端接口后补 UI：命理下钻（MingLiSource + 大运/流年/流月/流日/流时）、Mini 模式（契约隐藏左右栏 + 双击中宫 + 窗口 1200×680 还原）、历史弹层搜索/分页（HistorySource::list_page）、设置弹层导出目录/令牌只读展示；紧凑布局加高度阈值（<740） | selftest 47 行（20 项场景诊断）+ lap_smoke 36 项 + persistence/remote/auth/async/settings smoke + LAP 手动（下钻 act、Mini World 节点、历史分页搜索） | Mini 1200×680 起初纵向溢出 → compact 加高度阈值；Mini 1024 工具栏溢出 → 紧凑宽下只留双击入口 |
 | 59 | 寄宫第二字（心盘编辑器 7 字段）；命理下钻列表点选直跳（含大运列表、跨月日号去重）；双击中宫端到端（LAP 注入 double_click + 无障碍描述）；headless golden 探针（节点指纹 + 诊断） | selftest 48 行 + lap_smoke 44 项 + probe golden/popups + 六盘型诊断 0 | 流日按节气跨月重复日号导致 pick id 重复 → 只给第一次出现加跳转 id；探针主题缺 brand 自定义色 → 选中框报 custom token 缺失，已补 |
 | 60 | 文档归档与交回后端：HANDOVER 的 §9–§24 移入 history/HANDOVER-ROUNDS-44-59.md，AGENTS 逐轮小节移入 history/AGENTS-ROUNDS-44-59.md，MINI-MODE.md 移入 history/；HANDOVER 重写 §4 / §7 / §9（交回后端） | 文档核对 + 链接检查（无代码改动） | 归档后主文档只留当前状态与仍有有效的坑表 |
+| 61 | 心盘 overlay 跨启动（last.json 存操作序列，启动取盘后重放；清空同步清 overlay）；libqimen 命理视图加 `MingLiSelection`、`selected_day_index`、`selected_hour`；前端流日改完整索引、流时可点 | libqimen unit；app selftest / lap_smoke / last_state_smoke / 新 xinpan_persist_smoke；probe mingli/xinpan/history/golden；golden 指纹更新 | overlay 目前只保存当前请求的一份记录；fill 的跨启动重放只由 probe JSON 往返覆盖，未在真实 LAP 中单测；流日重复日号的旧限制已移除 |
 
 ## 现在的规模
 

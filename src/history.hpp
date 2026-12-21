@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <qimen/engine/chart_data_factory.h>
+#include <qimen/engine/xinpan.h>
 
 namespace yinpanqimen {
 
@@ -16,6 +17,19 @@ struct HistoryEntry {
     std::string id;
     std::string title;
     std::string saved_at;
+};
+
+// 心盘写回操作：单宫编辑或推算全盘，按顺序重放。
+struct XinPanOperation {
+    bool fill = false;
+    int palace = 0;
+    qimen::XinPanCell cell;
+    qimen::XinPanFillResult fill_result;
+};
+
+struct XinPanOverlay {
+    std::string request_key;
+    std::vector<XinPanOperation> operations;
 };
 
 // 存盘快照：请求、显示状态与主题的纯值。主题保存完整 theme_to_text，
@@ -41,6 +55,7 @@ struct ViewSnapshot {
     std::string font_alt;
     std::string export_dir;
     std::string history_url;
+    std::optional<XinPanOverlay> xinpan;
     std::string title;
     std::string saved_at;
 };

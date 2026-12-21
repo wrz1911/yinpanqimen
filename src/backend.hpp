@@ -134,6 +134,8 @@ struct MingLiQuery {
     int year = 0;
     int month = 0;
     int day = 0;
+    int day_index = -1;
+    int hour = -1;
     int current_year = 0;
 };
 
@@ -150,9 +152,15 @@ class QimenMingLiSource final : public MingLiSource {
 public:
     std::expected<qimen::analysis::MingLiViewData, std::string>
     view(const qimen::ChartData &chart, const MingLiQuery &query) override {
-        return qimen::analysis::build_mingli_view(
-            chart, query.dayun, query.year, query.month, query.day,
-            query.current_year);
+        const qimen::analysis::MingLiSelection selection{
+            .dayun = query.dayun,
+            .year = query.year,
+            .month = query.month,
+            .day = query.day,
+            .day_index = query.day_index,
+            .hour = query.hour};
+        return qimen::analysis::build_mingli_view(chart, selection,
+                                                  query.current_year);
     }
 };
 

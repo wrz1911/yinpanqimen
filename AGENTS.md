@@ -99,6 +99,8 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 
 ## 已完成轮次（归档）
 
+第 60–61 轮的当前状态见 [`docs/HANDOVER.md`](docs/HANDOVER.md) 的 §9/§10；第 61 轮完成了心盘 overlay 跨启动与命理下钻完整日期 / 流时选中。
+
 第 44–59 轮的逐轮小节已归档到
 [`docs/history/AGENTS-ROUNDS-44-59.md`](docs/history/AGENTS-ROUNDS-44-59.md)；
 仍在有效的能力边界、用户决定、踩坑与要点都在本文件上面 / 下面。
@@ -145,7 +147,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 （44 项 LAP 断言）、`python3 scripts/persistence_smoke.py`、
 `python3 scripts/font_history_smoke.py`、`python3 scripts/remote_history_smoke.py`、
 `python3 scripts/async_history_smoke.py`、`python3 scripts/settings_smoke.py`、
-`python3 scripts/last_state_smoke.py`、`python3 scripts/auth_history_smoke.py`、
+`python3 scripts/last_state_smoke.py`、`python3 scripts/auth_history_smoke.py`、`python3 scripts/xinpan_persist_smoke.py`、
 `./build/yinpanqimen_probe [fill|align|app|terms|mingli|xinpan|history|popups|bench]`、`./build/yinpanqimen --stats`。
 
 开发过程（每轮做了什么、怎么验证、关键发现）见

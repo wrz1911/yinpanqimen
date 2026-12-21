@@ -15,9 +15,9 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 |---|---|
 | 界面 | 六种盘型、顶部信息区、九宫、盘外带、工具列、右栏卡片、术语弹层、心盘布盘编辑器（含寄宫第二字）、移星换斗、命理下钻（大运 / 流年 / 流月 / 流日 / 流时）、命理与穿壬参数、主题切换、设置弹层、历史弹层（搜索 + 分页）、Mini 模式（隐藏左右栏）、圆角窗口与外框阴影——都画完了 |
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零）；HTTP 历史操作异步化；Mini 可双击中宫或点工具栏按钮切换 |
-| 验证 | `--selftest` 48 行 ok（含 20 项场景诊断）、`scripts/lap_smoke.py` 44 项、`persistence/font/remote/async/settings/last_state/auth/atspi/lap_events smoke`、`probe mingli|xinpan|history|popups|golden`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
+| 验证 | `--selftest` 48 行 ok（含 20 项场景诊断）、`scripts/lap_smoke.py` 44 项、`persistence/font/remote/async/settings/last_state/xinpan_persist/auth/atspi/lap_events smoke`、`probe mingli|xinpan|history|popups|golden`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；存盘 / 历史有本地 `HistoryStore` 与 HTTP + SQLite 实现 |
-| 后端待办 | 历史服务生产化（多用户隔离 / 离线队列 / 冲突合并 / 增量同步 / 日期范围过滤）、心盘 overlay 跨启动、命理数据补全（流时选中、流日跨月按完整日期）、玄女说明重写与其余释义键 |
+| 后端待办 | 历史服务生产化（多用户隔离 / 离线队列 / 冲突合并 / 增量同步 / 日期范围过滤）、玄女说明重写与其余释义键 |
 | libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–56 轮采用 libliui B-703…B-737，逐轮记录在 [history/](history/README.md)（总表 [LIBLIUI-2026-12-21.md](history/LIBLIUI-2026-12-21.md)） |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径；LAP 开启后动画时钟是 World 时间 |
 
@@ -101,18 +101,15 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
    （`--history-url`）已接；token（Bearer）、TLS、分页、标题搜索（`?q=&limit=&offset=`）
    与前端的搜索 / 分页界面已做。仍缺：多用户隔离、离线队列、冲突合并、增量同步、
    日期范围过滤（需要服务端 `from/to`，前端再加 UI），以及本地目录的并发 / 损坏容忍度。
-2. **心盘 overlay 跨启动**。会话级 `ChartSession` 已接（第 56 轮），命理 request 随
-   `last.json`；已应用的心盘还要写进 `last.json`（或后端会话）跨启动恢复。
-   验收：应用心盘 → 关再开 → 仍在。
-3. **命理数据补全**。`MingLiSource` 给大运 / 流年 / 流月 / 流日 / 流时，前端下钻已画；
-   但 `MingLiHourView` 没有选中项，流日按节气跨月时同一日号会重复（前端目前只给第一次
-   出现的那格跳转 id）。最好后端按 `LiuRiItem` 的完整日期（y/m/d）给出选中 / 查询。
-4. **释义补全**。缺的 content 键显示"暂无释义"；玄女说明目前抄自 Qt 项目；已补中宫
+2. **释义补全**。缺的 content 键显示"暂无释义"；玄女说明目前抄自 Qt 项目；已补中宫
    `gong:5` 与 14 个长生组合别名（libqimen `833d093`）。
-5. **Mini 模式**。契约 `src/mini_mode.hpp` + 前端界面（第 58 轮）都已就位；双击中宫 /
-   工具栏按钮切换已用 LAP 注入验证（第 59 轮）。剩下的是真实合成器 / 鼠标手测与取舍。
-6. **时间口径**：用户明确**不做真太阳时 / 时区换算**，直接用输入的时辰 / 本地时间；
+3. **Mini 模式**。契约 `src/mini_mode.hpp` + 前端界面（第 58 轮）都已就位；双击中宫 /
+   工具栏按钮切换已用 LAP 注入验证（第 59 轮）；用户已手测双击。剩下的是真实合成器 /
+   鼠标手测与取舍。
+4. **时间口径**：用户明确**不做真太阳时 / 时区换算**，直接用输入的时辰 / 本地时间；
    不要再排进待办。
+
+第 61 轮已完成原第 2/3 项：**心盘 overlay 跨启动**与**命理完整日期 / 流时选中**。
 
 ## 5. libliui 侧：三个新接口（已提交 `be8f273`）
 
@@ -161,7 +158,7 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 | ui 控件 | 工具栏功能按钮都是 `Kind::ui` chip（UiRegistry 回调在 `leaves.cpp`，id 不变） | [第 44 轮](history/HANDOVER-ROUNDS-44-59.md) |
 | 紧凑布局的高度 | `compact()` = 宽 < 1180 **或高 < 740**；Mini 默认 1200×680 靠高度走紧凑，否则盘面三行溢出 | [第 58 轮](history/HANDOVER-ROUNDS-44-59.md) |
 | Mini 的窗口 | 进入 Mini 缩到 1200×680、退出恢复（截图 / 自测不动窗口）；紧凑宽度下不显示工具栏按钮，靠双击中宫 | [第 58 轮](history/HANDOVER-ROUNDS-44-59.md) |
-| 流日重号 | 流日按节气跨月时同一日号出现两次 → `ctl.mingli.drill.pick.day.<d>` 只给第一次出现的那格 | [第 59 轮](history/HANDOVER-ROUNDS-44-59.md) |
+| 流日重号 | 第 61 轮起按 `MingLiDayView::selected_day_index` 消歧，前端节点用完整索引；旧“只第一次可点”的规避已移除 | 第 61 轮 |
 | golden 更新 | `yinpanqimen_probe golden` 比 `tests/golden/layout.json`；有意改结构后 `--write` 更新，探针主题要带 `brand` 自定义色 | [第 59 轮](history/HANDOVER-ROUNDS-44-59.md) |
 | 巽为风边界 | 22 个语义色（可覆盖）、9 个 TextRole、字体族限于五族 + alternate 两角色；`custom` 节点两个轴都要显式尺寸；`row` 的 Fill 是"剩余空间"不是铺满 | AGENTS.md |
 
@@ -194,6 +191,9 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 | [AGENTS.md](../AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |
 
 ## 9. 第 60 轮交接（2026-12-21，交回后端）
+
+> 第 61 轮已完成下面第 2/3 项（心盘 overlay 跨启动、命理完整日期/流时选中），
+> 详见 §10。
 
 第 44–59 轮（含后端第 45–56 轮的 MVP 与前端第 58–59 轮的 UI）的逐轮记录已归档到
 [history/HANDOVER-ROUNDS-44-59.md](history/HANDOVER-ROUNDS-44-59.md)，AGENTS 的逐轮
@@ -231,3 +231,18 @@ Mini 契约在 [history/MINI-MODE.md](history/MINI-MODE.md)。这一轮只做归
 
 自动动画时钟；任意字体家族 / 每 glyph face；毛玻璃；诊断分级 / 聚合。
 
+
+
+## 10. 第 61 轮完成（2026-12-21，后端收口）
+
+- **心盘 overlay 跨启动**：`last.json` 保存当前请求的 `xinpan` 操作序列
+  （单宫 cell / 推算全盘 fill），启动取盘后按序重放；`ChartSession` 同步 remember；
+  清空时同步删除。新增 `scripts/xinpan_persist_smoke.py`。
+- **命理下钻数据**：libqimen 新增 `MingLiSelection` 与
+  `MingLiDayView::selected_day_index`、`MingLiHourView::selected_hour`；
+  前端流日按完整索引点选，流时点选；旧的“只第一次可点”规避已移除。
+- 验证：libqimen 3 项 ctest；app selftest、lap_smoke、last_state_smoke、
+  xinpan_persist_smoke；probe mingli/xinpan/history/golden。golden 的节点指纹已按
+  新增 picking 节点更新。
+- 边界：心盘 overlay 目前只保存当前请求的一份记录；推算全盘的跨启动重放只在
+  probe 中覆盖 JSON 往返，真实 LAP 手测待补。

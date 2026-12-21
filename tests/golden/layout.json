@@ -44,19 +44,19 @@
       "1024x680": {
         "diagnostics": [],
         "node_count": 651,
-        "nodes_fingerprint": "15730881203239542160",
+        "nodes_fingerprint": "9257625373430260837",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
         "node_count": 651,
-        "nodes_fingerprint": "15730881203239542160",
+        "nodes_fingerprint": "9257625373430260837",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
         "node_count": 730,
-        "nodes_fingerprint": "5955061798295245718",
+        "nodes_fingerprint": "4723868317238345385",
         "solve": true
       }
     },

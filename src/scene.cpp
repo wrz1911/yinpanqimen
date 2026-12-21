@@ -1357,15 +1357,15 @@ void push_mingli_drill(const ViewState &view, std::vector<Node> &content) {
     if (data->day) {
         content.push_back(make_text(id + ".day.title", "流日", "ypq.label"));
         std::vector<DrillCell> day_cells;
-        // 流日按节气跨月时同一日号会出现两次：只给第一次出现的那格跳转 id。
-        std::set<int> seen_days;
-        for (const qimen::LiuRiItem &item : data->day->days) {
-            const bool first = seen_days.insert(item.d).second;
+        for (std::size_t at = 0; at < data->day->days.size(); ++at) {
+            const qimen::LiuRiItem &item = data->day->days[at];
+            const bool selected =
+                static_cast<int>(at) == data->day->selected_day_index;
             day_cells.push_back(DrillCell{
-                std::to_string(item.d) + " " + item.gz,
-                item.d == data->day->selected_day && data->day->selected_day > 0,
-                first ? "ctl.mingli.drill.pick.day." + std::to_string(item.d)
-                      : std::string{}});
+                std::to_string(item.m) + "/" + std::to_string(item.d) + " " +
+                    item.gz,
+                selected,
+                "ctl.mingli.drill.pick.day." + std::to_string(at)});
         }
         if (!day_cells.empty()) {
             content.push_back(make_drill_grid(id + ".days", 4, day_cells));
@@ -1377,7 +1377,10 @@ void push_mingli_drill(const ViewState &view, std::vector<Node> &content) {
         for (const qimen::LiuShiItem &item : data->hour->hours) {
             const std::string hour =
                 (item.hour < 10 ? "0" : "") + std::to_string(item.hour);
-            hour_cells.push_back(DrillCell{hour + " " + item.gz, false, {}});
+            hour_cells.push_back(DrillCell{
+                hour + " " + item.gz,
+                item.hour == data->hour->selected_hour,
+                "ctl.mingli.drill.pick.hour." + std::to_string(item.hour)});
         }
         if (!hour_cells.empty()) {
             content.push_back(make_drill_grid(id + ".hours", 4, hour_cells));

@@ -161,6 +161,128 @@ bool options_from_json(const Json &request, qimen::ChartDataOptions &out) {
            read_opt_time(request, "mingli_time", out.mingli_time);
 }
 
+Json xinpan_cell_json(const qimen::XinPanCell &cell) {
+    return Json{{"deity", cell.deity},
+                {"heaven_stem", cell.heaven_stem},
+                {"heaven_stem2", cell.heaven_stem2},
+                {"earth_stem", cell.earth_stem},
+                {"earth_stem2", cell.earth_stem2},
+                {"star", cell.star},
+                {"gate", cell.gate}};
+}
+
+bool read_xinpan_cell(const Json &node, qimen::XinPanCell &cell) {
+    if (!node.is_object()) {
+        return false;
+    }
+    const auto read = [&](std::string_view key, std::string &out) {
+        const auto found = node.find(std::string(key));
+        if (found == node.end()) {
+            out.clear();
+            return true;
+        }
+        if (!found->is_string()) {
+            return false;
+        }
+        out = found->get<std::string>();
+        return true;
+    };
+    return read("deity", cell.deity) && read("heaven_stem", cell.heaven_stem) &&
+           read("heaven_stem2", cell.heaven_stem2) &&
+           read("earth_stem", cell.earth_stem) &&
+           read("earth_stem2", cell.earth_stem2) &&
+           read("star", cell.star) && read("gate", cell.gate);
+}
+
+Json xinpan_fill_json(const qimen::XinPanFillResult &fill) {
+    Json cells = Json::array();
+    Json an_gan = Json::array();
+    for (const qimen::XinPanCell &cell : fill.cells) {
+        cells.push_back(xinpan_cell_json(cell));
+    }
+    for (const std::string &stem : fill.an_gan) {
+        an_gan.push_back(stem);
+    }
+    return Json{{"ju_gong", fill.ju_gong},
+                {"cells", std::move(cells)},
+                {"an_gan", std::move(an_gan)}};
+}
+
+bool read_xinpan_fill(const Json &node, qimen::XinPanFillResult &fill) {
+    if (!node.is_object() || !node.contains("cells") ||
+        !node["cells"].is_array() || node["cells"].size() != 9 ||
+        !node.contains("an_gan") || !node["an_gan"].is_array() ||
+        node["an_gan"].size() != 9) {
+        return false;
+    }
+    int ju_gong = 0;
+    const auto ju = node.find("ju_gong");
+    if (ju == node.end() || !ju->is_number_integer()) {
+        return false;
+    }
+    ju_gong = ju->get<int>();
+    fill = qimen::XinPanFillResult{};
+    fill.ju_gong = ju_gong;
+    for (std::size_t index = 0; index < 9; ++index) {
+        if (!read_xinpan_cell(node["cells"][index], fill.cells[index]) ||
+            !node["an_gan"][index].is_string()) {
+            return false;
+        }
+        fill.an_gan[index] = node["an_gan"][index].get<std::string>();
+    }
+    return true;
+}
+
+Json xinpan_json(const XinPanOverlay &overlay) {
+    Json operations = Json::array();
+    for (const XinPanOperation &operation : overlay.operations) {
+        Json item{{"fill", operation.fill}, {"palace", operation.palace}};
+        if (operation.fill) {
+            item["fill_result"] = xinpan_fill_json(operation.fill_result);
+        } else {
+            item["cell"] = xinpan_cell_json(operation.cell);
+        }
+        operations.push_back(std::move(item));
+    }
+    return Json{{"request_key", overlay.request_key},
+                {"operations", std::move(operations)}};
+}
+
+bool read_xinpan_overlay(const Json &node, XinPanOverlay &overlay) {
+    if (!node.is_object() || !node.contains("request_key") ||
+        !node["request_key"].is_string() || !node.contains("operations") ||
+        !node["operations"].is_array()) {
+        return false;
+    }
+    overlay = XinPanOverlay{};
+    overlay.request_key = node["request_key"].get<std::string>();
+    for (const Json &item : node["operations"]) {
+        if (!item.is_object() || !item.contains("fill") ||
+            !item["fill"].is_boolean() || !item.contains("palace") ||
+            !item["palace"].is_number_integer()) {
+            return false;
+        }
+        XinPanOperation operation;
+        operation.fill = item["fill"].get<bool>();
+        operation.palace = item["palace"].get<int>();
+        if (operation.fill) {
+            const auto fill = item.find("fill_result");
+            if (fill == item.end() ||
+                !read_xinpan_fill(*fill, operation.fill_result)) {
+                return false;
+            }
+        } else {
+            const auto cell = item.find("cell");
+            if (cell == item.end() ||
+                !read_xinpan_cell(*cell, operation.cell)) {
+                return false;
+            }
+        }
+        overlay.operations.push_back(std::move(operation));
+    }
+    return true;
+}
+
 Json snapshot_json(const ViewSnapshot &snapshot) {
     Json root = {
         {"version", snapshot.version},
@@ -186,6 +308,9 @@ Json snapshot_json(const ViewSnapshot &snapshot) {
         {"export_dir", snapshot.export_dir},
         {"history_url", snapshot.history_url},
     };
+    if (snapshot.xinpan) {
+        root["xinpan"] = xinpan_json(*snapshot.xinpan);
+    }
     return root;
 }
 
@@ -245,6 +370,14 @@ bool snapshot_from_json(const Json &root, ViewSnapshot &out) {
     if (!read_optional_setting("export_dir", out.export_dir) ||
         !read_optional_setting("history_url", out.history_url)) {
         return false;
+    }
+    const auto xinpan = root.find("xinpan");
+    if (xinpan != root.end() && !xinpan->is_null()) {
+        XinPanOverlay overlay;
+        if (!read_xinpan_overlay(*xinpan, overlay)) {
+            return false;
+        }
+        out.xinpan = std::move(overlay);
     }
     const auto request = root.find("request");
     if (request == root.end() || !options_from_json(*request, out.request)) {
