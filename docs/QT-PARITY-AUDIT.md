@@ -396,3 +396,15 @@ libliui 侧缓存与动画通道问题记在 FRAMEWORK-NOTES。Mini 真实合成
 - libqimen `MingLiPanel` 提供 Qt 右栏命理页五张表的语义化富文本模型；不含 Qt/颜色/像素；
 - app `MingLiSource::panel` + probe 已接；前端仍待画；
 - libliui B-742 将轻量 Markdown 公共化；B-743 景直接迁移并删除旧包装；Markdown 不做命理表协议。
+
+## 16. 第 77 轮：前端接 B4 命理面板（MingLiPanel 五表渲染）
+
+右栏命理页按 `MingLiPanel` 重画：主表 / 大运·流年 / 流月 / 流日 / 流时 + notes；tone→主题色、
+size→TextRole、selected→accent；主表等宽网格，密集表固定 36px 单元格 + 横向滚动
+（`mingli.panel.scroll.<kind>`）；交互 id 沿用既有 `ctl.mingli.*` 语义，其它术语链接
+`ctl.mingli.panel.term.<t>.<r>.<c>.<b>.<k>`（dispatch 试术语前缀）；旧卡片拼接与旧列式表
+已移除。bold 无字重未单独表达、row_span/col_span 当前全 1 未处理。
+
+验证：selftest 78 行（27 诊断）；lap_smoke 77 项；probe golden 18 cases × 3 档 0 诊断；
+popups / mingli / terms / history / xinpan；13 个 smoke（含 tls_history）。
+

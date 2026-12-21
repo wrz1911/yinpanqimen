@@ -421,8 +421,8 @@ int main(int argc, char **argv) {
                 if (auto drilled = mingli_source.view(*chart, query)) {
                     view.mingli_drill_view = std::move(*drilled);
                 }
-                if (auto table = mingli_source.table(*chart, query)) {
-                    view.mingli_table = std::move(*table);
+                if (auto panel = mingli_source.panel(*chart, query)) {
+                    view.mingli_panel = std::move(*panel);
                 }
             }
             if (pan == qimen::PanType::Shi) {

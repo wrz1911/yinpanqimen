@@ -216,13 +216,14 @@ def main() -> int:
                     and "drill.pick" not in i
                     and not i.startswith(("ctl.mingli.shi_shen.",
                                           "ctl.mingli.na_yin.",
-                                          "ctl.mingli.shensha."))]) == 27)
+                                          "ctl.mingli.shensha.",
+                                          "ctl.mingli.panel."))]) == 27)
             check("命理步进器齐全（15 个出生 + 4 个下钻组 + 8 个下钻按钮）与姓名按钮", ok)
             # B3：命理「大运 · 流年」列式表（MingLiTable）——大运列与流年可点。
             ok, n = lap.wait(
                 lambda n: "ctl.mingli.drill.pick.dayun.0" in n and
                 any(i.startswith("ctl.mingli.drill.pick.year.") for i in n))
-            check("命理列式表（大运列 + 流年）出现", ok)
+            check("命理面板（大运列 + 流年）出现", ok)
 
             year_before = n.get("ctl.mingli.year", {}).get("name")
             check("act ctl.mingli.year.next", lap.act("ctl.mingli.year.next"))

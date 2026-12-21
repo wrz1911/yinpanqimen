@@ -126,7 +126,8 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
    已按模型改成列式表格（见 §18）。
 7. **命理右栏格式化面板（B4，2026-12-21）**。第 76 轮 libqimen 新增 `MingLiPanel`
    （主表 / 大运·流年 / 流月 / 流日 / 流时，语义色/字号/链接/选中态/跨度）与
-   `build_mingli_panel`；`MingLiSource::panel` 已在 app 暴露；**前端待接渲染**。
+   `build_mingli_panel`；`MingLiSource::panel` 已在 app 暴露；**前端已在第 77 轮接上
+   五表渲染（见 §23），不再是待办**。
    不复用 Markdown 作为表格协议；libliui B-742 的公共轻量 Markdown 留给说明文本。
 8. **B 组其余决定记事**：B1 左栏线稿图标、B2 右栏页签 + 折叠箭头（我们的实现）、
    B4 配色按 Qt 口径、B5 顶部时间改下拉（A12 随之完成）、B6 主题保留我们的——均已在
@@ -544,7 +545,7 @@ A16）：
   运行级 `tone/size/bold/link`、单元格级 `blocks/selected/link/row_span/col_span`，以及
   `notes`；不依赖 Qt/颜色/像素，不使用 Markdown。
 - **app**：`MingLiSource::panel` / `QimenMingLiSource::panel`；`probe mingli` 输出
-  `panel_tables=5 panel_cells=205 panel_runs=372`。前端尚未按 panel 渲染。
+  `panel_tables=5 panel_cells=205 panel_runs=372`。前端第 77 轮已按 panel 渲染（见 §23）。
 - **libliui B-742**：轻量 Markdown 从 `examples/jing` 提升为公共
   `include/libliui/ui/markdown.hpp`，`libliui::ui::markdown::Options` 支持通用选项与可选
   代码复制链接；景随后在 B-743 直接使用公共头并删除 `examples/jing/markdown.hpp`
@@ -552,3 +553,37 @@ A16）：
   仍为轻量 Markdown。
 - **验证**：libqimen ctest 3 项（含 ABI 文档与面板单测）；app 构建 / probe mingli；
   libliui `jing.markdown` 与全量测试；公共 API 测试覆盖无应用链接及自定义复制链接。
+
+## 23. 第 77 轮完成（2026-12-21，前端接 B4 命理右栏面板 `MingLiPanel`）
+
+后端第 76 轮把命理右栏的数据组织成五张语义化富文本表（`MingLiPanel`：主表 / 大运·流年 /
+流月 / 流日 / 流时 + notes）。前端把右栏「命理」页改成按该模型渲染：
+
+- **状态**：`ViewState.mingli_panel`（`MingLiSource::panel`，随 `mingli_drill` 查询在
+  rebuild 里算；去掉 `mingli_table` / `mingli_table_scroll`）；`mingli_panel_scroll[5]`
+  按表种类（主 / 大运 / 流月 / 流日 / 流时）记横向滚动偏移，换盘 / 切盘型 /
+  恢复快照归零。
+- **渲染**（`src/scene.cpp::push_mingli_panel`）：tone→主题色（normal→text、
+  muted→text_dim、accent、gold→metal、五行→wood/fire/earth/metal/water、good→wood、
+  bad→danger、selected 的 normal/gold/muted→accent）；size→TextRole（large→heading、
+  body→label、small→caption、tiny→micro）；bold 无字重、row_span/col_span 当前全 1
+  未处理；主表（≤6 列）等宽网格铺满；密集表（>6 列）固定 36px 单元格，包在
+  `Kind::scroll` horizontal 里（`mingli.panel.scroll.<kind>`，滚轮在表上横向滚）；
+  notes 渲染在主表之后；表格单元格内文本可折行。
+- **交互 id**（沿用既有语义，测试与旧文档 id 保留）：主表 十神 / 纳音 / 神煞 →
+  `ctl.mingli.shi_shen.<at>` / `ctl.mingli.na_yin.<at>` / `ctl.mingli.shensha.<at>.<k>`；
+  大运 / 流年 / 流月 / 流日 / 流时 → `ctl.mingli.drill.pick.<kind>.<value>`（大运同值
+  重复格只首个可点；流年用单年参数 `year.<年>`）；其它术语链接（地势、大运干支十神）→
+  `ctl.mingli.panel.term.<t>.<r>.<c>.<b>.<k>`，dispatch 按面板 link 值依次试
+  `shi_shen:` / `na_yin:` / `shen_sha:` / `stage:` / `gan:` 前缀（stage 再试首字）打开
+  术语弹层。
+- **右栏结构**：命理卡片保留 姓名 / 性别 / 生肖 + 出生时间步进器 + 命理下钻步进器
+  （大运 / 流年 / 流月 / 流日 的 prev / next），旧的四柱块 / 胎元命宫身宫行 / 旺相司令行 /
+  起运说明 / 旧大运流年网格 / 旧流月流日流时网格都被 `MingLiPanel` 五表替换。
+  姓名 / 性别 → 工具栏 `ctl.gender` / `ctl.name` 照旧。
+- **验证**：`--selftest` 78 行 ok（27 项场景诊断，命理下钻三档尺寸 0 诊断）；
+  `lap_smoke` 77 项 PASS（`ctl.mingli.` 计数排除 `ctl.mingli.panel.`）；
+  `probe golden` 18 cases × 3 档 0 诊断（已按面板结构重写 golden）；`probe popups / mingli /
+  terms / history / xinpan` 通过；13 个 smoke（含 tls_history）全过；真实启动 LAP 截图
+  确认命理面板五表渲染、横向滚轮换列（指针下命中节点随滚动换列）。
+

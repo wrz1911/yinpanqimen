@@ -15,13 +15,14 @@
 B1/B2/B4/B5 已对齐、B6 保留我们的、B3 交后端）。剩下的待办都是后端 / 内容 / libliui
 的事，**前端侧已无纯前端缺口**（只有两个可选项，见 §6）。
 
-验证基线（第 71 轮实测）：
+验证基线（第 77 轮实测）：
 
 - `--selftest` **78 行 ok**（含 27 项场景诊断）
 - `scripts/lap_smoke.py` **77 项 PASS**
 - `probe golden` **18 cases × 3 档尺寸 0 诊断**；`probe popups` 通过
 - `persistence / settings / last_state / xinpan_persist / font_history /
-  remote_history / auth_history / async_history / atspi / lap_events` 全过
+  remote_history / auth_history / async_history / offline_outbox / single_instance /
+  tls_history / atspi / lap_events` 全过
 
 ## 1. 你要做的（按优先级）
 
@@ -59,6 +60,13 @@ B1/B2/B4/B5 已对齐、B6 保留我们的、B3 交后端）。剩下的待办�
 > `Scene::advance_to(now)` / `Engine::solve_animated`，前端帧内 solve 已改用自动时钟。
 > C1 在 KWin 实测：未最小化激活成功；最小化且无桌面启动 token 时不恢复（需合成器
 > activation token），仍列为限制。
+
+> **第 77 轮前端进展**：B4 命理右栏面板已按 `MingLiPanel` 渲染（五张语义表 + notes；
+> tone→主题色、size→TextRole、selected；密集表 36px 固定格 + 横向滚动
+> `mingli.panel.scroll.<kind>`）；交互 id 沿用既有 `ctl.mingli.*` 语义，其它术语链接
+> `ctl.mingli.panel.term.<t>.<r>.<c>.<b>.<k>`（dispatch 按值试 `shi_shen:`/`na_yin:`/
+> `shen_sha:`/`stage:`/`gan:` 前缀）；旧卡片拼接与 `mingli_table` 已移除；未使用
+> Markdown。`probe golden` 已按新结构重写（18 cases × 3 档 0 诊断）。
 
 ### P0 — B3：命理「大运 · 流年」列式表格模块（用户 2026-12-21 明确交后端）
 
@@ -101,7 +109,7 @@ struct MingLiTable {
 - 验收：`MingLiSource` 有 `table(...)`（或等价）；用现有测试风格给单测；在
   `MingLiTable` 里选中态与大运/流年选择一致（和 `MingLiQuery` 的 `dayun/year` 对齐）。
 
-### P0 — B4：命理右栏格式化面板（2026-12-21，已落后端，前端待接）
+### P0 — B4：命理右栏格式化面板（2026-12-21，已落后端，**前端第 77 轮已接**）
 
 Qt 版右栏「命理」页的 `MingLiView` 是五张带富文本格式的表；新前端不搬 Qt 控件，改为
 libqimen 出**语义化文档模型**，前端按当前主题映射样式并画成 xun 节点。
@@ -116,8 +124,9 @@ libqimen 出**语义化文档模型**，前端按当前主题映射样式并画�
 - libqimen 不输出 Qt 类型、RGB 或像素；前端负责字号、颜色、标签列比例与表格密度；
 - 应用侧已接 `MingLiSource::panel`，`probe mingli` 输出
   `panel_tables=5 panel_cells=205 panel_runs=372`（当前测试盘）；
-- **前端下一步**：右栏 `命理` 页用此模型替掉当前卡片式拼接，保留现有 `ctl.mingli.*`
-  选择语义；不要用 Markdown 代替表格；
+- **前端第 77 轮已接**：右栏 `命理` 页已按此模型替掉旧卡片式拼接（五表 + notes；
+  tone→主题色 / size→TextRole / selected；密集表横向滚动；交互沿用 `ctl.mingli.*`
+  选择语义，其它术语链接 `ctl.mingli.panel.term.<t>.<r>.<c>.<b>.<k>`）；未用 Markdown；
 - 公共 Markdown：libliui B-742 的 `libliui/ui/markdown.hpp` 可用于说明/帮助等普通文本，
   景已直接使用公共头，旧 `examples/jing/markdown.hpp` 已删除；当前 yinpanqimen 不依赖它。
 

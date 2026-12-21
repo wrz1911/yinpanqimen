@@ -1029,9 +1029,9 @@ int main(int argc, char **argv) {
             }
             chart = *fetched;
             fetched_key = key;
-            // 换盘 / 换命理出生时间：下钻选择回到自动，列式表回到最左。
+            // 换盘 / 换命理出生时间：下钻选择回到自动，面板密集表回到最左。
             view.mingli_drill = MingLiDrill{};
-            view.mingli_table_scroll = 0.0f;
+            view.mingli_panel_scroll.fill(0.0f);
             std::fprintf(stderr, "chart: %s %s %s\n", chart->solar_text.c_str(),
                          chart->ju_label().c_str(),
                          qimen::pan_type_display_name(chart->pan_type).data());
@@ -1078,15 +1078,15 @@ int main(int argc, char **argv) {
             } else {
                 view.mingli_drill_view.reset();
             }
-            auto tabled = mingli_source.table(*chart, query);
-            if (tabled) {
-                view.mingli_table = std::move(*tabled);
+            auto panelled = mingli_source.panel(*chart, query);
+            if (panelled) {
+                view.mingli_panel = std::move(*panelled);
             } else {
-                view.mingli_table.reset();
+                view.mingli_panel.reset();
             }
         } else {
             view.mingli_drill_view.reset();
-            view.mingli_table.reset();
+            view.mingli_panel.reset();
         }
         // 心盘坤 2 取局选项（XinPanSource；只在选中坤2宫出编辑草稿时需要）。
         if (view.xinpan && view.xinpan->palace == 2 && chart) {
@@ -1184,8 +1184,8 @@ int main(int argc, char **argv) {
                 if (drill_view) {
                     drilled.mingli_drill_view = std::move(*drill_view);
                 }
-                if (auto drill_table = mingli_source.table(*drill_chart, query)) {
-                    drilled.mingli_table = std::move(*drill_table);
+                if (auto drill_panel = mingli_source.panel(*drill_chart, query)) {
+                    drilled.mingli_panel = std::move(*drill_panel);
                 }
                 for (const auto &[width, height] :
                      {std::pair{1440.0f, 900.0f}, std::pair{1100.0f, 720.0f},
@@ -1393,7 +1393,7 @@ int main(int argc, char **argv) {
         view.about.reset();
         view.history_date_from.clear();
         view.history_date_to.clear();
-        view.mingli_table_scroll = 0.0f;
+        view.mingli_panel_scroll.fill(0.0f);
         view.hovered_id.clear();
         view.pressed_id.clear();
         view.anims.clear();
@@ -2357,7 +2357,7 @@ int main(int argc, char **argv) {
             view.side_scroll_target = 0.0f;
             view.side_tab.clear();
             view.side_collapsed.clear();
-            view.mingli_table_scroll = 0.0f;
+            view.mingli_panel_scroll.fill(0.0f);
             view.xinpan.reset();
             view.term.reset();
             rebuild();
@@ -3512,6 +3512,84 @@ int main(int argc, char **argv) {
                     }
                 }
             }
+        } else if (target.starts_with("ctl.mingli.panel.term.")) {
+            // MingLiPanel 的通用术语链接：按位置回查面板，再按值试术语键前缀。
+            if (view.mingli_panel) {
+                const std::string_view head = "ctl.mingli.panel.term.";
+                const std::string rest = target.substr(head.size());
+                int index[5] = {-1, -1, -1, -1, -1};
+                int count = 0;
+                std::size_t pos = 0;
+                while (count < 5) {
+                    const std::size_t dot = rest.find('.', pos);
+                    const std::string part = rest.substr(
+                        pos, dot == std::string::npos ? std::string::npos
+                                                      : dot - pos);
+                    index[count++] = std::atoi(part.c_str());
+                    if (dot == std::string::npos) {
+                        break;
+                    }
+                    pos = dot + 1;
+                }
+                const auto &tables = view.mingli_panel->tables;
+                if (count == 5 && index[0] >= 0 &&
+                    index[0] < static_cast<int>(tables.size())) {
+                    const auto &table = tables[static_cast<std::size_t>(index[0])];
+                    if (index[1] >= 0 &&
+                        index[1] < static_cast<int>(table.rows.size())) {
+                        const auto &row =
+                            table.rows[static_cast<std::size_t>(index[1])];
+                        if (index[2] >= 0 &&
+                            index[2] < static_cast<int>(row.size())) {
+                            const auto &cell =
+                                row[static_cast<std::size_t>(index[2])];
+                            std::string value;
+                            if (index[3] >= 0 &&
+                                index[3] < static_cast<int>(cell.blocks.size())) {
+                                const auto &block =
+                                    cell.blocks[static_cast<std::size_t>(index[3])];
+                                if (index[4] >= 0 &&
+                                    index[4] <
+                                        static_cast<int>(block.runs.size())) {
+                                    const auto &run =
+                                        block.runs[static_cast<std::size_t>(index[4])];
+                                    if (run.link &&
+                                        run.link->kind ==
+                                            qimen::analysis::MingLiLinkKind::term) {
+                                        value = run.link->value;
+                                    }
+                                }
+                            }
+                            if (!value.empty()) {
+                                bool shown = false;
+                                for (const std::string_view prefix :
+                                     {"shi_shen:", "na_yin:", "shen_sha:",
+                                      "stage:", "gan:"}) {
+                                    const std::string key =
+                                        std::string(prefix) + value;
+                                    if (terms.lookup(key)) {
+                                        sink(Intent{.kind =
+                                                        Intent::Kind::show_term,
+                                                    .target = key});
+                                        shown = true;
+                                        break;
+                                    }
+                                }
+                                if (!shown) {
+                                    const std::string short_key =
+                                        "stage:" +
+                                        std::string(qimen::utf8::first(value));
+                                    if (terms.lookup(short_key)) {
+                                        sink(Intent{.kind =
+                                                        Intent::Kind::show_term,
+                                                    .target = short_key});
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         } else if (target.starts_with("ctl.mingli.drill.pick.")) {
             sink(Intent{.kind = Intent::Kind::cycle_param,
                         .target = target,
@@ -4619,20 +4697,32 @@ int main(int argc, char **argv) {
             break;
         }
         case PointerEventType::scroll: {
-            // 命理列式表在指针下方时，滚轮横向滚动表格。
-            if (const xun::SolvedNode *table =
-                    xun::find_node(plan->root, "mingli.table")) {
-                if (px >= table->box.x && px < table->box.x + table->box.width &&
+            // 命理面板的密集表（大运·流年 / 流月 / 流日 / 流时）横向滚动：
+            // 滚轮在表上时调它自己的滚动偏移，否则才让右栏纵向滚。
+            bool panel_scrolled = false;
+            for (int kind = 0; kind < 5 && !panel_scrolled; ++kind) {
+                const xun::SolvedNode *table = xun::find_node(
+                    plan->root, "mingli.panel.scroll." + std::to_string(kind));
+                if (table == nullptr) {
+                    continue;
+                }
+                if (px >= table->box.x &&
+                    px < table->box.x + table->box.width &&
                     py >= table->box.y &&
                     py < table->box.y + table->box.height) {
                     const float maximum = std::max(
                         0.0f, table->scroll_extent_width - table->content.width);
-                    view.mingli_table_scroll = std::clamp(
-                        view.mingli_table_scroll + event.scroll_y, 0.0f,
-                        maximum);
-                    rebuild();
-                    break;
+                    const std::size_t index =
+                        static_cast<std::size_t>(std::clamp(kind, 0, 4));
+                    view.mingli_panel_scroll[index] = std::clamp(
+                        view.mingli_panel_scroll[index] + event.scroll_y,
+                        0.0f, maximum);
+                    panel_scrolled = true;
                 }
+            }
+            if (panel_scrolled) {
+                rebuild();
+                break;
             }
             const xun::SolvedNode *side = xun::find_node(plan->root, "side");
             const bool in_side = side != nullptr && px >= side->box.x &&

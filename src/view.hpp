@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include <qimen/analysis/mingli_table.h>
+#include <qimen/analysis/mingli_panel.h>
 #include <qimen/analysis/mingli_view.h>
 #include <qimen/engine/chart_data_factory.h>
 #include <qimen/engine/shanxiang.h>
@@ -152,8 +152,8 @@ struct ViewState {
 
     // 右栏滚动偏移（逻辑像素）。巽为风不接管滚动，偏移是显式输入。
     float side_scroll = 0.0f;
-    // 命理「大运 · 流年」列式表格的横向滚动偏移。
-    float mingli_table_scroll = 0.0f;
+    // 命理面板密集表（主=0 / 大运=1 / 流月=2 / 流日=3 / 流时=4）的横向滚动偏移。
+    std::array<float, 5> mingli_panel_scroll{};
     // 右栏滚动的目标值；side_scroll 每帧向它逼近（滚轮不再一步到位）。
     float side_scroll_target = 0.0f;
 
@@ -206,7 +206,7 @@ struct ViewState {
     // 命理下钻：选择值与 MingLiSource 算好的视图 / 列式表格（scene 只读）。
     MingLiDrill mingli_drill;
     std::optional<qimen::analysis::MingLiViewData> mingli_drill_view;
-    std::optional<qimen::analysis::MingLiTable> mingli_table;
+    std::optional<qimen::analysis::MingLiPanel> mingli_panel;
 
     // Mini 模式：按 mini_mode.hpp 的契约隐藏左栏与右栏。
     bool mini = false;

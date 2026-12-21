@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面与后端接口均已补齐（2026-12，第 76 轮：libqimen `MingLiPanel` 语义化命理面板模型；libliui B-742 公共轻量 Markdown；第 75 轮 C2/自动时钟/TLS/ASan）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [后端交接书](docs/BACKEND-HANDOFF.md)（背景见 [交接心得](docs/HANDOVER.md)）。
+**阶段：** 界面与后端接口均已补齐（2026-12，第 77 轮：右栏命理页按 libqimen `MingLiPanel` 五张语义表重画；后端第 76 轮面板模型 + 公共 Markdown、第 75 轮 C2 收尾/自动时钟/TLS/ASan、第 74 轮 libliui B-740 缓存修复）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [后端交接书](docs/BACKEND-HANDOFF.md)（背景见 [交接心得](docs/HANDOVER.md)）。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -240,7 +240,8 @@ struct Intent {
 | `ctl.mingli.shi_shen.<0\|1\|2\|3>` | 命理四柱十神（年份/月/日/时）→ `shi_shen:` 术语弹层 |
 | `ctl.mingli.na_yin.<0\|1\|2\|3\|taiyuan\|minggong\|shengong>` | 命理四柱/胎元/命宫/身宫纳音 → `na_yin:` 术语弹层 |
 | `ctl.mingli.shensha.<柱>.<k>` | 命理各柱神煞 → `shen_sha:` 术语弹层 |
-| `ctl.mingli.drill.pick.dayun.<n>` / `ctl.mingli.drill.pick.year.<列>.<年>` | 命理列式表：点大运列 / 点流年（同时定位大运列）；流月 / 流日 / 流时仍用 `pick.month/day/hour` |
+| `ctl.mingli.drill.pick.dayun.<n>` / `year.<年>` / `month.<solar_m>` / `day.<days 下标>` / `hour.<时支>` | 命理面板（`MingLiPanel`）上的大运 / 流年 / 流月 / 流日 / 流时链接；沿用既有选择语义（大运重复格只首个可点；十神 / 纳音 / 神煞沿用 `ctl.mingli.shi_shen/na_yin/shensha.*`） |
+| `ctl.mingli.panel.term.<t>.<r>.<c>.<b>.<k>` | 命理面板上的其它术语链接（地势、大运干支十神等）：dispatch 按面板 link 值试 `shi_shen:` / `na_yin:` / `shen_sha:` / `stage:` / `gan:` 前缀开术语弹层 |
 | `ctl.history.date.from` / `ctl.history.date.to` / `ctl.history.date.clear` | 历史弹层日期范围（YYYY-MM-DD，点后编辑，Enter 提交 / Esc 取消；清除日期过滤） |
 | `ctl.settings.about` / `ctl.about.close` | 设置里「关于」入口 / 关闭关于弹层（`about.*`） |
 | `board.palace.<1..9>` | 九宫（宫内符号是它的子节点） |
@@ -341,10 +342,14 @@ p90 2.2 ms（通道化前 3.1 / 3.8 ms）；静态帧 solve 0.4–0.5 ms；首�
 
 ## 已知限制
 
-- 命理「大运 · 流年」列式表（第 71 轮，B3）：后端 `MingLiTable`（列 = 小运 + 各步大运，
-  列内挂流年 / 年龄 / 十神 / 神煞）；前端在命理页签里按列块渲染（每列 86px 宽，
-  横向滚轮浏览，`mingli_table_scroll`），点列 / 流年复用 `ctl.mingli.drill.pick.*`；
-  旧的大运 / 流年网格已被替换，流月 / 流日 / 流时与下钻步进器保留。
+- 命理右栏面板（第 77 轮，B4）：后端 `MingLiPanel` 五张语义表（主表 / 大运·流年 / 流月 /
+  流日 / 流时 + notes）在命理页签渲染，替代旧卡片拼接与旧列式表。tone→主题色
+  （normal→text、muted→text_dim、accent→accent、gold→metal、五行→wood/fire/earth/
+  metal/water、good→wood、bad→danger；selected 的 normal/gold/muted→accent）；
+  size→TextRole（large→heading、body→label、small→caption、tiny→micro）；bold 无字重、
+  row_span/col_span 当前全 1 未处理。主表（≤6 列）等宽网格铺满；密集表（>6 列）固定
+  36px 单元格、横向滚动（`mingli.panel.scroll.<kind>`，滚轮在表上走横向滚动，换盘 /
+  切盘型 / 恢复快照归零）。下钻步进器保留；姓名 / 性别 / 生肖 / 出生时间控件保留。
 - 历史日期范围（第 71 轮，C2）：`HistoryListQuery.from/to`（含首尾，YYYY-MM-DD），
   本地与 HTTP 都支持；日期输入校验失败提示「日期格式应为 YYYY-MM-DD」且不改原值。
 

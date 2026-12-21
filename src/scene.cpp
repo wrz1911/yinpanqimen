@@ -1308,96 +1308,321 @@ Node make_drill_grid(const std::string &id, int columns,
     return grid;
 }
 
-// 命理「大运 · 流年」列式表格：列 = 小运 + 各步大运，列内挂流年（年 / 干支 /
-// 年龄 / 十神 / 神煞）；横向滚动（滚轮在表上走 mingli_table_scroll）。点大运列
-// 与流年节点复用 ctl.mingli.drill.pick.* 目标。
-void push_mingli_table(const ViewState &view, std::vector<Node> &content) {
-    const std::string id = "mingli.table";
-    content.push_back(make_text(id + ".title", "大运 · 流年", "ypq.label"));
-    const qimen::analysis::MingLiTable *table =
-        view.mingli_table ? &*view.mingli_table : nullptr;
-    if (table == nullptr || table->columns.empty()) {
-        content.push_back(
-            make_text(id + ".empty", "（后端未给出列式表）", "ypq.label"));
+// ── 命理右栏格式化面板（MingLiPanel）：语义运行 → 主题色 / TextRole / 交互 ──
+ui::ThemeColor mingli_panel_tone(qimen::analysis::MingLiTone tone,
+                                 bool selected) {
+    using Tone = qimen::analysis::MingLiTone;
+    switch (tone) {
+        case Tone::muted:
+            return selected ? ui::ThemeColor::accent
+                            : ui::ThemeColor::text_dim;
+        case Tone::accent:
+            return ui::ThemeColor::accent;
+        case Tone::gold:
+            return selected ? ui::ThemeColor::accent : ui::ThemeColor::metal;
+        case Tone::wood:
+            return ui::ThemeColor::wood;
+        case Tone::fire:
+            return ui::ThemeColor::fire;
+        case Tone::earth:
+            return ui::ThemeColor::earth;
+        case Tone::metal:
+            return ui::ThemeColor::metal;
+        case Tone::water:
+            return ui::ThemeColor::water;
+        case Tone::good:
+            return ui::ThemeColor::wood;
+        case Tone::bad:
+            return ui::ThemeColor::danger;
+        case Tone::normal:
+        default:
+            return selected ? ui::ThemeColor::accent : ui::ThemeColor::text;
+    }
+}
+
+ui::TextRole mingli_panel_role(qimen::analysis::MingLiTextSize size) {
+    using Size = qimen::analysis::MingLiTextSize;
+    switch (size) {
+        case Size::large:
+            return ui::TextRole::heading;
+        case Size::small:
+            return ui::TextRole::caption;
+        case Size::tiny:
+            return ui::TextRole::micro;
+        case Size::body:
+        default:
+            // 侧栏窄：正文用 label（13px），四字神煞才放得进主表列宽。
+            return ui::TextRole::label;
+    }
+}
+
+int mingli_panel_kind_index(qimen::analysis::MingLiPanelTableKind kind) {
+    using Kind = qimen::analysis::MingLiPanelTableKind;
+    switch (kind) {
+        case Kind::main:
+            return 0;
+        case Kind::dayun:
+            return 1;
+        case Kind::month:
+            return 2;
+        case Kind::day:
+            return 3;
+        case Kind::hour:
+            return 4;
+    }
+    return 0;
+}
+
+std::string mingli_panel_cell_target(
+    const qimen::analysis::MingLiLink &link) {
+    using Kind = qimen::analysis::MingLiLinkKind;
+    switch (link.kind) {
+        case Kind::dayun:
+            return "ctl.mingli.drill.pick.dayun." + link.value;
+        case Kind::year:
+            return "ctl.mingli.drill.pick.year." + link.value;
+        case Kind::month:
+            return "ctl.mingli.drill.pick.month." + link.value;
+        case Kind::day:
+            return "ctl.mingli.drill.pick.day." + link.value;
+        case Kind::hour:
+            return "ctl.mingli.drill.pick.hour." + link.value;
+        case Kind::term:
+            break;
+    }
+    return {};
+}
+
+Node mingli_panel_text(
+    const std::string &id,
+    const std::vector<qimen::analysis::MingLiPanelRun> &runs,
+    qimen::analysis::MingLiTextSize base_size, bool selected, bool wrap) {
+    Node node = make_node(id, Kind::text);
+    node.style.text_role = mingli_panel_role(base_size);
+    node.style.text_color = ui::ThemeColor::text;
+    if (wrap) {
+        fill_width(node);
+    }
+    // 字重没有单独通道：bold 用 tone / selected 的颜色表达（libliui 无粗体字重）。
+    for (const qimen::analysis::MingLiPanelRun &run : runs) {
+        if (run.text.empty()) {
+            continue;
+        }
+        node.spans.push_back(xun::TextSpan{
+            .text = run.text,
+            .text_color = mingli_panel_tone(run.tone, selected),
+            .text_role = mingli_panel_role(run.size)});
+    }
+    return node;
+}
+
+// 命理页五张表：主表（≤6 列）按等宽网格铺满；密集表（>6 列）固定单元格
+// 宽度并在横向滚动里（滚轮在表上走 mingli_panel_scroll）。
+// 交互 id：主表 十神 / 纳音 / 神煞 与大运 / 流年 / 流月 / 流日 / 流时 沿用既有
+// ctl.mingli.* 选择语义；其它术语链接用 ctl.mingli.panel.term.<t>.<r>.<c>.<b>.<k>。
+void push_mingli_panel(const ViewState &view, std::vector<Node> &content) {
+    const qimen::analysis::MingLiPanel *panel =
+        view.mingli_panel ? &*view.mingli_panel : nullptr;
+    if (panel == nullptr || panel->tables.empty()) {
+        content.push_back(make_text("mingli.panel.empty",
+                                    "（后端未给出命理面板）", "ypq.label"));
         return;
     }
-    Node scroller = make_node(id, Kind::scroll);
-    fill_width(scroller);
-    scroller.layout.height = SizeSpec::hug();
-    scroller.layout.scroll_axis = xun::ScrollAxis::horizontal;
-    scroller.layout.scroll_x = view.mingli_table_scroll;
-    gap_px(scroller, 8.0f);
-    for (const qimen::analysis::MingLiTableColumn &column : table->columns) {
-        const std::string cid = id + ".col." + std::to_string(column.column);
-        Node cell = make_node(cid, Kind::column);
-        cell.layout.width = SizeSpec::fixed(Length::px(86.0f));
-        cell.layout.height = SizeSpec::hug();
-        gap_px(cell, 3.0f);
-        Node head = make_text(
-            "ctl.mingli.drill.pick.dayun." + std::to_string(column.column),
-            column.column == 0 ? std::string("小运")
-                               : "第 " + std::to_string(column.column) +
-                                     " 步",
-            column.selected ? "ypq.value.accent" : "ypq.value");
-        single_line(head);
-        push(cell, std::move(head));
-        if (column.start_year > 0) {
-            std::string sub = std::to_string(column.start_year);
-            if (!column.gan_zhi.empty()) {
-                sub += " " + column.gan_zhi;
-            }
-            if (!column.ten_god.empty()) {
-                sub += " " + column.ten_god;
-            }
-            Node line = make_text(cid + ".sub", sub, "ypq.label");
-            single_line(line);
-            push(cell, std::move(line));
+    std::set<std::string> used_targets;
+    bool notes_shown = false;
+    for (std::size_t ti = 0; ti < panel->tables.size(); ++ti) {
+        const qimen::analysis::MingLiPanelTable &table =
+            panel->tables[ti];
+        const std::string tid =
+            "mingli.panel.table." + std::to_string(ti);
+        if (!table.caption.empty()) {
+            content.push_back(
+                make_text(tid + ".caption", table.caption, "ypq.label"));
         }
-        if (column.start_age > 0) {
-            Node ages = make_text(cid + ".ages",
-                                  std::to_string(column.start_age) + "–" +
-                                      std::to_string(column.end_age) + " 岁",
-                                  "ypq.label");
-            single_line(ages);
-            push(cell, std::move(ages));
+        const int columns = std::max(1, table.columns);
+        const bool dense = columns > 6;
+        Node grid = make_node(tid, Kind::grid);
+        grid.layout.columns = columns;
+        gap_px(grid, dense ? 2.0f : 4.0f);
+        grid.layout.height = SizeSpec::hug();
+        if (dense) {
+            grid.layout.width = SizeSpec::hug();
+        } else {
+            fill_width(grid);
         }
-        for (const qimen::analysis::MingLiTableYear &year : column.years) {
-            Node row = make_text(
-                "ctl.mingli.drill.pick.year." +
-                    std::to_string(column.column) + "." +
-                    std::to_string(year.year),
-                std::to_string(year.year) + " " + year.gan_zhi,
-                year.selected ? "ypq.value.accent" : "ypq.value");
-            single_line(row);
-            push(cell, std::move(row));
-            std::string meta = std::to_string(year.age) + " 岁";
-            if (!year.ten_god.empty()) {
-                meta += " " + year.ten_god;
-            }
-            Node meta_node = make_text(
-                cid + ".year." + std::to_string(year.year) + ".meta", meta,
-                "ypq.label");
-            single_line(meta_node);
-            push(cell, std::move(meta_node));
-            if (!year.shen_sha.empty()) {
-                std::string names;
-                for (const auto &[name, nature] : year.shen_sha) {
-                    (void)nature;
-                    if (!names.empty()) {
-                        names += "、";
+        for (std::size_t r = 0; r < table.rows.size(); ++r) {
+            const std::vector<qimen::analysis::MingLiPanelCell> &row =
+                table.rows[r];
+            std::string row_label;
+            if (table.label_column && !row.empty() &&
+                !row[0].blocks.empty()) {
+                for (const auto &label_block : row[0].blocks) {
+                    for (const auto &run : label_block.runs) {
+                        row_label += run.text;
                     }
-                    names += name;
                 }
-                Node sha = make_text(
-                    cid + ".year." + std::to_string(year.year) + ".sha",
-                    names, "ypq.label");
-                fill_width(sha);
-                push(cell, std::move(sha));
+            }
+            for (int c = 0; c < columns; ++c) {
+                const qimen::analysis::MingLiPanelCell *cell =
+                    c < static_cast<int>(row.size())
+                        ? &row[static_cast<std::size_t>(c)]
+                        : nullptr;
+                const std::string cid = tid + ".cell." +
+                                        std::to_string(r) + "." +
+                                        std::to_string(c);
+                Node cell_node = make_node(cid, Kind::column);
+                cell_node.layout.height = SizeSpec::hug();
+                gap_px(cell_node, 2.0f);
+                if (dense) {
+                    cell_node.layout.width =
+                        SizeSpec::fixed(Length::px(36.0f));
+                } else {
+                    fill_width(cell_node);
+                }
+                if (cell == nullptr) {
+                    push(grid, std::move(cell_node));
+                    continue;
+                }
+                const bool selected = cell->selected;
+                std::string cell_target;
+                if (cell->link) {
+                    cell_target =
+                        mingli_panel_cell_target(*cell->link);
+                    if (!cell_target.empty() &&
+                        !used_targets.insert(cell_target).second) {
+                        // 同一目标在表里出现多次（如小运的年龄行）只留第一个可点。
+                        cell_target.clear();
+                    }
+                }
+                std::size_t block_index = 0;
+                for (const qimen::analysis::MingLiPanelBlock &block :
+                     cell->blocks) {
+                    const std::string bid =
+                        cid + ".b" + std::to_string(block_index);
+                    if (!cell_target.empty()) {
+                        std::string id = cell_target;
+                        if (block_index == 1) {
+                            id += ".value";
+                        } else if (block_index == 2) {
+                            id += ".label";
+                        } else if (block_index > 2) {
+                            id = bid; // 不该出现；避免重复 id
+                        }
+                        push(cell_node,
+                             mingli_panel_text(id, block.runs,
+                                               table.base_size, selected,
+                                               true));
+                        ++block_index;
+                        continue;
+                    }
+                    std::size_t linked = 0;
+                    std::size_t linked_at = 0;
+                    for (std::size_t k = 0; k < block.runs.size(); ++k) {
+                        if (block.runs[k].link) {
+                            ++linked;
+                            linked_at = k;
+                        }
+                    }
+                    if (linked == 0) {
+                        push(cell_node,
+                             mingli_panel_text(bid, block.runs,
+                                               table.base_size, selected,
+                                               true));
+                    } else if (linked == 1) {
+                        const qimen::analysis::MingLiPanelRun &run =
+                            block.runs[linked_at];
+                        std::string id;
+                        if (table.kind ==
+                                qimen::analysis::MingLiPanelTableKind::main &&
+                            c >= 1) {
+                            if (row_label == "十神") {
+                                id = "ctl.mingli.shi_shen." +
+                                     std::to_string(c - 1);
+                            } else if (row_label == "纳音") {
+                                id = "ctl.mingli.na_yin." +
+                                     std::to_string(c - 1);
+                            } else if (row_label == "神煞") {
+                                id = "ctl.mingli.shensha." +
+                                     std::to_string(c - 1) + "." +
+                                     std::to_string(block_index);
+                            }
+                        }
+                        if (id.empty()) {
+                            id = "ctl.mingli.panel.term." +
+                                 std::to_string(ti) + "." +
+                                 std::to_string(r) + "." +
+                                 std::to_string(c) + "." +
+                                 std::to_string(block_index) + "." +
+                                 std::to_string(linked_at);
+                        }
+                        (void)run;
+                        push(cell_node,
+                             mingli_panel_text(id, block.runs,
+                                               table.base_size, selected,
+                                               true));
+                    } else {
+                        Node row_node =
+                            make_node(bid + ".runs", Kind::row);
+                        row_node.layout.height = SizeSpec::hug();
+                        gap_px(row_node, 0.0f);
+                        for (std::size_t k = 0; k < block.runs.size(); ++k) {
+                            const qimen::analysis::MingLiPanelRun &run =
+                                block.runs[k];
+                            std::string id;
+                            if (run.link) {
+                                id = "ctl.mingli.panel.term." +
+                                     std::to_string(ti) + "." +
+                                     std::to_string(r) + "." +
+                                     std::to_string(c) + "." +
+                                     std::to_string(block_index) + "." +
+                                     std::to_string(k);
+                            } else {
+                                id = bid + ".r" + std::to_string(k);
+                            }
+                            std::vector<qimen::analysis::MingLiPanelRun> one{
+                                run};
+                            push(row_node,
+                                 mingli_panel_text(id, one, table.base_size,
+                                                   selected, false));
+                        }
+                        push(cell_node, std::move(row_node));
+                    }
+                    ++block_index;
+                }
+                push(grid, std::move(cell_node));
             }
         }
-        push(scroller, std::move(cell));
+        if (dense) {
+            const int kind_index = mingli_panel_kind_index(table.kind);
+            Node scroller = make_node(
+                "mingli.panel.scroll." + std::to_string(kind_index),
+                Kind::scroll);
+            fill_width(scroller);
+            scroller.layout.height = SizeSpec::hug();
+            scroller.layout.scroll_axis = xun::ScrollAxis::horizontal;
+            scroller.layout.scroll_x =
+                view.mingli_panel_scroll[static_cast<std::size_t>(
+                    kind_index)];
+            gap_px(scroller, 0.0f);
+            push(scroller, std::move(grid));
+            content.push_back(std::move(scroller));
+        } else {
+            content.push_back(std::move(grid));
+        }
+        if (ti == 0 && !notes_shown) {
+            notes_shown = true;
+            for (std::size_t n = 0; n < panel->notes.size(); ++n) {
+                if (panel->notes[n].empty()) {
+                    continue;
+                }
+                Node note = make_text(
+                    "mingli.panel.note." + std::to_string(n),
+                    panel->notes[n], "ypq.label");
+                fill_width(note);
+                content.push_back(std::move(note));
+            }
+        }
     }
-    content.push_back(std::move(scroller));
 }
 
 void push_mingli_drill(const ViewState &view, std::vector<Node> &content) {
@@ -1441,72 +1666,8 @@ void push_mingli_drill(const ViewState &view, std::vector<Node> &content) {
                                     "ypq.label"));
         return;
     }
-    if (!data->qi_yun_note.empty()) {
-        Node note = make_text(id + ".qiyun", data->qi_yun_note, "ypq.label");
-        fill_width(note);
-        content.push_back(std::move(note));
-    }
-
-    push_mingli_table(view, content);
-
-    if (data->month) {
-        content.push_back(make_text(id + ".month.title", "流月", "ypq.label"));
-        std::vector<DrillCell> month_cells;
-        for (const qimen::LiuYueItem &item : data->month->months) {
-            const std::string month =
-                (item.solar_m < 10 ? "0" : "") +
-                std::to_string(item.solar_m);
-            std::string label = month + " " + item.gz;
-            if (!item.jie.empty()) {
-                label += " " + item.jie;
-                if (item.jie_m > 0 && item.jie_d > 0) {
-                    label += " " + std::to_string(item.jie_m) + "/" +
-                             std::to_string(item.jie_d);
-                }
-            }
-            month_cells.push_back(DrillCell{
-                label,
-                item.solar_m == data->month->selected_month &&
-                    data->month->selected_month > 0,
-                "ctl.mingli.drill.pick.month." + std::to_string(item.solar_m)});
-        }
-        if (!month_cells.empty()) {
-            content.push_back(
-                make_drill_grid(id + ".months", 2, month_cells));
-        }
-    }
-    if (data->day) {
-        content.push_back(make_text(id + ".day.title", "流日", "ypq.label"));
-        std::vector<DrillCell> day_cells;
-        for (std::size_t at = 0; at < data->day->days.size(); ++at) {
-            const qimen::LiuRiItem &item = data->day->days[at];
-            const bool selected =
-                static_cast<int>(at) == data->day->selected_day_index;
-            day_cells.push_back(DrillCell{
-                std::to_string(item.m) + "/" + std::to_string(item.d) + " " +
-                    item.gz,
-                selected,
-                "ctl.mingli.drill.pick.day." + std::to_string(at)});
-        }
-        if (!day_cells.empty()) {
-            content.push_back(make_drill_grid(id + ".days", 4, day_cells));
-        }
-    }
-    if (data->hour) {
-        content.push_back(make_text(id + ".hour.title", "流时", "ypq.label"));
-        std::vector<DrillCell> hour_cells;
-        for (const qimen::LiuShiItem &item : data->hour->hours) {
-            const std::string hour =
-                (item.hour < 10 ? "0" : "") + std::to_string(item.hour);
-            hour_cells.push_back(DrillCell{
-                hour + " " + item.gz,
-                item.hour == data->hour->selected_hour,
-                "ctl.mingli.drill.pick.hour." + std::to_string(item.hour)});
-        }
-        if (!hour_cells.empty()) {
-            content.push_back(make_drill_grid(id + ".hours", 4, hour_cells));
-        }
-    }
+    // 右栏命理页的面板模型（主表 / 大运·流年 / 流月 / 流日 / 流时 + 说明）。
+    push_mingli_panel(view, content);
 }
 
 Node make_detail_card(const ViewState &view, const qimen::ChartData &chart) {
@@ -1719,77 +1880,6 @@ Node make_pan_card(const ViewState &view, const qimen::ChartData &chart) {
             content.push_back(info_row(id + ".gender", "性别", ming.gender));
             content.push_back(info_row(id + ".zodiac", "生肖", ming.zodiac));
 
-            // 四柱：每柱标题行（柱 + 十神 chip + 纳音 chip）、明细文本、神煞 chips
-            // （十神 / 纳音 / 神煞点开术语弹层）。
-            static constexpr std::array<const char *, 4> pillar_names{
-                "年", "月", "日", "时"};
-            Node pillars = make_node(id + ".pillars", Kind::column);
-            fill_width(pillars);
-            pillars.layout.height = SizeSpec::hug();
-            gap_px(pillars, 8.0f);
-            for (std::size_t at = 0; at < pillar_names.size(); ++at) {
-                const std::string pid = id + ".pillar." + std::to_string(at);
-                Node block = make_node(pid, Kind::column);
-                fill_width(block);
-                block.layout.height = SizeSpec::hug();
-                gap_px(block, 3.0f);
-                Node head = make_node(pid + ".head", Kind::row);
-                fill_width(head);
-                head.layout.height = SizeSpec::hug();
-                head.layout.align_y = Align::center;
-                gap_px(head, 6.0f);
-                Node label = make_text(
-                    pid + ".name",
-                    std::string(pillar_names[at]) + " " +
-                        (at < chart.pillars.size() ? chart.pillars[at]
-                                                   : std::string()),
-                    "ypq.value");
-                push(head, std::move(label));
-                if (!ming.ten_gods[at].empty()) {
-                    push(head, make_chip(view,
-                                         "ctl.mingli.shi_shen." +
-                                             std::to_string(at),
-                                         ming.ten_gods[at], 5.0f));
-                }
-                if (!ming.na_yin[at].empty()) {
-                    push(head, make_chip(view,
-                                         "ctl.mingli.na_yin." +
-                                             std::to_string(at),
-                                         ming.na_yin[at], 5.0f));
-                }
-                push(block, std::move(head));
-                const std::string detail_text =
-                    join({ming.hidden_stems[at], ming.stage[at],
-                          ming.self_sit[at], ming.kong[at]},
-                         " ");
-                if (!detail_text.empty()) {
-                    Node detail =
-                        make_text(pid + ".detail", detail_text, "ypq.label");
-                    fill_width(detail);
-                    push(block, std::move(detail));
-                }
-                if (!ming.pillar_shen_sha[at].empty()) {
-                    Node shensha = make_node(pid + ".shensha", Kind::grid);
-                    fill_width(shensha);
-                    shensha.layout.height = SizeSpec::hug();
-                    shensha.layout.columns = 3;
-                    gap_px(shensha, 4.0f);
-                    for (std::size_t k = 0;
-                         k < ming.pillar_shen_sha[at].size(); ++k) {
-                        push(shensha,
-                             make_chip(view,
-                                       "ctl.mingli.shensha." +
-                                           std::to_string(at) + "." +
-                                           std::to_string(k),
-                                       ming.pillar_shen_sha[at][k].first,
-                                       4.0f));
-                    }
-                    push(block, std::move(shensha));
-                }
-                push(pillars, std::move(block));
-            }
-            content.push_back(std::move(pillars));
-
             // 出生时间：两行紧凑步进器。
             content.push_back(
                 make_text(id + ".birth.title", "出生时间", "ypq.section"));
@@ -1823,88 +1913,6 @@ Node make_pan_card(const ViewState &view, const qimen::ChartData &chart) {
                                              two(birth.minute), 22.0f));
             content.push_back(std::move(clock));
 
-            const auto na_yin_row = [&](const std::string &key,
-                                        const std::string &label_text,
-                                        const std::string &value,
-                                        const std::string &na_yin) {
-                Node row = make_node(id + "." + key, Kind::row);
-                fill_width(row);
-                row.layout.height = SizeSpec::hug();
-                row.layout.align_y = Align::center;
-                gap_px(row, 8.0f);
-                Node caption = make_text(id + "." + key + ".label",
-                                         label_text, "ypq.label");
-                caption.layout.width = SizeSpec::fixed(Length::px(34.0f));
-                push(row, std::move(caption));
-                push(row, make_text(id + "." + key + ".value", value,
-                                    "ypq.value"));
-                if (!na_yin.empty()) {
-                    push(row, make_chip(view, "ctl.mingli.na_yin." + key,
-                                        na_yin, 4.0f));
-                }
-                content.push_back(std::move(row));
-            };
-            na_yin_row("taiyuan", "胎元", ming.tai_yuan,
-                       ming.tai_yuan_na_yin);
-            na_yin_row("minggong", "命宫", ming.ming_gong,
-                       ming.ming_gong_na_yin);
-            na_yin_row("shengong", "身宫", ming.shen_gong,
-                       ming.shen_gong_na_yin);
-            content.push_back(info_row(
-                id + ".wangxiang", "旺相", ming.wang_xiang));
-            if (!ming.si_ling.empty()) {
-                content.push_back(
-                    info_row(id + ".siling", "司令", ming.si_ling));
-            }
-            if (!ming.qi_yun_desc.empty()) {
-                Node qi = make_text(id + ".qiyun", ming.qi_yun_desc, "ypq.label");
-                fill_width(qi);
-                content.push_back(std::move(qi));
-            }
-
-            // 大运：起始年 / 干支 / 十神。
-            if (!ming.da_yun.empty()) {
-                content.push_back(
-                    make_text(id + ".dayun.title", "大运", "ypq.section"));
-                Node dayun = make_node(id + ".dayun", Kind::grid);
-                fill_width(dayun);
-                dayun.layout.height = SizeSpec::hug();
-                dayun.layout.columns = 3;
-                gap_px(dayun, 4.0f);
-                for (std::size_t at = 0; at < ming.da_yun.size(); ++at) {
-                    const qimen::DaYunItem &item = ming.da_yun[at];
-                    Node cell = make_text(
-                        id + ".dayun." + std::to_string(at),
-                        std::to_string(item.start_year) + " " + item.gan_zhi +
-                            " " + item.ten_god,
-                        "ypq.value");
-                    single_line(cell);
-                    push(dayun, std::move(cell));
-                }
-                content.push_back(std::move(dayun));
-            }
-            // 流年：前 12 个。
-            if (!ming.liu_nian.empty()) {
-                content.push_back(
-                    make_text(id + ".liunian.title", "流年", "ypq.section"));
-                Node liunian = make_node(id + ".liunian", Kind::grid);
-                fill_width(liunian);
-                liunian.layout.height = SizeSpec::hug();
-                liunian.layout.columns = 3;
-                gap_px(liunian, 4.0f);
-                const std::size_t count =
-                    std::min<std::size_t>(ming.liu_nian.size(), 12);
-                for (std::size_t at = 0; at < count; ++at) {
-                    const qimen::LiuNianItem &item = ming.liu_nian[at];
-                    Node cell = make_text(
-                        id + ".liunian." + std::to_string(at),
-                        std::to_string(item.year) + " " + item.gan_zhi,
-                        "ypq.value");
-                    single_line(cell);
-                    push(liunian, std::move(cell));
-                }
-                content.push_back(std::move(liunian));
-            }
             push_mingli_drill(view, content);
         }
         break;

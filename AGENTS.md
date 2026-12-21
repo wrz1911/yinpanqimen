@@ -264,6 +264,27 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   indent/after/body role+color/code copy link/label。轻量 Markdown 仍不支持斜体/HTML/
   引用式链接/转义。
 
+## 第 77 轮（前端接 B4 命理右栏面板 MingLiPanel）
+
+- 状态：`ViewState.mingli_panel`（`MingLiSource::panel`，rebuild 里随下钻查询算）；
+  `std::array<float,5> mingli_panel_scroll` 按表种类（主=0 / 大运=1 / 流月=2 / 流日=3 /
+  流时=4）记横向滚动；去掉 `mingli_table` / `mingli_table_scroll` / `push_mingli_table`。
+- 渲染：`push_mingli_panel`（src/scene.cpp）：tone→主题色（gold→metal、good→wood、
+  bad→danger、selected 的 normal/gold/muted→accent）；size→TextRole（large→heading、
+  body→label（13px，四字神煞才放得进主表列宽）、small→caption、tiny→micro）；bold 无
+  字重不单独表达；row_span/col_span 当前全 1 未处理；≤6 列等宽网格铺满，>6 列固定
+  36px 单元格 + `Kind::scroll` horizontal（`mingli.panel.scroll.<kind>`，滚轮在表上横向
+  滚，否则右栏纵向滚）；notes 在主表之后；文本可在单元格内折行。
+- 交互 id：主表十神/纳音/神煞沿用 `ctl.mingli.shi_shen/na_yin/shensha.*`；大运/流年/
+  流月/流日/流时沿用 `ctl.mingli.drill.pick.<kind>.<value>`（大运同值重复格只首个可点；
+  流年用单年 `year.<年>`）；其它术语链接 `ctl.mingli.panel.term.<t>.<r>.<c>.<b>.<k>`，
+  dispatch 按 link 值依次试 `shi_shen:`/`na_yin:`/`shen_sha:`/`stage:`/`gan:`（stage 再试
+  首字）。lap_smoke 的 `ctl.mingli.` 计数要排除 `ctl.mingli.panel.`。
+- 右栏结构：保留 姓名/性别/生肖 + 出生时间步进器 + 下钻步进器；旧四柱/胎元/旺相/起运/
+  旧大运流年/旧流月流日流时网格全删，由五表替换。
+- 验证：selftest 78 行（27 诊断）；lap_smoke 77 项；probe golden 18 cases（重写）；
+  popups/mingli/terms/history/xinpan；13 个 smoke（含 tls_history）。
+
 ## 本项目踩过的坑
 
 1. ~~**`board.marks` 挡住命中**~~（已修，B-703）：盘外暗干 / 驿马 leaf 覆盖整个
