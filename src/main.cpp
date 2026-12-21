@@ -4594,6 +4594,64 @@ int main(int argc, char **argv) {
         }
     };
 
+    // CSD 窗口的 8px 缩放带：libliui 的 pointer 事件坐标相对内容区，
+    // 边缘带会落在 [−8, 0) / (width, width+8] 等位置。命中后由合成器
+    // 执行 xdg_toplevel.resize（连续 configure），不手动 set_size。
+    const auto resize_edges_at = [&view](float x, float y) -> std::uint32_t {
+        if (!view.csd || view.maximized || view.tiled || view.fullscreen ||
+            view.viewport_width <= 0.0f || view.viewport_height <= 0.0f) {
+            return 0;
+        }
+        std::uint32_t edges = 0;
+        if (x < 0.0f) {
+            edges |= LIBLIUI_CORE_WINDOW_RESIZE_EDGE_LEFT;
+        } else if (x >= view.viewport_width) {
+            edges |= LIBLIUI_CORE_WINDOW_RESIZE_EDGE_RIGHT;
+        }
+        if (y < 0.0f) {
+            edges |= LIBLIUI_CORE_WINDOW_RESIZE_EDGE_TOP;
+        } else if (y >= view.viewport_height) {
+            edges |= LIBLIUI_CORE_WINDOW_RESIZE_EDGE_BOTTOM;
+        }
+        return edges;
+    };
+    const auto resize_cursor_for = [](std::uint32_t edges) {
+        using libliui::core::Cursor;
+        const bool top =
+            (edges & LIBLIUI_CORE_WINDOW_RESIZE_EDGE_TOP) != 0;
+        const bool bottom =
+            (edges & LIBLIUI_CORE_WINDOW_RESIZE_EDGE_BOTTOM) != 0;
+        const bool left =
+            (edges & LIBLIUI_CORE_WINDOW_RESIZE_EDGE_LEFT) != 0;
+        const bool right =
+            (edges & LIBLIUI_CORE_WINDOW_RESIZE_EDGE_RIGHT) != 0;
+        if (top && left) {
+            return Cursor::nw_resize;
+        }
+        if (top && right) {
+            return Cursor::ne_resize;
+        }
+        if (bottom && left) {
+            return Cursor::sw_resize;
+        }
+        if (bottom && right) {
+            return Cursor::se_resize;
+        }
+        if (top) {
+            return Cursor::n_resize;
+        }
+        if (bottom) {
+            return Cursor::s_resize;
+        }
+        if (left) {
+            return Cursor::w_resize;
+        }
+        if (right) {
+            return Cursor::e_resize;
+        }
+        return Cursor::arrow;
+    };
+
     callbacks.pointer = [&](const PointerEvent &event) {
         if (!plan) {
             return;
@@ -4665,6 +4723,17 @@ int main(int argc, char **argv) {
         }
         const float px = event.x;
         const float py = event.y;
+        const std::uint32_t resize_edges = resize_edges_at(px, py);
+        if (resize_edges != 0 &&
+            event.type == PointerEventType::move && window) {
+            (void)window->set_cursor(resize_cursor_for(resize_edges));
+            return;
+        }
+        if (resize_edges != 0 && event.type == PointerEventType::press &&
+            event.button == PointerButton::left && window) {
+            (void)window->resize(resize_edges);
+            return;
+        }
         const xun::HitResult hit = engine->hit_test(*plan, px, py);
         std::string target = interactive_id(hit.hit ? hit.node : "");
         if (std::getenv("YPQ_DEBUG") != nullptr) {
