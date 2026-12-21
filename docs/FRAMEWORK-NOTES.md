@@ -114,18 +114,18 @@
 | 缺口 | 说明 |
 |---|---|
 | 年 / 月 / 日 / 时 / 分下拉 | 目前只有 ‹ › 步进器与"此刻" |
-| 寄宫第二字编辑 | 心盘编辑器只编第一字 |
 | 字号自适应（`shrink_text`） | `Style::text_scale` 已在紧凑布局里用（两字干 0.9）；`Layout::shrink_text` 仍未接，最小尺寸仍是 1024×680 |
-| Mini 模式 | 界面未画，画完再接后端（设置面板已在第 51 轮画完并接入主题与字体选择） |
-| ui 控件 | 只接了 `button` / `chip` 两个（四个功能按钮已统一为 ui chip），其余仍走 Scene 风格 |
-| headless 布局回归 | golden JSON（固定 Scene + viewport → box / 诊断），不开窗口就能回归 |
-| LAP 宿主侧 | host-only 静态信息与事件订阅已在第 46 轮接入 |
+| ui 控件 | 只接了 `button` / `chip` 两个（功能按钮统一为 ui chip），其余仍走 Scene 风格 |
+| Mini 的入口补充 | 右键菜单 / 命令入口未加；真实鼠标双击与合成器约束的手测未做 |
 
 **已经做了（只列，不再算缺口）**：六种盘型与九宫、顶部信息区、盘外带、术语释义与
-宫位详解、心盘布盘编辑器、三宫通气、长生注音、天门地户 / 玄女 / 神将外圈、金口诀、
-山向副盘、移星换斗、命理与穿壬右栏及参数、玄女说明、盘面工具列、主题（浅色 /
-深色 / contrast + `--accent` / `--brand` / `--theme-file`）、字体（`--font-*` /
-`--font-alt`）、圆角窗口与外框阴影、过渡动画（通道化帧泵）、紧凑布局。
+宫位详解、心盘布盘编辑器（含寄宫第二字）、三宫通气、长生注音、天门地户 / 玄女 /
+神将外圈、金口诀、山向副盘、移星换斗、命理下钻（大运 / 流年 / 流月 / 流日 / 流时）、
+命理与穿壬右栏及参数、玄女说明、盘面工具列、主题（浅色 / 深色 / contrast +
+`--accent` / `--brand` / `--theme-file`）、字体（`--font-*` / `--font-alt`）、
+圆角窗口与外框阴影、过渡动画（通道化帧泵）、紧凑布局（宽 < 1180 或高 < 740）、
+Mini 模式、设置弹层、历史弹层（搜索 + 分页）、存盘 / 导出 / 历史（本地 + HTTP）、
+跨启动恢复（`last.json`）、命理下钻点选、`yinpanqimen_probe golden`。
 
 ### B. 需要 libliui / 巽为风补的
 
@@ -139,10 +139,12 @@
 
 | 项 | 现状 |
 |---|---|
-| 历史 / 存盘 / 导出 | 本地 `HistoryStore` 与 HTTP + SQLite `HttpHistorySource` 都已接；认证 / 多用户 / TLS / 离线合并 / 分页搜索仍缺 |
-| 请求参数持久化 / 恢复 | 第 55 轮已接：`<state-dir>/last.json` 正常退出保存、启动恢复；显式 CLI 状态参数跳过 |
-| 心盘与命理的写回 | 目前只在 `ViewState` 里草稿 |
-| 命理流月 / 流日下钻 | libqimen 的 `analysis::build_mingli_view` 现成，未接 |
+| 历史服务生产化 | 本地 `HistoryStore` 与 HTTP + SQLite `HttpHistorySource` 都已接；token / TLS / 分页 / 搜索 + 前端搜索分页已做；仍缺多用户隔离、离线队列、冲突合并、增量同步、日期范围过滤（服务端 `from/to`） |
+| 请求参数持久化 / 恢复 | 已接（第 55 轮）：`<state-dir>/last.json` 正常退出保存、启动恢复；显式 CLI 状态参数跳过；`export_dir` / `history_url` 随它，token 不落盘 |
+| 心盘 overlay 跨启动 | 会话级 `ChartSession` 已接；命理 request 随 `last.json`；跨启动心盘 overlay 待补 |
+| 命理数据补全 | `MingLiSource` 已给大运 / 流年 / 流月 / 流日 / 流时；`MingLiHourView` 无选中项、流日跨月日号重号待后端按完整日期处理 |
+| 释义补全 | 中宫 `gong:5` 与 14 个长生组合别名已补；玄女说明待重写，其余 content 键按前端反馈补 |
+| Mini 模式 | 后端契约 + 前端界面完成；已用 LAP 注入 `double_click` 验证切换，剩余真实合成器 / 鼠标手测 |
 
 ### D. 未验证项
 

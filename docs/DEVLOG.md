@@ -73,16 +73,17 @@
 | 51 | HTTP 历史异步化 + 设置面板/字体选择器 | async_history_smoke + settings_smoke + probe popups + 原冒烟 | 单 worker + Application::post；history_activity/generation/重试；设置面板初版用 fc-list 字体列表，live set_fonts |
 | 52 | 公共字体族枚举 API（B-737）并替换应用 fc-list | libliui 字体/ABI/API 索引 + 应用 settings/font smoke | 回调借用字符串；CJK/MONO/SERIF flags；应用不再依赖外部命令 |
 | 53 | 后端小修：导出排队与重名避让（路径帧末生成 + 预留表）、提示 3 秒自动消散（`show_notice` + 计时线程 + generation）、`history_http` 的 `valid_id` 对齐 `.`/`..`、`post_main` 失败复位 `history_activity`；导出结果进提示 | selftest / lap smoke / probe history / probe popups + LAP 实测（提示自动消失、同秒预占文件名得 `-3`） | 捕获回调是异步的，只查文件存在会在同帧排队时重名 → 加 `export_reserved`；`show_notice` 定义处曾被批量替换误改要留意 |
-| 54 | 缺口盘点并交回后端：HANDOVER 新增 §19（后端 8 项 / 前端 6 项 / libliui 4 项；真太阳时后由用户明确剔除，余 7 项），修正 FRAMEWORK-NOTES 里"设置面板未画"的过期行 | 文档核对（源码 + README + FRAMEWORK-NOTES + HANDOVER）+ 链接检查 | 未改代码；新 smoke（persistence / font / remote / async / settings / atspi / lap_events）未重跑 |
+| 54 | 缺口盘点并交回后端：HANDOVER 新增缺口盘点一节（当时 §19，现归档到 history/HANDOVER-ROUNDS-44-59.md；后端 8 项 / 前端 6 项 / libliui 4 项；真太阳时后由用户明确剔除，余 7 项），修正 FRAMEWORK-NOTES 里"设置面板未画"的过期行 | 文档核对（源码 + README + FRAMEWORK-NOTES + HANDOVER）+ 链接检查 | 未改代码；新 smoke（persistence / font / remote / async / settings / atspi / lap_events）未重跑 |
 | 55 | 请求参数 / 偏好跨启动恢复：`last.json` + 启动读取 + 退出写入；显式 CLI 状态参数跳过恢复；字体不可用回退 | selftest / lap / persistence / font / remote / settings / async / last_state smoke + atspi / events | 只在正常退出保存；`--selftest` / `--screenshot` 跳过；测试脚本改用临时状态目录避免污染 |
 | 56 | 后端 1~6 项 MVP：MingLiSource、ChartSession 心盘写回、libqimen 释义补全、历史 token/TLS/分页/搜索、Mini 契约、export/history-url 设置持久化 | libqimen unit；app selftest/lap/probes/mingli/xinpan + auth/remote/last_state smoke | 前端 UI 与跨启动心盘 overlay 未做；token 不落盘 |
 | 57 | 快照字段校验补强（`snapshot_fields_valid`：rotation 0..7 / jinkou -1..11 / 时间合法）；核对后端第 55–56 轮（last.json 恢复、MingLiSource、ChartSession、历史服务 token/TLS/分页/搜索、Mini 契约、libqimen 释义） | 源码核对 + selftest + probe mingli / xinpan + 坏 rotation 的 last.json 启动测试 | 后端新 smoke（last_state / auth_history 等）未重跑；`make_theme` 的 `saved_theme_applied` 块缩进待整理（不影响逻辑） |
 | 58 | 前端拿到后端接口后补 UI：命理下钻（MingLiSource + 大运/流年/流月/流日/流时）、Mini 模式（契约隐藏左右栏 + 双击中宫 + 窗口 1200×680 还原）、历史弹层搜索/分页（HistorySource::list_page）、设置弹层导出目录/令牌只读展示；紧凑布局加高度阈值（<740） | selftest 47 行（20 项场景诊断）+ lap_smoke 36 项 + persistence/remote/auth/async/settings smoke + LAP 手动（下钻 act、Mini World 节点、历史分页搜索） | Mini 1200×680 起初纵向溢出 → compact 加高度阈值；Mini 1024 工具栏溢出 → 紧凑宽下只留双击入口 |
 | 59 | 寄宫第二字（心盘编辑器 7 字段）；命理下钻列表点选直跳（含大运列表、跨月日号去重）；双击中宫端到端（LAP 注入 double_click + 无障碍描述）；headless golden 探针（节点指纹 + 诊断） | selftest 48 行 + lap_smoke 44 项 + probe golden/popups + 六盘型诊断 0 | 流日按节气跨月重复日号导致 pick id 重复 → 只给第一次出现加跳转 id；探针主题缺 brand 自定义色 → 选中框报 custom token 缺失，已补 |
+| 60 | 文档归档与交回后端：HANDOVER 的 §9–§24 移入 history/HANDOVER-ROUNDS-44-59.md，AGENTS 逐轮小节移入 history/AGENTS-ROUNDS-44-59.md，MINI-MODE.md 移入 history/；HANDOVER 重写 §4 / §7 / §9（交回后端） | 文档核对 + 链接检查（无代码改动） | 归档后主文档只留当前状态与仍有有效的坑表 |
 
 ## 现在的规模
 
-- 源码约 7400 行；Scene 约 650 个 solved 节点（World 节点 67 个）。
+- 源码（src + tools）约 11000 行；Scene 时盘 1440×900 约 620 个 solved 节点（golden 数据，各盘型 400–730），World 节点 69 个。
 - 自测 48 行 ok（含 20 项场景诊断）；LAP 冒烟 44 项、8 个 command；使用心得
   [USAGE-NOTES.md](USAGE-NOTES.md) 74 条仍在有效期（另有 18 条已修条目与第 21–43 轮
   记录在 [history/](history/README.md)）。
