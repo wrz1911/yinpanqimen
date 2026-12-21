@@ -463,6 +463,85 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
     return LIBLIUI_RESULT_OK;
 }
 
+// 移星换斗缩略图：节点 id 末尾是 rotation（1–7），按旋转后的来源画九星 + 八门。
+libliui_result draw_mini_chart(libliui_core_canvas *canvas,
+                               const xun::SolvedNode &node,
+                               const ui::Theme &theme,
+                               const qimen::ChartData &chart) {
+    const std::size_t dot = node.id.rfind('.');
+    const int rotation =
+        dot == std::string::npos
+            ? 0
+            : std::atoi(node.id.substr(dot + 1).c_str());
+    const qimen::ChartData rotated = palette::rotated_chart(chart, rotation);
+
+    const auto surface = theme.color(ui::ThemeColor::surface);
+    const auto line = theme.color(ui::ThemeColor::line);
+    auto text_style =
+        ui::text_style(theme, ui::TextRole::micro, ui::ThemeColor::text);
+    if (!surface || !line || !text_style) {
+        return LIBLIUI_RESULT_INTERNAL;
+    }
+    text_style->size = 8.0f;
+    const libliui_rect box = rect_of(node);
+    libliui_result result = libliui_core_canvas_fill_rect(
+        canvas, box, to_c(*surface), std::max(0.0f, node.style.radius));
+    if (result != LIBLIUI_RESULT_OK) {
+        return result;
+    }
+    CenteredText text;
+    text.canvas = canvas;
+    text.style = to_c_text_style(*text_style);
+    libliui_core_text_metrics metrics{};
+    metrics.struct_size = sizeof(metrics);
+    if (libliui_core_canvas_text_metrics(canvas, &text.style, &metrics) ==
+        LIBLIUI_RESULT_OK) {
+        text.baseline_offset = (metrics.ascent - metrics.descent) * 0.5f;
+    }
+    const float cell_w = box.width / 3.0f;
+    const float cell_h = box.height / 3.0f;
+    for (std::size_t position = 0; position < palette::palace_grid.size();
+         ++position) {
+        const int number = palette::palace_grid[position];
+        if (number == 5) {
+            continue;
+        }
+        const qimen::PalaceData &palace = rotated[number];
+        const float x = box.x + static_cast<float>(position % 3) * cell_w;
+        const float y = box.y + static_cast<float>(position / 3) * cell_h;
+        result = text.draw(palace.star.value_or("") + palace.gate.value_or(""),
+                           x + cell_w * 0.5f, y + cell_h * 0.5f);
+        if (result != LIBLIUI_RESULT_OK) {
+            return result;
+        }
+    }
+    const libliui_color line_color = to_c(*line);
+    for (int at = 1; at < 3; ++at) {
+        result = libliui_core_canvas_fill_rect(
+            canvas,
+            libliui_rect{box.x + cell_w * static_cast<float>(at) - 0.5f, box.y,
+                         1.0f, box.height},
+            line_color, 0.0f);
+        if (result != LIBLIUI_RESULT_OK) {
+            return result;
+        }
+        result = libliui_core_canvas_fill_rect(
+            canvas,
+            libliui_rect{box.x, box.y + cell_h * static_cast<float>(at) - 0.5f,
+                         box.width, 1.0f},
+            line_color, 0.0f);
+        if (result != LIBLIUI_RESULT_OK) {
+            return result;
+        }
+    }
+    if (node.style.border && node.style.border_width > 0.0f) {
+        result = libliui_core_canvas_stroke_rect(
+            canvas, box, to_c(*node.style.border), node.style.radius,
+            node.style.border_width);
+    }
+    return result;
+}
+
 // 山向副盘缩略图：3×3 小盘，每宫只放九星 + 八门两个字（56px 的格子放不下更多）。
 // 节点 id 末尾是副盘索引。
 libliui_result draw_mini_board(libliui_core_canvas *canvas,
@@ -618,6 +697,12 @@ void register_leaves(xun::DrawResources &resources, const ui::Theme &theme,
         [&theme](libliui_core_canvas *canvas,
                  const xun::SolvedNode &node) -> libliui_result {
             return draw_board_fade(canvas, node, theme);
+        });
+    (void)resources.leaves.add(
+        "ypq.mini_chart",
+        [&theme, &chart](libliui_core_canvas *canvas,
+                         const xun::SolvedNode &node) -> libliui_result {
+            return draw_mini_chart(canvas, node, theme, chart);
         });
     (void)resources.leaves.add(
         "ypq.mini_board",

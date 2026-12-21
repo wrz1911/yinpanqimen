@@ -57,6 +57,8 @@ set_target_properties(libliui::agency_host PROPERTIES
     INTERFACE_LINK_LIBRARIES libliui::agency)
 
 find_package(nlohmann_json REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(XKBCOMMON REQUIRED IMPORTED_TARGET xkbcommon)
 
 add_library(libliui::ui SHARED IMPORTED)
 set_target_properties(libliui::ui PROPERTIES
@@ -81,6 +83,8 @@ add_executable(yinpanqimen
     src/terms.cpp
     src/agency.cpp
 )
+target_compile_definitions(yinpanqimen PRIVATE
+    YINPANQIMEN_HELP_DIR="${CMAKE_SOURCE_DIR}/assets/help")
 target_link_libraries(yinpanqimen PRIVATE
     libliui::ui
     libliui::core
@@ -88,6 +92,7 @@ target_link_libraries(yinpanqimen PRIVATE
     libliui::agency
     Qimen::Core
     nlohmann_json::nlohmann_json
+    PkgConfig::XKBCOMMON
     ZLIB::ZLIB
     Threads::Threads
 )

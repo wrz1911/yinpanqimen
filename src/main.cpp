@@ -429,7 +429,25 @@ int main(int argc, char **argv) {
                       qimen::pan_type_value(view.request.pan_type), time.year,
                       time.month, time.day, time.hour, time.minute, time.second,
                       view.jinkou_difen, view.request.shanxiang_variant);
-        return std::string(buffer);
+        std::string key = buffer;
+        const auto append = [&key](const std::string &part) {
+            key += "|" + part;
+        };
+        if (view.request.mingli_time) {
+            const qimen::CivilTime &birth = *view.request.mingli_time;
+            std::snprintf(buffer, sizeof(buffer),
+                          "%04d-%02d-%02d %02d:%02d", birth.year, birth.month,
+                          birth.day, birth.hour, birth.minute);
+            append(buffer);
+        }
+        append(view.request.name.value_or(""));
+        append(view.request.gender);
+        append(view.request.yong_shen.value_or(""));
+        append(view.request.gui_ren);
+        append(view.request.nian_ming.value_or(""));
+        append(view.request.shi_ke);
+        append(view.request.zi_ju);
+        return key;
     };
     std::string fetched_key;
     const auto rebuild = [&]() {
@@ -529,7 +547,12 @@ int main(int argc, char **argv) {
             break;
         }
         case Intent::Kind::step_field: {
-            qimen::CivilTime &time = view.request.time;
+            const bool birth = intent.target.starts_with("ctl.mingli.");
+            if (birth && !view.request.mingli_time) {
+                view.request.mingli_time = view.request.time;
+            }
+            qimen::CivilTime &time =
+                birth ? *view.request.mingli_time : view.request.time;
             if (intent.target == "ctl.time.now") {
                 const std::time_t now = std::time(nullptr);
                 std::tm local{};
@@ -580,8 +603,84 @@ int main(int argc, char **argv) {
                     break;
                 }
             }
-            view.request.now_year = time.year;
+            if (!birth) {
+                view.request.now_year = time.year;
+            }
             rebuild();
+            break;
+        }
+        case Intent::Kind::set_rotation:
+            view.rotation =
+                view.rotation == intent.value ? 0 : intent.value;
+            rebuild();
+            break;
+        case Intent::Kind::cycle_cr: {
+            // 穿壬起课参数：循环选项（取值与 Qt 版对话框一致）。
+            const auto cycle = [](std::string &value,
+                                  std::span<const std::string_view> options) {
+                std::size_t index = options.size();
+                for (std::size_t at = 0; at < options.size(); ++at) {
+                    if (value == options[at]) {
+                        index = at;
+                    }
+                }
+                index = index == options.size() ? 0 : (index + 1) % options.size();
+                value = std::string(options[index]);
+            };
+            const auto cycle_optional =
+                [&cycle](std::optional<std::string> &value,
+                         std::span<const std::string_view> options) {
+                    std::string current = value.value_or("");
+                    cycle(current, options);
+                    value = current.empty() ? std::nullopt
+                                            : std::optional<std::string>(current);
+                };
+            static const std::vector<std::string_view> stems =
+                [] {
+                    std::vector<std::string_view> v;
+                    v.push_back("");
+                    for (std::string_view s : qimen::names::kHeavenStems) v.push_back(s);
+                    for (std::string_view z : qimen::names::kEarthBranches) v.push_back(z);
+                    return v;
+                }();
+            static const std::vector<std::string_view> jiazi =
+                [] {
+                    std::vector<std::string_view> v;
+                    v.push_back("");
+                    for (std::string_view gz : qimen::names::sixty_jia_zi()) v.push_back(gz);
+                    return v;
+                }();
+            static constexpr std::array<std::string_view, 3> guiren{
+                "自动", "阳贵", "阴贵"};
+            static constexpr std::array<std::string_view, 2> shike{"时家", "刻家"};
+            if (intent.target.ends_with("yongshen")) {
+                cycle_optional(view.request.yong_shen, stems);
+            } else if (intent.target.ends_with("guiren")) {
+                cycle(view.request.gui_ren, guiren);
+            } else if (intent.target.ends_with("nianming")) {
+                cycle_optional(view.request.nian_ming, jiazi);
+            } else if (intent.target.ends_with("shike")) {
+                cycle(view.request.shi_ke, shike);
+            } else if (intent.target.ends_with("ziju")) {
+                cycle(view.request.zi_ju, qimen::names::kCustomJuOptions);
+            }
+            rebuild();
+            break;
+        }
+        case Intent::Kind::edit_name: {
+            if (intent.target == "open") {
+                view.name_editing = true;
+                view.name_buffer = view.request.name.value_or("");
+            } else if (intent.target == "commit") {
+                view.name_editing = false;
+                view.request.name = view.name_buffer.empty()
+                                        ? std::nullopt
+                                        : std::optional<std::string>(
+                                              view.name_buffer);
+            } else {
+                view.name_editing = false;
+            }
+            rebuild(); // 文本输入的开关由帧回调按 name_editing 处理
             break;
         }
         case Intent::Kind::set_ju:
@@ -821,6 +920,14 @@ int main(int argc, char **argv) {
             view.dark = !view.dark;
             theme_dirty = true;
             rebuild();
+        } else if (target.starts_with("ctl.rot.")) {
+            sink(Intent{.kind = Intent::Kind::set_rotation,
+                        .target = target,
+                        .value = std::atoi(target.substr(8).c_str())});
+        } else if (target.starts_with("ctl.cr.")) {
+            sink(Intent{.kind = Intent::Kind::cycle_cr, .target = target});
+        } else if (target == "ctl.name") {
+            sink(Intent{.kind = Intent::Kind::edit_name, .target = "open"});
         } else if (target.starts_with("ctl.tool.")) {
             sink(Intent{.kind = Intent::Kind::toggle_display,
                         .target = target});
@@ -1000,6 +1107,21 @@ int main(int argc, char **argv) {
         }
         plan = std::move(*solved);
         popup_plan = std::move(overlay_plan);
+
+        if (window) {
+            libliui::core::TextInputState input;
+            if (view.name_editing) {
+                if (const xun::SolvedNode *name =
+                        xun::find_node(plan->root, "ctl.name")) {
+                    input.enabled = true;
+                    input.x = static_cast<std::int32_t>(name->box.x);
+                    input.y = static_cast<std::int32_t>(name->box.y);
+                    input.w = static_cast<std::int32_t>(name->box.width);
+                    input.h = static_cast<std::int32_t>(name->box.height);
+                }
+            }
+            (void)window->set_text_input(input);
+        }
 
         if (selftest.enabled && window) {
             ++selftest.frame;
@@ -1249,14 +1371,24 @@ int main(int argc, char **argv) {
             }
             break;
         case PointerEventType::press: {
+            if (event.button == PointerButton::right) {
+                // 玄女十六诀：右键看说明。
+                if (target == "ctl.tool.xuannv") {
+                    sink(Intent{.kind = Intent::Kind::show_term,
+                                .target = "help:xuannv"});
+                }
+                break;
+            }
             if (event.button != PointerButton::left) {
                 break;
             }
+            const qimen::ChartData display =
+                palette::rotated_chart(*chart, view.rotation);
             const std::string term_key =
                 hit.hit && (hit.node == "board.marks" ||
                             hit.node == "board.fade")
-                    ? term_key_at(*plan, event.x, event.y, *chart, view)
-                    : term_key_of(hit.hit ? hit.node : "", *chart, view);
+                    ? term_key_at(*plan, event.x, event.y, display, view)
+                    : term_key_of(hit.hit ? hit.node : "", display, view);
             if (std::getenv("YPQ_DEBUG") != nullptr) {
                 std::fprintf(stderr, "dbg press node=%s term_key=%s\n",
                              hit.node.c_str(), term_key.c_str());
@@ -1294,7 +1426,23 @@ int main(int argc, char **argv) {
     };
 
     callbacks.key = [&](const KeyEvent &event) {
-        if (!event.pressed || event.text.size() != 1) {
+        if (!event.pressed) {
+            return;
+        }
+        if (view.name_editing) {
+            if (event.keysym == 0xff0d || event.keysym == 0xff8d) { // Enter
+                sink(Intent{.kind = Intent::Kind::edit_name,
+                            .target = "commit"});
+            } else if (event.keysym == 0xff1b) { // Escape
+                sink(Intent{.kind = Intent::Kind::edit_name,
+                            .target = "cancel"});
+            }
+            if (window) {
+                (void)window->request_frame();
+            }
+            return;
+        }
+        if (event.text.size() != 1) {
             return;
         }
         const char digit = event.text[0];
@@ -1305,6 +1453,29 @@ int main(int argc, char **argv) {
             if (window) {
                 (void)window->request_frame();
             }
+        }
+    };
+
+    // 姓名编辑：提交 / 删除；IME 候选窗锚在输入框上。
+    callbacks.text_input = [&](const libliui::core::TextInputEvent &event) {
+        if (!view.name_editing) {
+            return;
+        }
+        for (std::uint32_t at = 0; at < event.delete_before; ++at) {
+            if (view.name_buffer.empty()) {
+                break;
+            }
+            view.name_buffer.pop_back();
+            while (!view.name_buffer.empty() &&
+                   (static_cast<unsigned char>(view.name_buffer.back()) &
+                    0xC0) == 0x80) {
+                view.name_buffer.pop_back();
+            }
+        }
+        view.name_buffer += event.commit;
+        rebuild();
+        if (window) {
+            (void)window->request_frame();
         }
     };
 

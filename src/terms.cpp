@@ -1,7 +1,14 @@
 #include "terms.hpp"
 
+#include <fstream>
+#include <sstream>
+
 #include <qimen/constants/names.h>
 #include <qimen/content/data.h>
+
+#ifndef YINPANQIMEN_HELP_DIR
+#define YINPANQIMEN_HELP_DIR "assets/help"
+#endif
 
 namespace yinpanqimen {
 namespace {
@@ -98,6 +105,34 @@ std::optional<TermEntry> QimenTermSource::lookup(std::string_view key) {
         TermEntry entry;
         entry.title = found->second.name + " · " + found->second.wx;
         entry.paragraphs = split_paragraphs(found->second.text);
+        return entry;
+    }
+    if (kind == "help") {
+        // 帮助文本：assets/help/<name>.txt，# 一级标题，## 小节。
+        std::ifstream file(std::string(YINPANQIMEN_HELP_DIR) + "/" +
+                           std::string(name) + ".txt");
+        if (!file) {
+            return std::nullopt;
+        }
+        TermEntry entry;
+        std::string line;
+        while (std::getline(file, line)) {
+            if (line.empty()) {
+                continue;
+            }
+            if (line.starts_with("## ")) {
+                entry.paragraphs.push_back("【" + line.substr(3) + "】");
+            } else if (line.starts_with("# ")) {
+                entry.title = line.substr(2);
+            } else if (line.starts_with("//")) {
+                continue; // 来源注释
+            } else {
+                entry.paragraphs.push_back(line);
+            }
+        }
+        if (entry.title.empty()) {
+            entry.title = std::string(name);
+        }
         return entry;
     }
     if (kind == "stage") {

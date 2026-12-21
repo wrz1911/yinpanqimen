@@ -113,6 +113,9 @@ struct Intent {
         apply_xinpan,   // 心盘草稿落地；target = "ctl.xinpan.<apply|fill|clear>"
         set_jinkou,     // 金口诀选课；target = "ctl.jinkou.<0..11>"；value = 地分索引
         toggle_display, // 工具列开关；target = "ctl.tool.<name>"
+        set_rotation,   // 移星换斗；value = 1..7（再点同一个 = 还原）
+        cycle_cr,       // 穿壬起课参数；target = "ctl.cr.<name>"
+        edit_name       // 命理姓名；target = "open" / "commit" / "cancel"
         select_subchart // 山向副盘；target = "ctl.sub.<0..12>"；value = 副盘索引
     };
     Kind kind;
@@ -141,6 +144,10 @@ struct Intent {
 | `ctl.sub.<0..12>` | 山向副盘缩略图 |
 | `popup.scrim` / `popup.card.close` | 术语弹层遮罩与关闭 |
 | `ctl.detail.gong` | 宫位详解（弹该宫释义） |
+| `ctl.rot.<1..7>` | 移星换斗（再点同一个 = 还原） |
+| `ctl.cr.<yongshen\|guiren\|nianming\|shike\|ziju>` | 穿壬起课参数（循环） |
+| `ctl.name` | 命理姓名（点击进入编辑，Enter 提交 / Esc 取消） |
+| `ctl.mingli.<year\|month\|day\|hour\|minute>.<prev\|next>` | 命理出生时间步进 |
 | `ctl.theme` | 主题 浅色 / 深色 |
 | `ctl.tool.<tianmen\|life\|clear\|general_year\|general_month\|general_day\|general_hour\|xuannv\|earth\|human>` | 盘面工具列（外圈六种互锁 + 三个显示开关） |
 | `board.palace.<1..9>` | 九宫（宫内符号是它的子节点） |

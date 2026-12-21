@@ -28,7 +28,10 @@ struct Intent {
         set_jinkou,     // 金口诀选课；target = "ctl.jinkou.<0..11>"；value = 地分索引
         select_subchart, // 山向副盘；target = "ctl.sub.<0..12>"；value = 副盘索引
         set_time,       // 直接设置排盘时间；target = "YYYY-MM-DD HH:MM"
-        toggle_display  // 工具列开关；target = "ctl.tool.<name>"
+        toggle_display, // 工具列开关；target = "ctl.tool.<name>"
+        set_rotation,   // 移星换斗；value = 1..7（再点同一个 = 还原）
+        cycle_cr,       // 穿壬起课参数；target = "ctl.cr.<name>"
+        edit_name       // 命理姓名；target = "open" / "commit" / "cancel"
     };
 
     Kind kind = Kind::activate;

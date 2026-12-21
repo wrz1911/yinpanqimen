@@ -74,6 +74,13 @@ struct ViewState {
     bool show_earth_deity = true;
     bool show_human_deity = true;
 
+    // 移星换斗：0 = 不转，1–7 = 顺转 N 宫。
+    int rotation = 0;
+
+    // 命理姓名编辑。
+    bool name_editing = false;
+    std::string name_buffer;
+
     // 金口诀地分索引；-1 = 自动。
     int jinkou_difen = -1;
 

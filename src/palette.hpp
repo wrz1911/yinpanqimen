@@ -97,6 +97,51 @@ inline constexpr float kBoardBand = 22.0f;
 inline constexpr float kBoardRing = 40.0f;
 inline constexpr float kBoardGap = 1.0f;
 
+// 移星换斗：显示宫 palace 的内容来自哪一宫（与 Qt 版 BoardWidget::sourcePalace
+// 同一算法）。rotation 0 = 不转。
+inline int rotated_source(int palace, int rotation) {
+    if (rotation == 0 || palace < 1 || palace > 9 || palace == 5) {
+        return palace;
+    }
+    int dst = 0;
+    for (int i = 1; i <= 8; ++i) {
+        if (qimen::names::kRingToPalaceIndex[static_cast<std::size_t>(i)] ==
+            palace) {
+            dst = i;
+            break;
+        }
+    }
+    if (dst == 0) {
+        return palace;
+    }
+    int src = (dst - rotation + 8) % 8;
+    if (src == 0) {
+        src = 8;
+    }
+    return qimen::names::kRingToPalaceIndex[static_cast<std::size_t>(src)];
+}
+
+// 按移星换斗的 rotation 重排九宫内容（只换显示来源，宫号不变）。
+inline qimen::ChartData rotated_chart(const qimen::ChartData &chart,
+                                      int rotation) {
+    if (rotation == 0) {
+        return chart;
+    }
+    qimen::ChartData out = chart;
+    for (int palace = 1; palace <= 9; ++palace) {
+        if (palace == 5) {
+            continue;
+        }
+        const std::size_t source =
+            static_cast<std::size_t>(rotated_source(palace, rotation) - 1);
+        const std::size_t target = static_cast<std::size_t>(palace - 1);
+        out.palaces[target] = chart.palaces[source];
+        out.palaces[target].palace_number = palace;
+        out.hidden_stems[target] = chart.hidden_stems[source];
+    }
+    return out;
+}
+
 // 神将外圈：从对应柱（0 年 / 1 月 / 2 日 / 3 时）的地支起十二天将。
 // 返回 12 位文本，下标 0–11 对应外圈位置 1–12。
 inline std::array<std::string, 12> general_ring(const qimen::ChartData &chart,

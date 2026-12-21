@@ -509,3 +509,37 @@
 - `Theme` 是不可变句柄；切换时新建 `Theme` 并重新注册 leaf（leaf 捕获了
   `const Theme&`），再重建 Scene。
 
+---
+
+## 第 15 轮 · 移星换斗 / 命理出生时间与姓名 / 穿壬起课参数 / 玄女说明
+
+### P-43 回调必须在 `Window::create` 之前装配（已验证）
+
+- **现象**：姓名编辑的 `text_input` 回调设在 `Window::create(…, std::move(callbacks))`
+  之后——callbacks 已经被移进窗口，回调实际没注册，注入的文本全部丢失。
+- **处理**：所有 `Window::Callbacks` 字段在 `create` 之前设好。
+
+### P-44 `input.inject` 的 key 名要宿主自己解析（已验证）
+
+- 协议允许给 `keysym` 数值或 `key` 字符串（xkbcommon keysym 名），文档只说
+  "宿主收到事件后经 `inject_key` 投递"——把名字转成 keysym 是宿主的事
+  （`examples/qimen` 用 `xkb_keysym_from_name`）。不解析的话 `key: "Return"`
+  到达回调时 `keysym == 0`，Enter / Esc 都不生效。
+
+### P-45 移星换斗只换显示来源（已验证）
+
+- `palette::rotated_chart(chart, rotation)` 按 Qt 版 `sourcePalace` 的环位映射
+  重排九宫内容（宫号不变）；盘面、宫位详情、术语命中都读旋转后的盘，缩略图
+  leaf 按节点 id 末尾的 rotation 各自重算。
+
+### P-46 帮助文本走 `TermSource`（已验证）
+
+- 玄女十六诀说明放在 `assets/help/xuannv.txt`（来源：Qt 项目的同名文件），
+  `TermSource` 以 `help:xuannv` 读取；`#` 一级标题、`##` 小节。工具列的玄女按钮
+  右键打开。
+
+### P-47 `case` 里声明变量要带花括号（已验证，第二次踩）
+
+- `case Intent::Kind::edit_name:` 里没有 `{` 却补了 `}`，把整个 switch 提前关掉；
+  编译报 "'case' statement not in switch statement"。与 P-21 同一个坑。
+

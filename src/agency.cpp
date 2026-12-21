@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <nlohmann/json.hpp>
+#include <xkbcommon/xkbcommon.h>
 
 #include <qimen/constants/names.h>
 
@@ -344,7 +345,9 @@ void AgencyRuntime::sync(const xun::Plan &plan, const ViewState &view,
                 LIBLIUI_AGENCY_NODE_ACTIVE | LIBLIUI_AGENCY_NODE_FOCUSABLE;
             if (target == current_pan ||
                 (target.starts_with("board.palace.") &&
-                 palette::palace_of(target) == view.selected_palace)) {
+                 palette::palace_of(target) == view.selected_palace) ||
+                (target.starts_with("ctl.rot.") &&
+                 std::atoi(target.substr(8).c_str()) == view.rotation)) {
                 flags |= LIBLIUI_AGENCY_NODE_SELECTED;
             }
             if (target.starts_with("board.palace.")) {
@@ -577,6 +580,14 @@ libliui_result LIBLIUI_CALL AgencyRuntime::on_input(void *userdata,
         core::KeyEvent key;
         key.pressed = phase != "release";
         key.keysym = event.value("keysym", 0u);
+        if (key.keysym == 0) {
+            // 协议允许给 xkbcommon 的 keysym 名（大小写不敏感）。
+            const std::string name = event.value("key", "");
+            if (!name.empty()) {
+                key.keysym = static_cast<std::uint32_t>(xkb_keysym_from_name(
+                    name.c_str(), XKB_KEYSYM_CASE_INSENSITIVE));
+            }
+        }
         key.mods = event.value("mods", 0u);
         key.repeat = event.value("repeat", false);
         key.text = text_storage;

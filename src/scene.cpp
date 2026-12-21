@@ -759,6 +759,25 @@ Node make_stepper(const ViewState &view, const std::string &id,
     return group;
 }
 
+// 右栏里的紧凑步进器（给命理出生时间用）。
+Node make_stepper_compact(const ViewState &view, const std::string &id,
+                          const std::string &value, float value_width) {
+    Node group = make_node(id, Kind::row);
+    hug_size(group);
+    gap_px(group, 1.0f);
+    group.layout.align_y = Align::center;
+    push(group, make_chip(view, id + ".prev", "‹", 5.0f));
+    const std::string field = id.substr(4);
+    Node holder = make_node("field." + field + ".holder", Kind::column);
+    holder.layout.width = SizeSpec::fixed(Length::px(value_width));
+    holder.layout.height = SizeSpec::hug();
+    holder.layout.align_x = Align::center;
+    push(holder, make_text("field." + field + ".value", value, "ypq.control"));
+    push(group, std::move(holder));
+    push(group, make_chip(view, id + ".next", "›", 5.0f));
+    return group;
+}
+
 Node make_separator(const std::string &id, const char *text) {
     Node node = make_text(id, text, "ypq.label");
     node.layout.width = SizeSpec::hug();
@@ -837,12 +856,21 @@ Node make_toolbar(const ViewState &view, const qimen::ChartData &chart) {
         chip("ctl.year.next", "›");
         break;
     case qimen::PanType::ChuanRen:
-        chip("ctl.shike", view.request.shi_ke);
-        chip("ctl.guiren", "贵人 " + view.request.gui_ren);
         break;
-    case qimen::PanType::MingLi:
+    case qimen::PanType::MingLi: {
         chip("ctl.gender", view.request.gender);
+        // 姓名：点击进入编辑（Enter 提交、Esc 取消）。
+        Node name = make_chip(view, "ctl.name",
+                              view.name_editing
+                                  ? view.name_buffer + "▏"
+                                  : ("姓名 " + view.request.name.value_or("未命名")));
+        if (view.name_editing) {
+            name.style.border = ui::ThemeColor::accent;
+            name.style.border_width = 1.5f;
+        }
+        push(row, std::move(name));
         break;
+    }
     default:
         break;
     }
@@ -1168,6 +1196,39 @@ Node make_pan_card(const ViewState &view, const qimen::ChartData &chart) {
             }
             content.push_back(std::move(table));
 
+            // 出生时间：两行紧凑步进器。
+            content.push_back(
+                make_text(id + ".birth.title", "出生时间", "ypq.section"));
+            const qimen::CivilTime birth = view.request.mingli_time
+                                               ? *view.request.mingli_time
+                                               : view.request.time;
+            const auto two = [](int value) {
+                return (value < 10 ? "0" : "") + std::to_string(value);
+            };
+            Node date = make_node(id + ".birth.date", Kind::row);
+            hug_size(date);
+            gap_px(date, 3.0f);
+            date.layout.align_y = Align::center;
+            push(date, make_stepper_compact(view, "ctl.mingli.year",
+                                            std::to_string(birth.year), 34.0f));
+            push(date, make_separator(id + ".birth.sep1", "-"));
+            push(date, make_stepper_compact(view, "ctl.mingli.month",
+                                            two(birth.month), 22.0f));
+            push(date, make_separator(id + ".birth.sep2", "-"));
+            push(date, make_stepper_compact(view, "ctl.mingli.day",
+                                            two(birth.day), 22.0f));
+            content.push_back(std::move(date));
+            Node clock = make_node(id + ".birth.clock", Kind::row);
+            hug_size(clock);
+            gap_px(clock, 3.0f);
+            clock.layout.align_y = Align::center;
+            push(clock, make_stepper_compact(view, "ctl.mingli.hour",
+                                             two(birth.hour), 22.0f));
+            push(clock, make_separator(id + ".birth.sep3", ":"));
+            push(clock, make_stepper_compact(view, "ctl.mingli.minute",
+                                             two(birth.minute), 22.0f));
+            content.push_back(std::move(clock));
+
             content.push_back(info_row(id + ".taiyuan", "胎元", ming.tai_yuan));
             content.push_back(info_row(id + ".minggong", "命宫", ming.ming_gong));
             content.push_back(info_row(id + ".shengong", "身宫", ming.shen_gong));
@@ -1280,6 +1341,10 @@ Node make_pan_card(const ViewState &view, const qimen::ChartData &chart) {
 Node make_xinpan_card(const ViewState &view, const qimen::ChartData &chart);
 Node make_jinkou_card(const ViewState &view, const qimen::ChartData &chart);
 Node make_subchart_card(const ViewState &view);
+Node make_rotation_card(const ViewState &view);
+Node make_chuanren_card(const ViewState &view);
+Node make_stepper_compact(const ViewState &view, const std::string &id,
+                          const std::string &value, float value_width);
 
 Node make_side(const ViewState &view, const qimen::ChartData &chart) {
     Node side = make_node("side", Kind::column);
@@ -1304,12 +1369,100 @@ Node make_side(const ViewState &view, const qimen::ChartData &chart) {
     if (chart.pan_type == qimen::PanType::ShanXiang && !view.subcharts.empty()) {
         push(scroller, make_subchart_card(view));
     }
+    if (chart.pan_type == qimen::PanType::Shi ||
+        chart.pan_type == qimen::PanType::Ke ||
+        chart.pan_type == qimen::PanType::Xin ||
+        chart.pan_type == qimen::PanType::MingLi) {
+        push(scroller, make_rotation_card(view));
+    }
+    if (chart.pan_type == qimen::PanType::ChuanRen) {
+        push(scroller, make_chuanren_card(view));
+    }
     push(scroller, make_detail_card(view, chart));
     push(scroller, make_legend_card());
     push(side, std::move(scroller));
     return side;
 }
 
+
+// 移星换斗：7 张"顺转 N 宫"缩略图，点选切换主盘面的旋转。
+Node make_rotation_card(const ViewState &view) {
+    const std::string id = "side.rotation";
+    std::vector<Node> content;
+    content.push_back(make_text(id + ".title", "移星换斗", "ypq.section"));
+    if (view.rotation != 0) {
+        content.push_back(
+            make_text(id + ".hint",
+                      "当前：顺转 " + std::to_string(view.rotation) + " 宫",
+                      "ypq.value.accent"));
+    }
+    Node grid = make_node(id + ".grid", Kind::grid);
+    fill_width(grid);
+    grid.layout.height = SizeSpec::hug();
+    grid.layout.columns = 4;
+    gap_px(grid, 8.0f);
+    for (int rotation = 1; rotation <= 7; ++rotation) {
+        const bool selected = view.rotation == rotation;
+        Node cell = make_node("ctl.rot." + std::to_string(rotation),
+                              Kind::column);
+        fill_width(cell);
+        cell.layout.height = SizeSpec::hug();
+        cell.layout.align_x = Align::center;
+        gap_px(cell, 4.0f);
+        Node mini = make_leaf(id + ".mini." + std::to_string(rotation),
+                              "ypq.mini_chart");
+        mini.layout.width = SizeSpec::fixed(Length::px(56.0f));
+        mini.layout.height = SizeSpec::fixed(Length::px(56.0f));
+        mini.style.border =
+            selected ? ui::ThemeColor::accent : ui::ThemeColor::line;
+        mini.style.border_width = selected ? 2.0f : 1.0f;
+        mini.style.radius = 6.0f;
+        push(cell, std::move(mini));
+        Node label = make_text(id + ".label." + std::to_string(rotation),
+                               std::to_string(rotation) + " 宫", "ypq.label");
+        single_line(label);
+        push(cell, std::move(label));
+        push(grid, std::move(cell));
+    }
+    content.push_back(std::move(grid));
+    return make_card(id, std::move(content));
+}
+
+// 穿壬起课参数：全部是循环选项（与 Qt 版对话框同一组取值）。
+Node make_chuanren_card(const ViewState &view) {
+    const std::string id = "side.chuanren";
+    const qimen::ChartDataOptions &request = view.request;
+    std::vector<Node> content;
+    content.push_back(make_text(id + ".title", "起课参数", "ypq.section"));
+    struct Param {
+        const char *key;
+        const char *label;
+        std::string value;
+    };
+    const std::array<Param, 5> params{{
+        {"yongshen", "用神", request.yong_shen.value_or("（无）")},
+        {"guiren", "贵人取法", request.gui_ren},
+        {"nianming", "年命", request.nian_ming.value_or("（无）")},
+        {"shike", "时家 / 刻家", request.shi_ke},
+        {"ziju", "自选局", request.zi_ju},
+    }};
+    for (const Param &param : params) {
+        const std::string row_id = std::string("ctl.cr.") + param.key;
+        Node row = make_node(std::string("cr.") + param.key + ".row", Kind::row);
+        fill_width(row);
+        row.layout.height = SizeSpec::hug();
+        row.layout.align_y = Align::center;
+        gap_px(row, 8.0f);
+        Node label = make_text(std::string("cr.") + param.key + ".label",
+                               param.label, "ypq.label");
+        fill_width(label);
+        single_line(label);
+        push(row, std::move(label));
+        push(row, make_chip(view, row_id, param.value));
+        content.push_back(std::move(row));
+    }
+    return make_card(id, std::move(content));
+}
 
 // 金口诀：当前课的四位、五动三动，以及十二课（点选切换地分）。
 Node make_jinkou_card(const ViewState &view, const qimen::ChartData &chart) {
@@ -1587,9 +1740,11 @@ xun::Scene build_scene(const ViewState &view, const qimen::ChartData &chart) {
     gap_px(body, 12.0f);
     push(body, make_panel("panel.nav", make_nav(view),
                           SizeSpec::fixed(Length::px(nav_width(view)))));
-    push(body, make_panel("panel.center", make_center(view, chart),
+    // 移星换斗只换显示来源：盘面与宫位详情都读旋转后的盘。
+    const qimen::ChartData display = palette::rotated_chart(chart, view.rotation);
+    push(body, make_panel("panel.center", make_center(view, display),
                           SizeSpec::fill()));
-    push(body, make_panel("panel.side", make_side(view, chart),
+    push(body, make_panel("panel.side", make_side(view, display),
                           SizeSpec::fixed(Length::px(side_width(view)))));
     push(scene.root, std::move(body));
     return scene;
