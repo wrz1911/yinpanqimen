@@ -159,6 +159,7 @@ Node fx_hover(const ViewState &view, const std::string &id, float radius,
     Node layer = fx_layer(id, ".fx.hover", radius);
     layer.style.fill = fill;
     layer.style.opacity = hover_of(view, id);
+    layer.style.opacity_channel = id + ".fx.hover";
     return layer;
 }
 
@@ -166,6 +167,7 @@ Node fx_press(const ViewState &view, const std::string &id, float radius) {
     Node layer = fx_layer(id, ".fx.press", radius);
     layer.style.fill = ui::ThemeColor::press;
     layer.style.opacity = press_of(view, id);
+    layer.style.opacity_channel = id + ".fx.press";
     return layer;
 }
 
@@ -387,6 +389,9 @@ Node make_nav(const ViewState &view) {
             indicator.layout.width = SizeSpec::fixed(Length::px(3.0f));
             indicator.layout.height = SizeSpec::fixed(Length::px(16.0f));
             indicator.style.opacity = select;
+            indicator.style.opacity_channel =
+                "nav.select." +
+                std::string(qimen::pan_type_save_mode(pan));
             push(content, std::move(indicator));
         }
 
@@ -550,6 +555,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
         selected.style.custom_border = "brand";
         selected.style.border_width = 2.0f;
         selected.style.opacity = select_of(view, id);
+        selected.style.opacity_channel = id + ".fx.sel";
         push(cell, std::move(selected));
     }
 
@@ -873,8 +879,13 @@ Node make_window_button(const ViewState &view, const std::string &id,
     Node text = make_text(id + ".label", glyph, "ypq.window");
     text.layout.width = SizeSpec::fill();
     text.style.text_align = Align::center;
-    if (danger && hover_of(view, id) > 0.5f) {
-        text.style.text_color = ui::ThemeColor::on_accent;
+    if (danger) {
+        text.style.text_mix = xun::ColorMix{
+            .from = ui::ThemeColor::text,
+            .to = ui::ThemeColor::on_accent,
+            .amount = hover_of(view, id),
+            .amount_channel = id + ".fx.hover",
+        };
     }
     push(button, std::move(text));
     return button;
@@ -1489,6 +1500,7 @@ Node make_side(const ViewState &view, const qimen::ChartData &chart) {
     fill_size(scroller);
     scroller.layout.scroll_axis = xun::ScrollAxis::vertical;
     scroller.layout.scroll_y = view.side_scroll;
+    scroller.layout.scroll_y_channel = "side.scroll";
     gap_px(scroller, 12.0f);
     if (view.xinpan) {
         push(scroller, make_xinpan_card(view, chart));
@@ -1768,6 +1780,7 @@ Node make_term_popup(const ViewState &view) {
     Node scrim = make_leaf("popup.scrim", "ypq.scrim");
     fill_size(scrim);
     scrim.style.opacity = fade;
+    scrim.style.opacity_channel = "popup.fade";
     push(popup, std::move(scrim));
 
     Node center = make_node("popup.center", Kind::column);
@@ -1788,6 +1801,7 @@ Node make_term_popup(const ViewState &view) {
     background.style.border_width = 1.0f;
     background.style.radius = 12.0f;
     background.style.opacity = fade;
+    background.style.opacity_channel = "popup.fade";
     push(card, std::move(background));
 
     Node body = make_node("popup.card.body", Kind::column);
@@ -1804,9 +1818,11 @@ Node make_term_popup(const ViewState &view) {
     fill_width(title);
     single_line(title);
     title.style.opacity = fade;
+    title.style.opacity_channel = "popup.fade";
     push(head, std::move(title));
     Node close = make_chip(view, "popup.card.close", "关闭");
     close.style.opacity = fade;
+    close.style.opacity_channel = "popup.fade";
     push(head, std::move(close));
     push(body, std::move(head));
 
@@ -1821,6 +1837,7 @@ Node make_term_popup(const ViewState &view) {
                       term.paragraphs[index], "ypq.value");
         fill_width(paragraph);
         paragraph.style.opacity = fade;
+        paragraph.style.opacity_channel = "popup.fade";
         push(scroller, std::move(paragraph));
     }
     push(body, std::move(scroller));
@@ -1906,6 +1923,48 @@ xun::Scene build_term_scene(const ViewState &view) {
     scene.roles = make_roles();
     scene.root = make_term_popup(view);
     return scene;
+}
+
+void seed_scene_channels(xun::Scene &scene) {
+    const auto ensure = [&](const std::optional<std::string> &name,
+                            float fallback) {
+        if (!name) {
+            return;
+        }
+        auto [it, inserted] = scene.animations.try_emplace(*name);
+        if (inserted) {
+            it->second.snap(fallback);
+        }
+    };
+    const auto seed_style = [&](const xun::Style &style) {
+        ensure(style.opacity_channel, style.opacity.value_or(1.0f));
+        const auto seed_mix = [&](const std::optional<xun::ColorMix> &mix) {
+            if (mix) {
+                ensure(mix->amount_channel, mix->amount);
+            }
+        };
+        seed_mix(style.text_mix);
+        seed_mix(style.fill_mix);
+        seed_mix(style.border_mix);
+    };
+    const auto seed_node = [&](auto &&self, const xun::Node &node) -> void {
+        seed_style(node.style);
+        ensure(node.layout.scroll_x_channel, node.layout.scroll_x);
+        ensure(node.layout.scroll_y_channel, node.layout.scroll_y);
+        for (const auto *state :
+             {&node.state_style.hover, &node.state_style.pressed,
+              &node.state_style.focused, &node.state_style.selected,
+              &node.state_style.disabled, &node.state_style.loading,
+              &node.state_style.invalid}) {
+            if (state != nullptr && state->has_value()) {
+                seed_style(**state);
+            }
+        }
+        for (const xun::Node &child : node.children) {
+            self(self, child);
+        }
+    };
+    seed_node(seed_node, scene.root);
 }
 
 } // namespace yinpanqimen

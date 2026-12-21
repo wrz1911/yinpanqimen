@@ -557,6 +557,8 @@ int main(int argc, char **argv) {
     QimenTermSource terms;
     std::optional<qimen::ChartData> chart;
     xun::Scene scene;
+    std::uint64_t rebuild_count = 0;
+    std::uint64_t needs_rebuild_count = 0;
     // 布局缓存：悬停 / 按下等只改少数节点的帧不必全量重算。
     xun::LayoutCache layout_cache;
     xun::DrawResources resources;
@@ -654,18 +656,38 @@ int main(int argc, char **argv) {
                                          std::move(channel));
             }
         }
-        for (std::size_t index = 0; index < palette::pan_types.size();
-             ++index) {
-            const std::string name =
-                "nav.select." +
-                std::string(qimen::pan_type_save_mode(palette::pan_types[index]));
-            scene.animations.try_emplace(name).first->second.snap(
-                view.nav_anim[index].select.value());
-        }
+        seed_scene_channels(scene);
+        ++rebuild_count;
     };
     rebuild();
     if (!chart) {
         return 1;
+    }
+    if (selftest.enabled) {
+        const auto check_state = [&](const ViewState &state,
+                                     const std::string &label) {
+            xun::Scene check_scene = build_scene(state, *chart);
+            seed_scene_channels(check_scene);
+            const auto solved = engine->solve(
+                *theme, check_scene,
+                xun::Viewport{options.width, options.height});
+            selftest.expect(solved.has_value() &&
+                                solved->diagnostics.empty(),
+                            "场景诊断: " + label);
+        };
+        ViewState base = view;
+        for (int palace = 0; palace <= 9; ++palace) {
+            base.selected_palace = palace;
+            check_state(base, "选中宫 " + std::to_string(palace));
+        }
+        ViewState popup = view;
+        popup.term = TermPopup{
+            .key = "selftest",
+            .title = "术语",
+            .paragraphs = {"一"},
+        };
+        popup.term_fade = 1.0f;
+        check_state(popup, "术语弹层");
     }
 
     // 演示用 mock 控制器：只改 ViewState，不含业务。
@@ -1218,6 +1240,8 @@ int main(int argc, char **argv) {
             std::min(0.1, std::max(0.0, now - last_frame_time));
         last_frame_time = now;
         bool animating = false;
+        bool needs_rebuild = false;
+        std::vector<float> old_nav_select(palette::pan_types.size());
         for (std::size_t index = 0; index < palette::pan_types.size();
              ++index) {
             const qimen::PanType pan = palette::pan_types[index];
@@ -1230,6 +1254,8 @@ int main(int argc, char **argv) {
             anim.hover.response = motion::pace::quick;
             anim.hover.bounce = 0.0;
             anim.hover.advance(dt);
+            old_nav_select[index] = static_cast<float>(
+                view.nav_anim[index].select.value());
             const std::string channel_name =
                 "nav.select." +
                 std::string(qimen::pan_type_save_mode(pan));
@@ -1250,6 +1276,10 @@ int main(int argc, char **argv) {
                 std::string(qimen::pan_type_save_mode(palette::pan_types[index]));
             auto &channel = scene.animations.at(channel_name);
             view.nav_anim[index].select = channel;
+            if ((old_nav_select[index] > 0.01f) !=
+                (channel.value() > 0.01f)) {
+                needs_rebuild = true;
+            }
             if (!channel.settled()) {
                 animating = true;
             }
@@ -1287,6 +1317,12 @@ int main(int argc, char **argv) {
             anim.select.response = animate ? 0.18 : 0.0;
             anim.select.bounce = 0.0;
             anim.select.advance(dt);
+            scene.animations.try_emplace(*it + ".fx.hover")
+                .first->second.snap(anim.hover.value());
+            scene.animations.try_emplace(*it + ".fx.press")
+                .first->second.snap(anim.press.value());
+            scene.animations.try_emplace(*it + ".fx.sel")
+                .first->second.snap(anim.select.value());
             const bool settled = anim.hover.settled() &&
                                  anim.press.settled() &&
                                  anim.select.settled();
@@ -1316,6 +1352,7 @@ int main(int argc, char **argv) {
                     view.term_closing = false;
                     term_fade_start = -1.0;
                     animating = true;
+                    needs_rebuild = true;
                 } else {
                     animating = true;
                 }
@@ -1330,6 +1367,8 @@ int main(int argc, char **argv) {
                 }
             }
         }
+        scene.animations.try_emplace("popup.fade").first->second.snap(
+            std::clamp(view.term_fade, 0.0f, 1.0f));
         // 右栏滚动：指数逼近目标（时间常数 70 ms），差值足够小就落位。
         {
             const float gap = view.side_scroll_target - view.side_scroll;
@@ -1347,6 +1386,8 @@ int main(int argc, char **argv) {
                 view.side_scroll = view.side_scroll_target;
                 animating = true;
             }
+            scene.animations.try_emplace("side.scroll").first->second.snap(
+                view.side_scroll);
         }
         if (board_fade_start >= 0.0) {
             const double t = (now - board_fade_start) / motion::pace::arrive;
@@ -1359,15 +1400,19 @@ int main(int argc, char **argv) {
                 animating = true;
             }
         }
+        scene.animations.try_emplace("board.fade").first->second.snap(
+            1.0f - std::clamp(view.board_fade, 0.0f, 1.0f));
         if (std::abs(size->width - view.viewport_width) > 0.5f) {
             view.viewport_width = size->width;
             animating = true;
+            needs_rebuild = true;
         }
-        if (animating) {
+        if (needs_rebuild) {
+            ++needs_rebuild_count;
             rebuild();
-            if (window) {
-                (void)window->request_frame();
-            }
+        }
+        if (animating && window) {
+            (void)window->request_frame();
         }
 
         last_viewport = xun::Viewport{size->width, size->height};
@@ -2074,11 +2119,14 @@ int main(int argc, char **argv) {
         std::fprintf(stderr,
                      "stats: %u frames | solve %.3f ms (max %.3f) | "
                      "draw+sync %.3f ms | frame cb %.3f ms (max %.3f) | "
-                     "cache %zu entries, %zu hits, %zu misses\n",
+                     "cache %zu entries, %zu hits, %zu misses | rebuilds "
+                     "%llu/%llu needs\n",
                      stats_frames, stats_solve / n, stats_solve_max,
                      stats_draw / n, stats_frame / n, stats_frame_max,
                      layout_cache.size(), layout_cache.hits,
-                     layout_cache.misses);
+                     layout_cache.misses,
+                     static_cast<unsigned long long>(rebuild_count),
+                     static_cast<unsigned long long>(needs_rebuild_count));
     }
     return frame_count > 0 ? 0 : 1;
 }

@@ -62,6 +62,7 @@
 | 40 | 持久化导航 Scene 通道；修正选中宫重复 ID | 应用重建/selftest/lap smoke/选中截图 | nav.select.* 跨重建保留并 Scene::advance 后回写；选中宫 0 diagnostics |
 | 41 | 采用 libliui B-732 UI chip 自动测量 | libliui xun/ABI/API + 应用 selftest/lap smoke/截图 | 存盘按钮改 UI chip，宽度 Hug；其他 UI 控件仍显式 |
 | 42 | 采用 libliui B-733 ThemeSet 多套命名主题 | libliui ui.theme_cpp + 应用 contrast selftest/lap smoke/截图 | --theme contrast 可选；ThemeSet 无常量主题文件与 C API |
+| 43 | 动画帧泵 P0：board/fx/popup/nav/scroll 通道化；P1 诊断矩阵 | libliui xun/xun_json/ABI/API + 应用 stats/selftest/lap smoke/截图 | 纯动画帧 rebuilds 1/0 needs（12 帧启动）；selftest 65/7 needs；诊断矩阵 11 项通过 |
 
 ## 现在的规模
 

@@ -1,6 +1,6 @@
 # 交接心得：yinpanqimen 前端 → 后端
 
-> 前端功能到第 19 轮；第 21 轮按 libliui B-703…B-714 做了一次复验与文档回填；第 22 轮采用 B-715 动画原语；第 23 轮采用 B-716 主题颜色覆盖；第 24 轮采用 B-717 rich runs；第 25 轮采用 B-718 rich 省略号/shrink；第 26 轮采用 B-719 ColorMix 颜色插值；第 27 轮采用 B-720 Theme 全 token 覆盖；第 28 轮采用 B-721 custom leaf→ui::Canvas 桥接；第 29 轮采用 B-722 字体族公开入口；第 30 轮采用 text_align / aspect 与诊断修正；第 31 轮弹层改用 layout_exempt 单 Scene；第 32 轮采用 B-724 grid fill 内容盒；第 33 轮采用 B-725 alternate 字体族与按节点 font_family；第 34 轮采用 B-726 AnimatedValue 值通道；第 35 轮采用 B-727 Theme 自定义 token 与主题文件；第 36 轮采用 B-728 UI 控件节点；第 37 轮采用 B-729 UI button 自动测量；第 38 轮采用 B-730 Scene 动画值通道；第 39 轮采用 B-731 AnimatedValue 默认响应与 Scene 推进；第 40 轮持久化导航 Scene 通道并修正选中宫位重复 ID；第 41 轮采用 B-732 UI chip 自动测量；第 42 轮采用 B-733 ThemeSet 多套命名主题。
+> 前端功能到第 19 轮；第 21 轮按 libliui B-703…B-714 做了一次复验与文档回填；第 22 轮采用 B-715 动画原语；第 23 轮采用 B-716 主题颜色覆盖；第 24 轮采用 B-717 rich runs；第 25 轮采用 B-718 rich 省略号/shrink；第 26 轮采用 B-719 ColorMix 颜色插值；第 27 轮采用 B-720 Theme 全 token 覆盖；第 28 轮采用 B-721 custom leaf→ui::Canvas 桥接；第 29 轮采用 B-722 字体族公开入口；第 30 轮采用 text_align / aspect 与诊断修正；第 31 轮弹层改用 layout_exempt 单 Scene；第 32 轮采用 B-724 grid fill 内容盒；第 33 轮采用 B-725 alternate 字体族与按节点 font_family；第 34 轮采用 B-726 AnimatedValue 值通道；第 35 轮采用 B-727 Theme 自定义 token 与主题文件；第 36 轮采用 B-728 UI 控件节点；第 37 轮采用 B-729 UI button 自动测量；第 38 轮采用 B-730 Scene 动画值通道；第 39 轮采用 B-731 AnimatedValue 默认响应与 Scene 推进；第 40 轮持久化导航 Scene 通道并修正选中宫位重复 ID；第 41 轮采用 B-732 UI chip 自动测量；第 42 轮采用 B-733 ThemeSet 多套命名主题；第 43 轮完成动画帧泵 P0 与诊断不变量 P1。
 > 剩下的没有一件是"画"的事，都是业务。
 
 这一页写给接手后端的人（或 Agent）：现在是什么状态、边界在哪、你要做什么、
@@ -17,7 +17,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 | 验证 | `--selftest` 23 项断言、`scripts/lap_smoke.py` 30 项、headless 性能基准、`--stats` 逐帧耗时 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则、历史、持久化都在后端 |
 | 后端待办 | 存盘 / 导出 / 历史、请求参数持久化、命理流月流日下钻、（需要先画界面的）Mini 模式与设置面板、释义补全 |
-| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21 轮复验 B-703…B-714；第 22 轮采用 B-715 动画原语；第 23 轮采用 B-716 主题颜色覆盖；第 24 轮采用 B-717 rich runs；第 25 轮采用 B-718 rich 省略号/shrink；第 26 轮采用 B-719 ColorMix 颜色插值；第 27 轮采用 B-720 Theme 全 token 覆盖；第 28 轮采用 B-721 custom leaf→ui::Canvas 桥接；第 29 轮采用 B-722 字体族公开入口；第 30 轮采用 text_align / aspect 与诊断修正；第 31 轮弹层改用 layout_exempt 单 Scene；第 32 轮采用 B-724 grid fill 内容盒；第 33 轮采用 B-725 alternate 字体族与按节点 font_family；第 34 轮采用 B-726 AnimatedValue 值通道；第 35 轮采用 B-727 Theme 自定义 token 与主题文件；第 36 轮采用 B-728 UI 控件节点；第 37 轮采用 B-729 UI button 自动测量；第 38 轮采用 B-730 Scene 动画值通道；第 39 轮采用 B-731 AnimatedValue 默认响应与 Scene 推进；第 40 轮持久化导航 Scene 通道并修正选中宫位重复 ID；第 41 轮采用 B-732 UI chip 自动测量；第 42 轮采用 B-733 ThemeSet 多套命名主题；详见 [复验记录](LIBLIUI-2026-12-21.md) / [动画采用](LIBLIUI-2026-12-21-MOTION.md) / [主题采用](LIBLIUI-2026-12-21-THEME.md) / [rich runs](LIBLIUI-2026-12-21-RICH.md) / [颜色插值](LIBLIUI-2026-12-21-COLORMIX.md) |
+| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21 轮复验 B-703…B-714；第 22 轮采用 B-715 动画原语；第 23 轮采用 B-716 主题颜色覆盖；第 24 轮采用 B-717 rich runs；第 25 轮采用 B-718 rich 省略号/shrink；第 26 轮采用 B-719 ColorMix 颜色插值；第 27 轮采用 B-720 Theme 全 token 覆盖；第 28 轮采用 B-721 custom leaf→ui::Canvas 桥接；第 29 轮采用 B-722 字体族公开入口；第 30 轮采用 text_align / aspect 与诊断修正；第 31 轮弹层改用 layout_exempt 单 Scene；第 32 轮采用 B-724 grid fill 内容盒；第 33 轮采用 B-725 alternate 字体族与按节点 font_family；第 34 轮采用 B-726 AnimatedValue 值通道；第 35 轮采用 B-727 Theme 自定义 token 与主题文件；第 36 轮采用 B-728 UI 控件节点；第 37 轮采用 B-729 UI button 自动测量；第 38 轮采用 B-730 Scene 动画值通道；第 39 轮采用 B-731 AnimatedValue 默认响应与 Scene 推进；第 40 轮持久化导航 Scene 通道并修正选中宫位重复 ID；第 41 轮采用 B-732 UI chip 自动测量；第 42 轮采用 B-733 ThemeSet 多套命名主题；第 43 轮完成动画帧泵 P0 与诊断不变量 P1；详见 [复验记录](LIBLIUI-2026-12-21.md) / [动画采用](LIBLIUI-2026-12-21-MOTION.md) / [主题采用](LIBLIUI-2026-12-21-THEME.md) / [rich runs](LIBLIUI-2026-12-21-RICH.md) / [颜色插值](LIBLIUI-2026-12-21-COLORMIX.md) |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径 |
 
 ## 1. 先跑通（十分钟）
@@ -293,6 +293,15 @@ libliui 在 `8773f99` 增加 `ThemeSet`（standard：contrast/dark/light）。�
 theme file/accent/brand；运行时主题按钮切回 light/dark。详见
 [LIBLIUI-2026-12-21-THEME-SET.md](LIBLIUI-2026-12-21-THEME-SET.md)。
 
+### 5.23 第 43 轮：动画帧泵 P0 与诊断不变量 P1
+
+board.fade、fx hover/press/select、弹层渐隐、导航指示条与侧栏滚动全部改为
+Scene 通道；主循环区分 `animating` 与 `needs_rebuild`，纯动画帧不重建。
+启动淡入 12 帧 `rebuilds 1/0 needs`；`--selftest --stats` 为
+`rebuilds 65/7 needs`。`--selftest` 另跑选中宫 0..9 + 术语弹层的诊断矩阵。
+详见
+[LIBLIUI-2026-12-21-ANIMATION-PUMP.md](LIBLIUI-2026-12-21-ANIMATION-PUMP.md)。
+
 ## 6. 接手时最容易踩的坑
 
 | 坑 | 一句话 | 条目 |
@@ -327,7 +336,7 @@ theme file/accent/brand；运行时主题按钮切回 light/dark。详见
 | [USAGE-NOTES.md](USAGE-NOTES.md) | 19 轮、71 条：巽为风 / libliui / libqimen / 本项目的问题与结论 |
 | [DEVLOG.md](DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [FRAMEWORK-NOTES.md](FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
-| [LIBLIUI-2026-12-21.md](LIBLIUI-2026-12-21.md) | libliui B-703…B-733 复验、旧坑状态与验证命令 |
+| [LIBLIUI-2026-12-21.md](LIBLIUI-2026-12-21.md) | libliui B-703…B-734 复验、旧坑状态与验证命令 |
 | [LIBLIUI-2026-12-21-MOTION.md](LIBLIUI-2026-12-21-MOTION.md) | B-715 公开动画原语与 yinpanqimen 采用记录 |
 | [LIBLIUI-2026-12-21-THEME.md](LIBLIUI-2026-12-21-THEME.md) | B-716 主题颜色覆盖与 yinpanqimen 的 `--accent` 采用记录 |
 | [LIBLIUI-2026-12-21-RICH.md](LIBLIUI-2026-12-21-RICH.md) | B-717 rich runs 与顶部四柱的采用记录 |
@@ -349,4 +358,5 @@ theme file/accent/brand；运行时主题按钮切回 light/dark。详见
 | [LIBLIUI-2026-12-21-PERSISTENT-CHANNELS.md](LIBLIUI-2026-12-21-PERSISTENT-CHANNELS.md) | Scene 通道持久化与选中宫位 ID 修正 |
 | [LIBLIUI-2026-12-21-UI-CHIP.md](LIBLIUI-2026-12-21-UI-CHIP.md) | UI chip 自动测量采用 |
 | [LIBLIUI-2026-12-21-THEME-SET.md](LIBLIUI-2026-12-21-THEME-SET.md) | ThemeSet 多套命名主题采用 |
+| [LIBLIUI-2026-12-21-ANIMATION-PUMP.md](LIBLIUI-2026-12-21-ANIMATION-PUMP.md) | 动画帧泵与诊断不变量 P0/P1 |
 | [AGENTS.md](../AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |
