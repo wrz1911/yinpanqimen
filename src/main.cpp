@@ -627,7 +627,22 @@ int main(int argc, char **argv) {
                 view.subcharts.clear();
             }
         }
+        auto previous_channels = std::move(scene.animations);
         scene = build_scene(view, *chart);
+        for (auto &[name, channel] : previous_channels) {
+            if (!scene.animations.contains(name)) {
+                scene.animations.emplace(std::move(name),
+                                         std::move(channel));
+            }
+        }
+        for (std::size_t index = 0; index < palette::pan_types.size();
+             ++index) {
+            const std::string name =
+                "nav.select." +
+                std::string(qimen::pan_type_save_mode(palette::pan_types[index]));
+            scene.animations.try_emplace(name).first->second.snap(
+                view.nav_anim[index].select.value());
+        }
     };
     rebuild();
     if (!chart) {
@@ -1190,15 +1205,31 @@ int main(int argc, char **argv) {
                 pan == view.request.pan_type ? 1.0 : 0.0;
             const double hover_target =
                 view.hovered_id == nav_id(pan) ? 1.0 : 0.0;
-            anim.select.set_target(select_target);
             anim.hover.set_target(hover_target);
-            anim.select.response = 0.22;
-            anim.select.bounce = 0.10;
-            anim.select.advance(dt);
             anim.hover.response = motion::pace::quick;
             anim.hover.bounce = 0.0;
             anim.hover.advance(dt);
-            if (!anim.select.settled() || !anim.hover.settled()) {
+            const std::string channel_name =
+                "nav.select." +
+                std::string(qimen::pan_type_save_mode(pan));
+            auto &channel =
+                scene.animations.try_emplace(channel_name).first->second;
+            channel.response = 0.22;
+            channel.bounce = 0.10;
+            channel.set_target(select_target);
+            if (!anim.hover.settled()) {
+                animating = true;
+            }
+        }
+        scene.advance(dt);
+        for (std::size_t index = 0; index < palette::pan_types.size();
+             ++index) {
+            const std::string channel_name =
+                "nav.select." +
+                std::string(qimen::pan_type_save_mode(palette::pan_types[index]));
+            auto &channel = scene.animations.at(channel_name);
+            view.nav_anim[index].select = channel;
+            if (!channel.settled()) {
                 animating = true;
             }
         }

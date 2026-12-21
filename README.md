@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，业务待后端（2026-12，第 39 轮：AnimatedValue 默认响应与 Scene 推进）。前端不含排盘、规则、历史与持久化；接手清单见 [交接心得](docs/HANDOVER.md)。
+**阶段：** 界面完成，业务待后端（2026-12，第 40 轮：Scene 通道持久化与宫位 ID 修正）。前端不含排盘、规则、历史与持久化；接手清单见 [交接心得](docs/HANDOVER.md)。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -298,4 +298,5 @@ MIT，见 [LICENSE](LICENSE)。
 | [docs/LIBLIUI-2026-12-21-UI-MEASURE.md](docs/LIBLIUI-2026-12-21-UI-MEASURE.md) | UI button 自动测量采用 |
 | [docs/LIBLIUI-2026-12-21-SCENE-CHANNEL.md](docs/LIBLIUI-2026-12-21-SCENE-CHANNEL.md) | Scene 动画值通道采用 |
 | [docs/LIBLIUI-2026-12-21-MOTION-DEFAULTS.md](docs/LIBLIUI-2026-12-21-MOTION-DEFAULTS.md) | AnimatedValue 默认响应与 Scene 推进采用 |
+| [docs/LIBLIUI-2026-12-21-PERSISTENT-CHANNELS.md](docs/LIBLIUI-2026-12-21-PERSISTENT-CHANNELS.md) | Scene 通道持久化与选中宫位 ID 修正 |
 | [AGENTS.md](AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |

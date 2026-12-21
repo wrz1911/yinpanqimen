@@ -580,10 +580,10 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
 
     if (!relation.empty()) {
         // 角标与空亡圈同在第 1 行右槽，不额外占一行。
-        Node holder = make_node(id + ".row1.r", Kind::column);
+        Node holder = make_node(id + ".row1.extra", Kind::column);
         hug_size(holder);
         holder.layout.align_x = Align::end;
-        Node row = make_node(id + ".row1.r.row", Kind::row);
+        Node row = make_node(id + ".row1.extra.row", Kind::row);
         hug_size(row);
         gap_px(row, 4.0f);
         row.layout.align_y = Align::center;
@@ -1893,12 +1893,6 @@ xun::Scene build_scene(const ViewState &view, const qimen::ChartData &chart) {
     }
     scene.animations["board.fade"].snap(
         1.0 - std::clamp(view.board_fade, 0.0f, 1.0f));
-    for (std::size_t index = 0; index < palette::pan_types.size(); ++index) {
-        scene.animations["nav.select." +
-                         std::string(qimen::pan_type_save_mode(
-                             palette::pan_types[index]))]
-            .snap(view.nav_anim[index].select.value());
-    }
     return scene;
 }
 

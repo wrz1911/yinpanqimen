@@ -5,7 +5,7 @@
 > 标注：**已验证** = 亲手复现并确认；**推测** = 读源码/文档得出，未复现；
 > **未验证** = 没跑过。
 >
-> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接、B-722 字体族入口、B-723 诊断/采用、B-724 grid fill、B-725 alternate 字体、B-726 AnimatedValue、B-727 Theme 自定义/文件、B-728 UI 控件节点、B-729 UI 自动测量、B-730 Scene 动画值通道、B-731 AnimatedValue 默认响应/Scene 推进；
+> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接、B-722 字体族入口、B-723 诊断/采用、B-724 grid fill、B-725 alternate 字体、B-726 AnimatedValue、B-727 Theme 自定义/文件、B-728 UI 控件节点、B-729 UI 自动测量、B-730 Scene 动画值通道、B-731 AnimatedValue 默认响应/Scene 推进、第 40 轮 Scene 导航通道持久化与宫位 ID 修正；
 > 下面带"已修 / 部分修 / 未采用"的标题是这一轮复验后的状态。完整对照与复现命令见
 > [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。
 
@@ -371,7 +371,7 @@
 （standard / emphasized / exit）+ 以"到达 99% 的秒数"为 response 的 `Spring` +
 `pace` 常量。本项目在 `src/motion.hpp` 里按同样的思路重新实现了一份。
 
-### X-14 巽为风没有动画原语，Style 也表达不了插值（已验证；B-715 公开曲线/弹簧、B-719 ColorMix、B-726 AnimatedValue、B-730 Scene 通道、B-731 默认响应/Scene 推进；自动时钟仍未修）
+### X-14 巽为风没有动画原语，Style 也表达不了插值（已验证；B-715 公开曲线/弹簧、B-719 ColorMix、B-726 AnimatedValue、B-730 Scene 通道、B-731 默认响应/Scene 推进、第 40 轮 nav.select.* 持久化；自动时钟仍未修）
 
 - **现象**：选中 / 悬停过渡要宿主自己做：按 id 存弹簧状态，每帧推进后**重建
   Scene 并重新 solve**。`Style` 的 `fill` / `text_color` 是主题色枚举，没有
@@ -1011,7 +1011,7 @@ libliui 在 `891c25c` 公开 `ui::AnimatedValue`：保存 Spring、target 和当
 值，提供 `snap` / `set_target` / `advance` / `value` / `settled`。应用的
 `NavAnim` / `NodeAnim` 改用该类型，主循环先设 target 再 `advance(dt)`；
 Scene 生成器和 leaf 读取 `value()`。宿主仍拥有帧泵，Scene 仍每帧重建，
-B-730 起 `Scene::animations` 可按名提供 `opacity` 与 `ColorMix.amount` 通道，应用 board.fade 与 nav.select.* 已改用；B-731 又让 `AnimatedValue` 自带 response/bounce 并提供 `Scene::advance`，应用 `NavAnim`/`NodeAnim` 改用单参 advance；但宿主仍推进通道值并重建 Scene，没有求解器自动时钟，所以 X-14 仍是“部分修”。
+B-730 起 `Scene::animations` 可按名提供 `opacity` 与 `ColorMix.amount` 通道，应用 board.fade 与 nav.select.* 已改用；B-731 又让 `AnimatedValue` 自带 response/bounce 并提供 `Scene::advance`，应用 `NavAnim`/`NodeAnim` 改用单参 advance；第 40 轮把 nav.select.* 持久化到 Scene 并每帧 `Scene::advance` 后回写；但宿主仍每帧重建且 board.fade 仍由宿主时间曲线推进，没有求解器自动时钟，所以 X-14 仍是“部分修”。
 
 验证：应用重建通过；默认 `--selftest` PASS（70 帧）；`scripts/lap_smoke.py`
 30 项 PASS；libliui `ui.core_state`、`core.abi_headers` 与 API 索引通过。
@@ -1095,3 +1095,17 @@ Scene 通道仍由 `build_scene` snap，应用未持久化 Scene 通道，也没
 30 项 PASS；libliui `core.xun`/`core.xun_json`/`core.xun_draw` 与 ABI/API
 通过。详见
 [`LIBLIUI-2026-12-21-MOTION-DEFAULTS.md`](LIBLIUI-2026-12-21-MOTION-DEFAULTS.md)。
+
+---
+
+## 第 40 轮 · Scene 导航通道持久化与选中宫位 ID 修正
+
+应用 `rebuild()` 保存并合并旧 `scene.animations`，`nav.select.*` 现在跨
+Scene 重建保留；帧循环设置目标后调用 `scene.advance(dt)`，再把通道值回写
+`view.nav_anim[index].select`，供导航指示条/背景 leaf 读取。`board.fade` 仍由
+宿主时间曲线 snap。另修正选中宫关系 holder 与 `row1.r` 槽重名的问题，holder
+改为 `row1.extra`。
+
+验证：默认 `--selftest` PASS（70 帧，0 diagnostics）；`--pan 1 --select 4`
+截图 0 diagnostics；`scripts/lap_smoke.py` 30 项 PASS。详见
+[`LIBLIUI-2026-12-21-PERSISTENT-CHANNELS.md`](LIBLIUI-2026-12-21-PERSISTENT-CHANNELS.md)。
