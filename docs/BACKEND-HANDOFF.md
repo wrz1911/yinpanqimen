@@ -142,8 +142,9 @@ done
 
 ### libliui / 巽为风（属框架侧；要改需用户同意，否则只记缺口）
 
-- `Layout::shrink_text` 字号自适应仍未接（最小尺寸仍是 1024×680；1100×720 / 1024×680
-  诊断归零靠 `compact()` + `Style::text_scale=0.9` + 缩略图 Fill + aspect 1）。
+- `Layout::shrink_text` 已接入固定高度按钮 / 胶囊文字（`bounded_label`）；1100×720 /
+  1024×680 诊断仍归零。最小尺寸仍是 1024×680；`shrink_text` 只按高度收缩，宽度溢出
+  （例如 900×600 的宫格干字列）不在它的能力内。
 - **字重 / bold**：`Style` / `TextSpan` 没有字重 token；`MingLiPanel` 的 `bold` 字段
   前端目前不单独表达（用 tone / selected 颜色体现）。要做粗体需要 libliui 加字重能力
   （或每 glyph face 选择），前端在 `scene.cpp::mingli_panel_text` 里加映射即可。
@@ -153,9 +154,9 @@ done
 
 ### 前端（可选 / 低优先）
 
-- **Mini 右键菜单 / 命令入口**（可选）：在 `main.cpp` 收拾右键事件 / 增加命令入口；
-  真实合成器手测用户已确认通过。
-- 除上述外前端已无待办（A 组 16 项、B 组决定、后端 68–77 轮接口消费、B3/B4 面板都已完成）。
+- 无待办。Mini **只**用工具栏按钮和左键双击中宫（用户 2026-12-21 决定不再加右键
+  菜单 / 命令入口）；A 组 16 项、B 组决定、后端 68–77 轮接口消费、B3/B4 面板、
+  `shrink_text` 接入均已完成。
 
 ### 没验证过的（详见 [HANDOVER.md](HANDOVER.md) §7）
 
@@ -379,7 +380,8 @@ selftest / lap_smoke / 各 smoke 与 LAP 命令都依赖这些 id，改动要同
 - agency 泵单飞（`agency_tick_pending`）+ 退出前 `stopping` 停泵。
 - 帧内 solve 传 `&layout_cache`（B-740 起安全；动画样式冻住先查缓存键）。
 - 布局：grid 等宽列 + 子 fill_width 换行；scroll 偏移显式；custom 两轴显式尺寸；
-  圆角 + `gap=1` 会断格线；小窗口靠 `compact()` + text_scale（不是 shrink_text）。
+  圆角 + `gap=1` 会断格线；小窗口靠 `compact()` + text_scale，固定高度按钮 / 胶囊
+  另用 `shrink_text`（只按高度收缩）。
 - `interactive_id` 规则（§6.2）；前缀长度别写错。
 - CMake：`add_compile_options` 要 `separate_arguments`；编译器在 `project()` 之前定；
   C++26 由 `src/baseline.hpp` 强制；不要 include `qimen/reflect.h`。

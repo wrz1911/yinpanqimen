@@ -111,6 +111,13 @@ void single_line(Node &node) {
     node.layout.overflow = xun::TextOverflow::ellipsis;
 }
 
+// 固定高度控件里的文字：高度不够时交给 libliui shrink_text 自动缩小；
+// 正常字号仍按 hug 的视觉高度居中，不改变控件尺寸。
+void bounded_label(Node &node, float height = 20.0f) {
+    node.layout.height = SizeSpec::fixed(Length::px(height));
+    node.layout.shrink_text = true;
+}
+
 void push(Node &parent, Node child) {
     parent.children.push_back(std::move(child));
 }
@@ -793,6 +800,7 @@ Node make_tool_button(const ViewState &view, const std::string &id,
                           selected ? "ypq.control.on" : "ypq.control");
     text.layout.width = SizeSpec::fill();
     text.style.text_align = Align::center;
+    bounded_label(text);
     push(button, std::move(text));
     return button;
 }
@@ -886,7 +894,9 @@ Node make_chip(const ViewState &view, const std::string &id,
         .amount = hover_of(view, id),
         .amount_channel = id + ".fx.hover",
     };
-    push(chip, make_text(id + ".label", label, "ypq.control"));
+    Node label_node = make_text(id + ".label", label, "ypq.control");
+    bounded_label(label_node);
+    push(chip, std::move(label_node));
     return chip;
 }
 
@@ -951,6 +961,7 @@ Node make_window_button(const ViewState &view, const std::string &id,
     Node text = make_text(id + ".label", glyph, "ypq.window");
     text.layout.width = SizeSpec::fill();
     text.style.text_align = Align::center;
+    bounded_label(text);
     if (danger) {
         text.style.text_mix = xun::ColorMix{
             .from = ui::ThemeColor::text,
