@@ -1490,6 +1490,10 @@ void push_mingli_panel(const ViewState &view, std::vector<Node> &content) {
                 } else {
                     fill_width(cell_node);
                 }
+                // 命理右栏表格的框线：每个格子的四边与 Qt 版右栏的表格分隔对应，
+                // 用主题 line 色，不写死颜色。
+                cell_node.style.border = ui::ThemeColor::line;
+                cell_node.style.border_width = 1.0f;
                 if (cell == nullptr) {
                     push(grid, std::move(cell_node));
                     continue;

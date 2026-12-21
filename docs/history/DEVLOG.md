@@ -99,6 +99,7 @@
 | 77 | 前端接 B4：右栏命理页按 MingLiPanel 五表渲染（主表/大运·流年/流月/流日/流时 + notes；tone→主题色、size→TextRole、selected；密集表 36px 固定格 + 横向滚动 mingli.panel.scroll.<kind>；交互沿用既有 ctl.mingli.* 语义，其它术语 `ctl.mingli.panel.term.<t>.<r>.<c>.<b>.<k>` 由 dispatch 按值试术语前缀；去掉旧卡片拼接与 mingli_table） | selftest 78 行（27 诊断）/ lap_smoke 77 项 / probe golden 18 cases（已重写，0 诊断）/ popups·mingli·terms·history·xinpan / 13 个 smoke（含 tls_history）/ 真实启动截图核对五表与横向滚动 | bold 无字重未单独表达；row_span/col_span 当前全 1 未处理；libliui 无粗体字重 |
 | 78 | 文档整理：已完成 / 历史文档归档到 `docs/history/`（DEVLOG / QT-PARITY-AUDIT / FRAMEWORK-NOTES / USAGE-NOTES 移入；HANDOVER 原 §9–§23 → HANDOVER-ROUNDS-60-77.md；AGENTS 第 64–77 轮 → AGENTS-ROUNDS-60-77.md）；BACKEND-HANDOFF 重写为全栈交接书（后端同时接手前端：待办归属 / 代码地图 / 改动流程 / 接口约定 / 验证 / 坑 / 文档地图）；历史文件相对链接维护 | 文档整理 + 全仓相对链接检查；无代码改动 | 上一级只留 README / AGENTS / HANDOVER / BACKEND-HANDOFF |
 | 79 | 前端接入 `Layout::shrink_text`：新增 `bounded_label`，用于固定高度工具按钮 / 胶囊 / 窗口按钮文字（高度不足时自动缩小）；保留 `text_scale` 小窗口方案与最小尺寸 1024×680；确认 Mini 只保留工具栏按钮 / 左键双击中宫，不加右键菜单 | app 构建 / selftest / lap_smoke / probe golden | `shrink_text` 仅按高度收缩；900×600 的宽度溢出仍在（最小尺寸未放宽） |
+| 80 | 命理右栏表格加框线：`push_mingli_panel` 的每个单元格（主表 / 大运·流年 / 流月 / 流日 / 流时，含空格）加 `ThemeColor::line` 1px 边框；保留语义 tone/size/选中态 | app 构建 / selftest / lap_smoke / probe golden / 1440×900 命理页截图核对 | 框线为单元格四边框线，未做跨行列合并（当前模型全 1） |
 
 ## 现在的规模
 
