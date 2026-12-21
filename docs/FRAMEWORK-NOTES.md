@@ -140,7 +140,7 @@
 | 项 | 现状 |
 |---|---|
 | 历史 / 存盘 / 导出 | 本地 `HistoryStore` 与 HTTP + SQLite `HttpHistorySource` 都已接；认证 / 多用户 / TLS / 离线合并 / 分页搜索仍缺 |
-| 请求参数持久化 / 恢复 | `ViewState::request` 等参数每次从头开始 |
+| 请求参数持久化 / 恢复 | 第 55 轮已接：`<state-dir>/last.json` 正常退出保存、启动恢复；显式 CLI 状态参数跳过 |
 | 心盘与命理的写回 | 目前只在 `ViewState` 里草稿 |
 | 命理流月 / 流日下钻 | libqimen 的 `analysis::build_mingli_view` 现成，未接 |
 

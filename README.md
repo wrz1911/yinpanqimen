@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，业务待后端（2026-12，第 54 轮：缺口盘点；真太阳时已明确不做，直接用时辰）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [交接心得](docs/HANDOVER.md)。
+**阶段：** 界面完成，业务待后端（2026-12，第 55 轮：请求参数 / 偏好跨启动恢复）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [交接心得](docs/HANDOVER.md)。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -17,7 +17,7 @@ yinpanqimen 是一个阴盘奇门的**前端**。它用 libliui 的巽为风（`
 >
 > 验证入口：`--selftest`、`scripts/lap_smoke.py`、`scripts/persistence_smoke.py`、
 > `scripts/font_history_smoke.py`、`scripts/remote_history_smoke.py`、
-> `scripts/async_history_smoke.py`、`scripts/settings_smoke.py`、
+> `scripts/async_history_smoke.py`、`scripts/settings_smoke.py`、`scripts/last_state_smoke.py`、
 > `yinpanqimen_probe history|popups|bench`、`--stats`。改完先跑前两个与 persistence smoke。
 
 ## 界面结构
@@ -67,7 +67,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--brand #RRGGBB` | 设置 Theme 的 `brand` 自定义色；未传时跟随 accent |
 | `--theme-file PATH` | 从文件加载颜色/度量/`custom.<name>` 覆盖；错误带行号 |
 | `--theme contrast` | 使用 ThemeSet 标准高对比深色主题 |
-| `--state-dir PATH` | 本地历史目录（默认 `XDG_STATE_HOME/yinpanqimen` 或 `~/.local/state/yinpanqimen`） |
+| `--state-dir PATH` | 本地历史与 `last.json` 状态目录（默认 `XDG_STATE_HOME/yinpanqimen` 或 `~/.local/state/yinpanqimen`） |
 | `--export-dir PATH` | 导出目录（默认 `<state-dir>/exports`） |
 | `--history-url URL` | 使用异步 HTTP 历史服务（如 `http://127.0.0.1:8787`）；不传则用本地 JSON |
 | `--size WxH` | 窗口逻辑尺寸（默认 1440×900，最小 1024×680；窄于 1180 进入紧凑布局） |
@@ -82,6 +82,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `scripts/remote_history_smoke.py` | HTTP + SQLite 服务端历史冒烟 |
 | `scripts/async_history_smoke.py` | 慢服务/离线/中途关闭下的异步历史冒烟 |
 | `scripts/settings_smoke.py` | 设置面板、主题与运行时字体选择器冒烟 |
+| `scripts/last_state_smoke.py` | 跨启动恢复 last.json 冒烟 |
 | `--stats` | 逐帧打印 solve / draw / scroll 耗时与 rebuild 次数，退出时汇总 |
 | `--term "xing:任"` | 启动时直接打开一条术语释义（演示用） |
 | `--ring none\|tianmen\|xuannv\|year\|month\|day\|hour` | 外圈模式 |
@@ -281,7 +282,10 @@ python3 scripts/async_history_smoke.py
 # 7. 设置面板与运行时字体选择器冒烟
 python3 scripts/settings_smoke.py
 
-# 8. headless 性能基准 / 弹层诊断 / 应用内逐帧耗时
+# 8. 跨启动恢复 last.json 冒烟
+python3 scripts/last_state_smoke.py
+
+# 9. headless 性能基准 / 弹层诊断 / 应用内逐帧耗时
 ./build/yinpanqimen_probe bench
 ./build/yinpanqimen_probe history
 ./build/yinpanqimen_probe popups

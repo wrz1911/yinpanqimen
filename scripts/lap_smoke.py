@@ -133,7 +133,8 @@ def main() -> int:
         shots = tmpdir / "shot.png"
         with open(log, "w", encoding="utf-8") as sink:
             app = subprocess.Popen(
-                [str(args.binary), "--agency", str(socket), "--quit-after-ms", "90000"],
+                [str(args.binary), "--agency", str(socket), "--state-dir",
+                 str(tmpdir / "state"), "--quit-after-ms", "90000"],
                 cwd=ROOT, env=env, stdout=sink, stderr=subprocess.STDOUT)
         try:
             lap = Lap(args.lap, socket, env, tmpdir)

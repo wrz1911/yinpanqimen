@@ -86,6 +86,7 @@ def main(argv: list[str] | None = None) -> int:
     socket_path = os.path.join(tmpdir, "agency.sock")
     process = subprocess.Popen(
         [args.binary, "--agency", socket_path,
+         "--state-dir", os.path.join(tmpdir, "state"),
          "--quit-after-ms", "12000"],
         env=env,
         stdout=subprocess.PIPE,

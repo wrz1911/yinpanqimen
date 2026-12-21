@@ -22,7 +22,7 @@
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
 | 时间口径 | 不做真太阳时 / 时区换算；直接用输入的时辰 / 本地时间 |
-| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出、第 48 轮 HistorySource 接口与导出目录、第 49 轮运行时字体切换、第 50 轮 HTTP + SQLite 服务端历史、第 51 轮异步历史与设置面板、第 52 轮公共字体枚举 API、第 53 轮后端小修、第 54 轮缺口盘点（HANDOVER §19 交回后端）；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出、第 48 轮 HistorySource 接口与导出目录、第 49 轮运行时字体切换、第 50 轮 HTTP + SQLite 服务端历史、第 51 轮异步历史与设置面板、第 52 轮公共字体枚举 API、第 53 轮后端小修、第 54 轮缺口盘点（HANDOVER §19 交回后端）、第 55 轮跨启动恢复；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -156,6 +156,14 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 - 验证：libliui `core.cpp_application`、`core.text_layout`、`core.xun*`、`core.abi_*`、
   `core.llm_api_index`；应用 font smoke、selftest、lap smoke。
 
+## 第 55 轮（请求参数 / 偏好跨启动恢复）
+
+- 新增 `<state-dir>/last.json`，复用 `ViewSnapshot`；启动时仅在无显式状态参数时读取，
+  退出时写入；`--selftest` / `--screenshot` 跳过读写。
+- 恢复排盘请求、金口诀地分、rotation、ring_mode、显示开关、选中宫、side_scroll、
+  主题名 / theme_text、五族字体；坏文件/非法字段忽略，字体不可用回退默认。
+- 新增 `scripts/last_state_smoke.py` 并给 lap/atspi/events smoke 加临时状态目录。
+
 ## 第 52 轮（公共字体枚举 API）
 
 - libliui B-737：`libliui_core_list_system_fonts` 回调式枚举 + `core::list_system_fonts`
@@ -238,6 +246,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 （30 项 LAP 断言）、`python3 scripts/persistence_smoke.py`、
 `python3 scripts/font_history_smoke.py`、`python3 scripts/remote_history_smoke.py`、
 `python3 scripts/async_history_smoke.py`、`python3 scripts/settings_smoke.py`、
+`python3 scripts/last_state_smoke.py`、
 `./build/yinpanqimen_probe [fill|align|app|terms|history|popups|bench]`、`./build/yinpanqimen --stats`。
 
 开发过程（每轮做了什么、怎么验证、关键发现）见

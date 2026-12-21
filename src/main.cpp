@@ -94,6 +94,8 @@ struct Options {
     std::string export_dir;
     std::string history_url;
     bool selftest = false;
+    // 任一显式状态参数（时间/盘型/选中/主题/字体/外圈）出现时跳过自动恢复。
+    bool explicit_state = false;
     float width = 1440.0f;
     float height = 900.0f;
 };
@@ -230,12 +232,14 @@ bool parse_options(int argc, char **argv, Options &options) {
                 return false;
             }
             options.pan = qimen::pan_type_from_value(number);
+            options.explicit_state = true;
         } else if (argument == "--time") {
             const char *value = next();
             if (value == nullptr || !parse_time(value, options.time)) {
                 std::fprintf(stderr, "--time expects \"YYYY-MM-DD HH:MM\"\n");
                 return false;
             }
+            options.explicit_state = true;
         } else if (argument == "--select") {
             const char *value = next();
             const int number = value != nullptr ? std::atoi(value) : 0;
@@ -244,18 +248,22 @@ bool parse_options(int argc, char **argv, Options &options) {
                 return false;
             }
             options.selected_palace = number;
+            options.explicit_state = true;
         } else if (argument == "--theme") {
             const char *value = next();
             const std::string_view theme = value != nullptr ? value : "";
             if (theme == "dark") {
                 options.dark = true;
                 options.theme_name = "dark";
+                options.explicit_state = true;
             } else if (theme == "light") {
                 options.dark = false;
                 options.theme_name = "light";
+                options.explicit_state = true;
             } else if (theme == "contrast") {
                 options.dark = true;
                 options.theme_name = "contrast";
+                options.explicit_state = true;
             } else {
                 std::fprintf(stderr,
                              "--theme expects light|dark|contrast\n");
@@ -272,6 +280,7 @@ bool parse_options(int argc, char **argv, Options &options) {
                 return false;
             }
             options.accent = *parsed;
+            options.explicit_state = true;
         } else if (argument == "--brand") {
             const char *value = next();
             const auto parsed =
@@ -283,6 +292,7 @@ bool parse_options(int argc, char **argv, Options &options) {
                 return false;
             }
             options.brand = *parsed;
+            options.explicit_state = true;
         } else if (argument == "--theme-file") {
             const char *value = next();
             if (value == nullptr || *value == '\0') {
@@ -290,6 +300,7 @@ bool parse_options(int argc, char **argv, Options &options) {
                 return false;
             }
             options.theme_file = value;
+            options.explicit_state = true;
         } else if (argument == "--state-dir") {
             const char *value = next();
             if (value == nullptr || *value == '\0') {
@@ -334,6 +345,7 @@ bool parse_options(int argc, char **argv, Options &options) {
             } else {
                 options.font_alt = value;
             }
+            options.explicit_state = true;
         } else if (argument == "--size") {
             const char *value = next();
             int width = 0, height = 0;
@@ -372,18 +384,25 @@ bool parse_options(int argc, char **argv, Options &options) {
             const std::string_view name = ring != nullptr ? ring : "";
             if (name == "none") {
                 options.ring_mode = RingMode::none;
+                options.explicit_state = true;
             } else if (name == "tianmen") {
                 options.ring_mode = RingMode::tianmen;
+                options.explicit_state = true;
             } else if (name == "xuannv") {
                 options.ring_mode = RingMode::xuannv;
+                options.explicit_state = true;
             } else if (name == "year") {
                 options.ring_mode = RingMode::general_year;
+                options.explicit_state = true;
             } else if (name == "month") {
                 options.ring_mode = RingMode::general_month;
+                options.explicit_state = true;
             } else if (name == "day") {
                 options.ring_mode = RingMode::general_day;
+                options.explicit_state = true;
             } else if (name == "hour") {
                 options.ring_mode = RingMode::general_hour;
+                options.explicit_state = true;
             } else {
                 std::fprintf(stderr,
                              "--ring expects none|tianmen|xuannv|year|month|"
@@ -520,18 +539,69 @@ int main(int argc, char **argv) {
         return 2;
     }
 
+    const std::filesystem::path state_dir =
+        options.state_dir.empty()
+            ? default_state_dir()
+            : std::filesystem::path(options.state_dir);
+    const auto valid_snapshot = [](const ViewSnapshot &snapshot) {
+        return snapshot.ring_mode >= 0 && snapshot.ring_mode <= 5 &&
+               snapshot.selected_palace >= 0 &&
+               snapshot.selected_palace <= 9 &&
+               (snapshot.theme_name == "light" ||
+                snapshot.theme_name == "dark" ||
+                snapshot.theme_name == "contrast");
+    };
+    std::optional<ViewSnapshot> startup_snapshot;
+    if (!options.selftest && options.screenshot.empty() &&
+        !options.explicit_state) {
+        const auto last_path = state_dir / "last.json";
+        std::error_code exists_error;
+        if (std::filesystem::exists(last_path, exists_error)) {
+            auto loaded = load_snapshot_file(last_path);
+            if (!loaded) {
+                std::fprintf(stderr, "last state ignored: %s\n",
+                             loaded.error().c_str());
+            } else if (!valid_snapshot(*loaded)) {
+                std::fprintf(stderr, "last state ignored: invalid fields\n");
+            } else {
+                startup_snapshot = std::move(*loaded);
+            }
+        }
+    }
+    FontSelection initial_fonts =
+        startup_snapshot
+            ? FontSelection{.latin = startup_snapshot->font_latin,
+                            .cjk = startup_snapshot->font_cjk,
+                            .numeric = startup_snapshot->font_numeric,
+                            .lyrics = startup_snapshot->font_lyrics,
+                            .alt = startup_snapshot->font_alt}
+            : font_selection_from_options(options);
+    if (startup_snapshot) {
+        options.dark = startup_snapshot->dark;
+        options.theme_name = startup_snapshot->theme_name;
+        options.theme_text = startup_snapshot->theme_text;
+        options.accent.reset();
+        options.brand.reset();
+        options.theme_file.clear();
+    }
+
     auto application = Application::create(Backend::Wayland);
     if (!application) {
         std::fprintf(stderr, "application creation failed\n");
         return 1;
     }
-    const FontSelection initial_fonts = font_selection_from_options(options);
-    const bool custom_fonts = has_font_options(initial_fonts);
+    bool custom_fonts = has_font_options(initial_fonts);
     libliui_core_font_desc font_desc{};
     if (custom_fonts) {
         font_desc = font_desc_for(initial_fonts);
         auto applied = application->set_fonts(font_desc);
-        if (!applied) {
+        if (!applied && startup_snapshot) {
+            std::fprintf(stderr,
+                         "restored fonts unavailable, using defaults\n");
+            initial_fonts = FontSelection{};
+            custom_fonts = false;
+            font_desc = libliui_core_font_desc{};
+        } else if (!applied) {
             std::fprintf(stderr, "font setup failed\n");
             return 1;
         }
@@ -555,6 +625,7 @@ int main(int argc, char **argv) {
             return std::nullopt;
         }
         ui::Theme theme = std::move(*cloned);
+        bool saved_theme_applied = false;
         if (options.theme_text) {
             auto applied = ui::apply_theme_text(theme, *options.theme_text);
             if (!applied) {
@@ -562,10 +633,13 @@ int main(int argc, char **argv) {
                              "saved theme error at line %zu: %s\n",
                              applied.error().line,
                              applied.error().message.c_str());
-                return std::nullopt;
+                options.theme_text.reset();
+            } else {
+                theme = std::move(*applied);
+                saved_theme_applied = true;
             }
-            theme = std::move(*applied);
-        } else {
+        }
+        if (!saved_theme_applied) {
         if (!options.theme_file.empty()) {
             auto loaded = ui::load_theme_file(theme, options.theme_file);
             if (!loaded) {
@@ -623,16 +697,31 @@ int main(int argc, char **argv) {
     }
 
     ViewState view;
-    view.request.time = options.time;
-    view.request.pan_type = options.pan;
-    view.request.now_year = options.time.year;
-    view.selected_palace = options.selected_palace;
-    view.dark = options.dark;
-    view.theme_name = options.theme_name;
     view.fonts = initial_fonts;
     view.font_families = system_font_families();
     view.cjk_font_families = system_font_families(true);
-    view.ring_mode = options.ring_mode;
+    if (startup_snapshot) {
+        view.request = startup_snapshot->request;
+        view.jinkou_difen = startup_snapshot->jinkou_difen;
+        view.rotation = startup_snapshot->rotation;
+        view.ring_mode = static_cast<RingMode>(startup_snapshot->ring_mode);
+        view.show_life_stage = startup_snapshot->show_life_stage;
+        view.show_earth_deity = startup_snapshot->show_earth_deity;
+        view.show_human_deity = startup_snapshot->show_human_deity;
+        view.selected_palace = startup_snapshot->selected_palace;
+        view.side_scroll = startup_snapshot->side_scroll;
+        view.side_scroll_target = startup_snapshot->side_scroll;
+        view.dark = startup_snapshot->dark;
+        view.theme_name = startup_snapshot->theme_name;
+    } else {
+        view.request.time = options.time;
+        view.request.pan_type = options.pan;
+        view.request.now_year = options.time.year;
+        view.selected_palace = options.selected_palace;
+        view.dark = options.dark;
+        view.theme_name = options.theme_name;
+        view.ring_mode = options.ring_mode;
+    }
     view.sheet_inset = options.sheet ? 14.0f : 0.0f;
     view.csd = options.csd;
 
@@ -642,10 +731,6 @@ int main(int argc, char **argv) {
     AgencyRuntime agency;
     std::optional<qimen::ChartData> chart;
     xun::Scene scene;
-    const std::filesystem::path state_dir =
-        options.state_dir.empty()
-            ? default_state_dir()
-            : std::filesystem::path(options.state_dir);
     std::unique_ptr<HistorySource> history_backend;
     if (options.history_url.empty()) {
         history_backend =
@@ -2991,6 +3076,15 @@ int main(int argc, char **argv) {
                      layout_cache.misses,
                      static_cast<unsigned long long>(rebuild_count),
                      static_cast<unsigned long long>(needs_rebuild_count));
+    }
+    if (!options.selftest && options.screenshot.empty() && chart &&
+        frame_count > 0) {
+        const auto saved =
+            save_snapshot_file(state_dir / "last.json", snapshot_now());
+        if (!saved) {
+            std::fprintf(stderr, "last state not saved: %s\n",
+                         saved.error().c_str());
+        }
     }
     return frame_count > 0 ? 0 : 1;
 }

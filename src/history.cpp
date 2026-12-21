@@ -298,6 +298,59 @@ std::expected<ViewSnapshot, std::string> snapshot_from_json_text(
     }
 }
 
+std::expected<void, std::string> save_snapshot_file(
+    const std::filesystem::path &path, const ViewSnapshot &snapshot) {
+    std::error_code error;
+    if (!path.parent_path().empty()) {
+        std::filesystem::create_directories(path.parent_path(), error);
+        if (error) {
+            return std::unexpected("create state directory: " +
+                                   error.message());
+        }
+    }
+    ViewSnapshot copy = snapshot;
+    copy.version = 1;
+    copy.saved_at = utc_now("%Y-%m-%dT%H:%M:%SZ");
+    const std::filesystem::path temporary = path.string() + ".tmp";
+    {
+        std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
+        if (!stream) {
+            return std::unexpected("open state file");
+        }
+        stream << snapshot_json(copy).dump(2);
+        if (!stream.good()) {
+            return std::unexpected("write state file");
+        }
+    }
+    std::filesystem::rename(temporary, path, error);
+    if (error) {
+        std::filesystem::remove(temporary, error);
+        return std::unexpected("commit state file: " + error.message());
+    }
+    return {};
+}
+
+std::expected<ViewSnapshot, std::string> load_snapshot_file(
+    const std::filesystem::path &path) {
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream) {
+        return std::unexpected("open state file");
+    }
+    try {
+        Json root = Json::parse(stream);
+        ViewSnapshot snapshot;
+        if (!snapshot_from_json(root, snapshot)) {
+            return std::unexpected("state file has unsupported schema");
+        }
+        snapshot.title = root.value("title", snapshot.title);
+        snapshot.saved_at = root.value("saved_at", snapshot.saved_at);
+        return snapshot;
+    } catch (const std::exception &exception) {
+        return std::unexpected(std::string("parse state file: ") +
+                               exception.what());
+    }
+}
+
 HistoryStore::HistoryStore(std::filesystem::path root)
     : root_(std::move(root)) {}
 

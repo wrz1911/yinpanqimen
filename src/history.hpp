@@ -87,4 +87,10 @@ std::string snapshot_to_json(const ViewSnapshot &snapshot);
 std::expected<ViewSnapshot, std::string> snapshot_from_json_text(
     std::string_view text);
 
+// 最近一次状态：独立于历史目录的单文件快照（默认 <state-dir>/last.json）。
+std::expected<void, std::string> save_snapshot_file(
+    const std::filesystem::path &path, const ViewSnapshot &snapshot);
+std::expected<ViewSnapshot, std::string> load_snapshot_file(
+    const std::filesystem::path &path);
+
 } // namespace yinpanqimen
