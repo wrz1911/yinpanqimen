@@ -46,6 +46,7 @@
 | 24 | 采用 libliui B-717 rich runs：顶部四柱改成单文本节点 + 逐 span 五行色；宫内干因术语命中 id 保留逐字节点 | libliui `core.xun`/`core.xun_json`/ABI/API；应用重建 + `--selftest` + `lap_smoke` + 截图 | 逐 span role 已可用于排版；省略号/shrink 仍回退基础样式；术语命中 id 阻止宫内干合并 |
 | 25 | 采用 libliui B-718 rich runs 边界：省略号显示 span、shrink_text 逐 span 缩放，移除 limitation | libliui `core.xun`/`core.xun_json` + 应用重建 + `--selftest` + `lap_smoke` | 应用无代码改动；rich runs 的显示与自动缩小边界补齐，limitations 恢复 2 条 |
 | 26 | 采用 libliui B-719 ColorMix：导航文字从两层 overlay 改成单 text 节点 + text_mix | libliui `core.xun`/`core.xun_json` + 应用 selftest / lap smoke / 截图 | 颜色插值可声明；Scene 仍没有自动动画值通道，宿主仍逐帧重建 |
+| 27 | 采用 libliui B-720 Theme 全 token 覆盖：派生颜色与度量 token 可写 | libliui `ui.theme_c`/`ui.theme_cpp`/ABI/API + 应用重建/自测/冒烟 | 应用暂无新使用点；全 token 覆盖由框架提供，主题文件/新 token 仍未做 |
 
 ## 现在的规模
 

@@ -5,7 +5,7 @@
 > 标注：**已验证** = 亲手复现并确认；**推测** = 读源码/文档得出，未复现；
 > **未验证** = 没跑过。
 >
-> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix；
+> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token；
 > 下面带"已修 / 部分修 / 未采用"的标题是这一轮复验后的状态。完整对照与复现命令见
 > [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。
 
@@ -97,14 +97,14 @@
 
 ## B. libliui
 
-### L-01 Theme 不可写（已验证；B-716 部分修，`--accent` 已采用）
+### L-01 Theme 不可写（已验证；B-716/B-720 已修，`--accent` 已采用）
 
 - 旧 API 只有 `create` / `high_contrast` / `color` / `metric`（`ui/theme.h`），
   没有 setter；22 个语义色之外的颜色只能在 leaf 里自己画。
 - B-716 增加 `Theme::with_color` / `libliui_ui_theme_with_color`，可从内置
   主题复制并覆盖一个基础颜色 token；派生 token 仍不可直接写。应用新增
   `--accent #RRGGBB` 使用它；不传选项时视觉不变。
-- 仍没有主题文件、多套命名主题、新增 token 或从空主题开始的入口。
+- B-720 又把全部 22 个颜色 token 与 10 个度量 token 变成可覆盖；仍没有主题文件、多套命名主题、新增 token 或从空主题开始的入口。
 
 ### L-02 字体族不可选（已验证）
 
@@ -900,3 +900,15 @@ opacity 叠层模拟文字颜色过渡。
 验证：应用重建通过；`--selftest` PASS（70 帧）；`scripts/lap_smoke.py` 30 项
 PASS；截图检查导航选中颜色正常。libliui `core.xun`/`core.xun_json`/ABI/API
 测试通过。详见 [`LIBLIUI-2026-12-21-COLORMIX.md`](LIBLIUI-2026-12-21-COLORMIX.md)。
+
+---
+
+## 第 27 轮 · B-720 Theme 全 token 覆盖
+
+libliui 在 `d896be1` 让 22 个颜色 token 和 10 个度量 token 可覆盖；派生颜色
+读写按可选 override 处理，未覆盖时仍由基础 token 计算。应用暂未新增使用点，
+`--accent` 继续使用 `with_color`。Theme 文件、多套命名主题和新增 token 仍未做。
+
+验证：libliui `ui.theme_c`/`ui.theme_cpp`/ABI/API 通过；应用用最新头重建后
+`--selftest` PASS（70 帧），`scripts/lap_smoke.py` 30 项 PASS。详见
+[`LIBLIUI-2026-12-21-THEME-TOKENS.md`](LIBLIUI-2026-12-21-THEME-TOKENS.md)。

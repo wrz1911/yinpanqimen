@@ -31,7 +31,7 @@
 
 ### 摩擦与缺口
 
-1. **Theme 不可写**（已验证；**B-716 部分修，`--accent` 已采用**）。公开 API
+1. **Theme 不可写**（已验证；**B-716/B-720 已修，`--accent` 已采用**）。公开 API
    曾只有 create / high_contrast / color / metric；现在有 `with_color` /
    `libliui_ui_theme_with_color`，可复制内置主题并覆盖一个基础 token，派生
    token 仍由框架计算。22 个语义色之外想加一个品牌色仍不能新增 token，只能改
@@ -167,7 +167,7 @@
 | 缺口 | 影响 |
 |---|---|
 | 字体族公开入口（未修） | 盘面符号与标题的字体气质；目前只能系统默认黑体 |
-| Theme 可写 token（B-716 部分修，`--accent` 已采用） | 基础 token 可覆盖；派生 token、主题文件、新增 token 仍不能写 |
+| Theme 可写 token（B-716 部分修，`--accent` 已采用） | 全部 22 个颜色 token 和 10 个度量 token 可覆盖；主题文件、新增 token 仍不能写 |
 | 巽为风：rich runs / text-align（text_align B-706、rich runs B-717 已修） | 逐 span role/颜色可用于富文本；省略号与 shrink_text 也保留 span 样式 |
 | 巽为风：装饰节点（不参与布局 / 命中）（B-708 已修，未采用） | 卡片背景、盘外标记、氛围层 |
 | 巽为风：浮层 / 叠加层入口（B-708 已修，弹层未采用） | 弹层、抽屉、拖动指示器现在要宿主自己叠一层 Scene（X-12） |
