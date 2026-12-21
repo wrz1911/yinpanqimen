@@ -395,4 +395,4 @@ libliui 侧缓存与动画通道问题记在 FRAMEWORK-NOTES。Mini 真实合成
 
 - libqimen `MingLiPanel` 提供 Qt 右栏命理页五张表的语义化富文本模型；不含 Qt/颜色/像素；
 - app `MingLiSource::panel` + probe 已接；前端仍待画；
-- libliui B-742 将轻量 Markdown 公共化，景保留兼容包装；Markdown 不做命理表协议。
+- libliui B-742 将轻量 Markdown 公共化；B-743 景直接迁移并删除旧包装；Markdown 不做命理表协议。

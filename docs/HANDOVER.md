@@ -547,7 +547,8 @@ A16）：
   `panel_tables=5 panel_cells=205 panel_runs=372`。前端尚未按 panel 渲染。
 - **libliui B-742**：轻量 Markdown 从 `examples/jing` 提升为公共
   `include/libliui/ui/markdown.hpp`，`libliui::ui::markdown::Options` 支持通用选项与可选
-  代码复制链接；景的 `examples/jing/markdown.hpp` 变为兼容包装，仍注入
-  `jing-copy-code:` 链接。公共实现不硬编码景行为；支持范围仍为轻量 Markdown。
+  代码复制链接；景随后在 B-743 直接使用公共头并删除 `examples/jing/markdown.hpp`
+  旧包装（本地 helper 保留 `jing-copy-code:` 注入）。公共实现不硬编码景行为；支持范围
+  仍为轻量 Markdown。
 - **验证**：libqimen ctest 3 项（含 ABI 文档与面板单测）；app 构建 / probe mingli；
   libliui `jing.markdown` 与全量测试；公共 API 测试覆盖无应用链接及自定义复制链接。

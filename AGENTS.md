@@ -260,7 +260,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   `MingLiSource::panel` 已在 app 暴露，`probe mingli` 输出 `panel_tables/cells/runs`。
 - 前端尚未用 `MingLiPanel`；不要用 Markdown 代替命理表格。
 - libliui B-742：实现移到 `include/libliui/ui/markdown.hpp`（公共 `libliui::ui::markdown`），
-  `examples/jing/markdown.hpp` 是注入 `jing-copy-code:` 的兼容包装；公共 `Options` 控制
+  景随后在 B-743 直接使用公共头并删除 `examples/jing/markdown.hpp` 旧包装；公共 `Options` 控制
   indent/after/body role+color/code copy link/label。轻量 Markdown 仍不支持斜体/HTML/
   引用式链接/转义。
 

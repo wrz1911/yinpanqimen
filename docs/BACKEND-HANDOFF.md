@@ -49,7 +49,7 @@ B1/B2/B4/B5 已对齐、B6 保留我们的、B3 交后端）。剩下的待办�
 > 与 `build_mingli_panel`，输出主表 / 大运·流年 / 流月 / 流日 / 流时五张语义化富文本表；
 > `MingLiSource::panel` 已暴露，`probe mingli` 输出 `panel_tables/cells/runs`。前端尚未按
 > 该模型改右栏渲染。libliui 将轻量 Markdown 提升为公共 `libliui/ui/markdown.hpp`，
-> 景保留 `examples/jing/markdown.hpp` 兼容包装；Markdown 仅用于说明文本，不替代
+> 景在 B-743 直接使用公共头并删除旧包装；Markdown 仅用于说明文本，不替代
 > `MingLiPanel` 的表格模型。
 >
 > **第 75 轮后端 / libliui 进展**：C2 删除写 tombstone 并在 `since` 响应返回 `removed`；
@@ -119,7 +119,7 @@ libqimen 出**语义化文档模型**，前端按当前主题映射样式并画�
 - **前端下一步**：右栏 `命理` 页用此模型替掉当前卡片式拼接，保留现有 `ctl.mingli.*`
   选择语义；不要用 Markdown 代替表格；
 - 公共 Markdown：libliui B-742 的 `libliui/ui/markdown.hpp` 可用于说明/帮助等普通文本，
-  景的 `examples/jing/markdown.hpp` 只是兼容包装；当前 yinpanqimen 不依赖它。
+  景已直接使用公共头，旧 `examples/jing/markdown.hpp` 已删除；当前 yinpanqimen 不依赖它。
 
 ### P1 — C1：单实例 / 桌面激活
 

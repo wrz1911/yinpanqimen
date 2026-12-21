@@ -95,7 +95,7 @@
 | 73 | 交接记录写明 libliui LayoutCache 与动画通道问题（BACKEND-HANDOFF §3.6：根因行号、复现步骤、前端规避、建议修法与验收；HANDOVER §6 坑表加一行） | 文档核对 + 链接检查（无代码改动） | 待 libliui / 巽为风侧修复缓存键后，前端可再评估恢复传 layout_cache |
 | 74 | libliui B-740 修复 LayoutCache：cache_key 纳入节点 / 状态样式 / role recipe 引用的动画通道当前值；前端恢复帧内 solve / refresh_world 传 layout_cache；补 B-740 文档与 core.xun 回归 | libliui 全量 160 项 ctest；app selftest / lap_smoke / probe golden；--stats 616 entries / 210 hits；真实启动截图盘面 min L≈8 | 动画通道多时会按节点引用值失效缓存；仍有自动动画时钟等 D 组缺口 |
 | 75 | 后端 C2 收尾：删除 tombstone + since.removed；outbox 5s 后台重试 + 离线读缓存回退；C1 转发 XDG 激活 token 并在最小化时主循环处理；libliui B-741 自动动画时钟并由前端接入；TLS smoke + CA 环境变量；ASan/UBSan 自测/探针 | libliui 160 项 ctest；app selftest/lap/golden；offline_outbox/auth/async/remote/persistence/last_state/single_instance/tls smoke；ASan selftest + probe golden/history | C1 最小化且无桌面 token 时 KWin 不恢复；多端字段级合并/多写者读一致性未做；ASan 关了 leak 检测 |
-| 76 | libqimen B4：`MingLiPanel` 五表语义化富文本模型（tone/size/bold/link/选中/跨度）+ `build_mingli_panel`；app `MingLiSource::panel` 与 probe 统计；libliui B-742：景的轻量 Markdown 提升为公共 `libliui/ui/markdown.hpp`，景保留兼容包装；旧 `examples/jing/markdown.hpp` 不再承载实现 | libqimen ctest（ABI + 面板单测）；app 构建/probe mingli；libliui jing.markdown 与全量测试 | 前端尚未按 `MingLiPanel` 重画右栏；公共 Markdown 仍为轻量支持范围（无斜体/HTML/引用式链接/转义），只适合说明文本 |
+| 76 | libqimen B4：`MingLiPanel` 五表语义化富文本模型（tone/size/bold/link/选中/跨度）+ `build_mingli_panel`；app `MingLiSource::panel` 与 probe 统计；libliui B-742：景的轻量 Markdown 提升为公共 `libliui/ui/markdown.hpp`；B-743 景直接使用公共头并删除 `examples/jing/markdown.hpp` 旧包装 | libqimen ctest（ABI + 面板单测）；app 构建/probe mingli；libliui jing.markdown 与全量测试 | 前端尚未按 `MingLiPanel` 重画右栏；公共 Markdown 仍为轻量支持范围（无斜体/HTML/引用式链接/转义），只适合说明文本 |
 
 ## 现在的规模
 
