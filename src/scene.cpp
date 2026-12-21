@@ -662,8 +662,8 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
     // overlay：底色 / 关系边框 / 悬停 / 选中边框在下，宫内文字在上。
     Node cell = make_node(id, Kind::overlay);
     fill_size(cell);
-    push(cell, fx_base(id, 0.0f, ui::ThemeColor::surface,
-                       ui::ThemeColor::surface, 0.0f));
+    push(cell, fx_base(id, 0.0f, ui::ThemeColor::elevated,
+                       ui::ThemeColor::elevated, 0.0f));
     if (!relation.empty() && relation != "本") {
         // 先天 / 后天宫：各自的边框色。
         Node border = fx_layer(id, ".relation.border", 0.0f);
@@ -1267,7 +1267,13 @@ Node make_board_grid(const ViewState &view, const qimen::ChartData &chart) {
                          : palette::kBoardBand +
                                (has_ring ? palette::kBoardRing : 0.0f);
     pad(grid, band, band, band, band);
+    // 九宫框线比普通分隔线重一档，宫格底色统一用 elevated（浅色主题纯白）。
     grid.style.fill = ui::ThemeColor::line;
+    grid.style.fill_mix = xun::ColorMix{
+        .from = ui::ThemeColor::line,
+        .to = ui::ThemeColor::text_dim,
+        .amount = 0.35f,
+    };
     for (const int number : palette::palace_grid) {
         push(grid, make_palace(view, chart, number));
     }

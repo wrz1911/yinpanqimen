@@ -95,7 +95,7 @@ inline constexpr std::array<int, 9> palace_grid{4, 9, 2, 3, 5, 7, 8, 1, 6};
 // Scene（作者值）与 board.marks leaf（画法）共用这一份。
 inline constexpr float kBoardBand = 28.0f;
 inline constexpr float kBoardRing = 40.0f;
-inline constexpr float kBoardGap = 1.0f;
+inline constexpr float kBoardGap = 2.0f;
 
 // 移星换斗：显示宫 palace 的内容来自哪一宫（与 Qt 版 BoardWidget::sourcePalace
 // 同一算法）。rotation 0 = 不转。
