@@ -40,19 +40,23 @@
 | 18 | 观感：强调色只留给选中、圆角统一、通用悬停 / 按下 / 选中弹簧反馈、术语弹层淡入 + 上移 | 截图 + LAP 注入指针悬停 + 自测 | `faint` 是 42% 文字色不是淡底；弹簧收敛到非零时不能丢条目 |
 | 19 | 性能测量（接 LayoutCache）、右栏滚动平滑、LAP 冒烟脚本；修命理步进器未接分发、输入后 World 滞后、configure 后不出帧 | `probe bench` + `--stats` + `scripts/lap_smoke.py` + 自测 | `act` 返回 ok ≠ 生效；LAP 截图慢在客户端 PNG 编码；实例别共用 socket 路径 |
 | 20 | 交接：写 `docs/HANDOVER.md`；README 按 libliui 的风格重写；C++26 硬基线（CMake + `src/baseline.hpp` 守卫 + 依赖脚本） | 故意用 `-std=c++20` 验证守卫报错；全量构建 + 自测 + 冒烟 | Clang 在 C++23 下也把 `__cpp_static_assert` 报成 C++26 的值，守卫只能用 `__cplusplus` |
+| 21 | 复验 libliui B-703…B-714；采用 `hit_transparent` 并删除 `palace_at` / `term_key_at`；回填 README / AGENTS / HANDOVER / FRAMEWORK-NOTES / USAGE-NOTES 的状态 | libliui Debug 11 项相关测试；yinpanqimen 重建 + `--selftest`（70 帧）+ `lap_smoke.py`（30 项） | 旧坑需要分"框架已修 / 应用已采用 / 应用未采用"三种状态，不能笼统写"已修"；LAP 动作后同步、time.control、缓存帧 freshness 是宿主责任 |
 
 ## 现在的规模
 
 - 源码约 5300 行；Scene 约 300 节点（可交互节点投影到 World 约 55 个）。
-- 自测 18 项；LAP 命令 8 个；使用心得 65 条（巽为风 14、libliui 7、libqimen 5、本项目 39）。
+- 自测 23 项；LAP 冒烟 30 项、8 个 command；使用心得 71 条（另加第 21 轮复验记录）。
 
 ## 如果框架补齐
 
-以下绕路会消失，Scene 代码大约能瘦一半：
+以下绕路会消失，Scene 代码大约能瘦一半（第 21 轮已补的部分标在括号里）：
 
 - 装饰 / 背景节点（不参与布局与命中）→ 去掉宫内 3 列容器、overlay 包背景、盘外标记
-  的命中映射；
-- `text-align` + `rich runs` → 去掉逐字拆节点与两层叠字；
-- 浮层 / 叠加层入口 → 术语弹层不用单独一个 Scene；
-- 动画值通道 → 过渡不用每帧重建 Scene；
-- leaf 失败不中断整棵树 → 装饰性错误不会让整块界面消失。
+  的命中映射（`layout_exempt` + `hit_transparent` 已提供；命中映射已删除，其他
+  结构尚未重构）；
+- `text-align` + `rich runs` → 去掉逐字拆节点与两层叠字（`text_align` 与颜色
+  span 已提供；未采用）；
+- 浮层 / 叠加层入口 → 术语弹层不用单独一个 Scene（`layout_exempt` 已提供；
+  未采用）；
+- 动画值通道 → 过渡不用每帧重建 Scene（仍未提供）；
+- leaf 失败不中断整棵树 → 装饰性错误不会让整块界面消失（B-704 已提供）。

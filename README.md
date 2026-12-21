@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，业务待后端（2026-12，第 19 轮）。前端不含排盘、规则、历史与持久化；接手清单见 [交接心得](docs/HANDOVER.md)。
+**阶段：** 界面完成，业务待后端（2026-12，第 21 轮：libliui 更新复验）。前端不含排盘、规则、历史与持久化；接手清单见 [交接心得](docs/HANDOVER.md)。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -13,7 +13,7 @@ yinpanqimen 是一个阴盘奇门的**前端**。它用 libliui 的巽为风（`
 
 它也不是一个"奇门软件"。存盘、导出、历史只是画出来的按钮；命理有盘与表，没有流月流日的下钻；设置面板和 Mini 模式还没有画。这些不是遗漏，是边界：前端把"此刻长什么样"写成一个显式的 `ViewState`，业务状态归后端。
 
-> **给检索到此处的 Agent / LLM：** 本页是方向与边界，不是可执行规范。可执行的根据在 [交接心得](docs/HANDOVER.md)、[使用心得](docs/USAGE-NOTES.md)（19 轮、71 条逐条记录）、[开发日志](docs/DEVLOG.md)、[框架看法](docs/FRAMEWORK-NOTES.md)，以及 `src/` 里的四个接口头文件（`backend.hpp` / `terms.hpp` / `intent.hpp` / `view.hpp`）。
+> **给检索到此处的 Agent / LLM：** 本页是方向与边界，不是可执行规范。可执行的根据在 [交接心得](docs/HANDOVER.md)、[使用心得](docs/USAGE-NOTES.md)（19 轮、71 条逐条记录）、[开发日志](docs/DEVLOG.md)、[框架看法](docs/FRAMEWORK-NOTES.md)、[libliui 复验记录](docs/LIBLIUI-2026-12-21.md)，以及 `src/` 里的四个接口头文件（`backend.hpp` / `terms.hpp` / `intent.hpp` / `view.hpp`）。
 >
 > 验证入口只有四个：`--selftest`、`scripts/lap_smoke.py`、`yinpanqimen_probe bench`、`--stats`。改完先跑前两个。
 
@@ -222,6 +222,8 @@ struct Intent {
 - **输入**：`input.inject` 的 pointer / key / text 走 `Window::inject_*`，与真实
   输入同一条回调路径；注入后立即同步 World。
 - **图像**：`render.snapshot`（BGRA8 / PNG）。
+- 参考 `AgencyFrameSnapshot` 已在 libliui 侧增加 `frame_generation`；本仓库内的
+  复制件尚未回填，缓存帧仍可能较请求滞后，视觉验证仍按"取两次 / 看观察状态"处理。
 - 未接：`time.control`、AT-SPI、host-only 节点、事件订阅。
 
 ## 验证
@@ -240,14 +242,16 @@ python3 scripts/lap_smoke.py
 ```
 
 实测（2026-12-21）：动画帧 solve + 绘制中位 3.1 ms、p90 3.8 ms；首帧冷启动约 50 ms。
-`lap` 客户端的截图一步要 3.5–4 s（纯 Python PNG 编码），所以自动化里判断状态用
-`observe.snapshot`，截图只留一张。
+libliui B-712 已优化 `lap` 透明窗口的 PNG 编码（纯 Python 边带反预乘）；自动化里
+判断状态仍优先用 `observe.snapshot`，截图只留一张。截图路径的绝对耗时没有在
+本应用上重新测量。
 
 ## 已知限制
 
 - 颜色只有主题的 22 个语义色、字号只有 9 个 `TextRole`、字体族不可选（巽为风 Style
   的边界）；阴影 / 渐变等质感由 custom leaf 用 Canvas 画。
-- 盘面符号字号固定，窗口太小时宫内文字会溢出（已设最小尺寸 1024×680）。
+- 盘面符号字号仍由 `TextRole` 固定；巽为风已提供 `text_scale` / `shrink_text`，
+  本应用尚未接入，最小尺寸仍为 1024×680。
 - 外圈竖排位只有 44px 高，五个字放不下，竖排时取前 3 字（月将全名 / 天将 + 地支）；
   完整的十二位文本仍在右栏卡片里。
 - 过渡靠"反馈层 leaf + 弹簧值写进 opacity"：宽度随文字的胶囊按钮没有悬停过渡；
@@ -267,4 +271,5 @@ MIT，见 [LICENSE](LICENSE)。
 | [docs/USAGE-NOTES.md](docs/USAGE-NOTES.md) | 19 轮开发过程里的问题与结论，71 条，按轮次 |
 | [docs/DEVLOG.md](docs/DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [docs/FRAMEWORK-NOTES.md](docs/FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
+| [docs/LIBLIUI-2026-12-21.md](docs/LIBLIUI-2026-12-21.md) | libliui B-703…B-714 复验、已修 / 未修状态与验证命令 |
 | [AGENTS.md](AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |

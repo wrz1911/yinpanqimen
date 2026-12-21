@@ -1047,6 +1047,8 @@ Node make_center(const ViewState &view, const qimen::ChartData &chart) {
     if (!view.compact()) {
         Node marks = make_leaf("board.marks", "ypq.board.marks");
         fill_size(marks);
+        // 盘外暗干 / 驿马是绘制层，不参与命中；点击应落到宫内符号或宫位。
+        marks.hit_transparent = true;
         push(board, std::move(marks));
     }
 
@@ -1054,6 +1056,7 @@ Node make_center(const ViewState &view, const qimen::ChartData &chart) {
     Node fade = make_leaf("board.fade", "ypq.board.fade");
     fill_size(fade);
     fade.style.opacity = 1.0f - std::clamp(view.board_fade, 0.0f, 1.0f);
+    fade.hit_transparent = true;
     push(board, std::move(fade));
 
     Node body = make_node("center.body", Kind::row);

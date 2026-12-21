@@ -219,31 +219,6 @@ bool parse_options(int argc, char **argv, Options &options) {
 
 
 
-// board.marks 覆盖整个盘面（它画四边暗干和四角驿马），命中会先撞到它。
-// 这里按九宫几何把坐标映射回宫号。
-int palace_at(const xun::Plan &plan, float x, float y) {
-    const xun::SolvedNode *grid = xun::find_node(plan.root, "board.grid");
-    if (grid == nullptr) {
-        return 0;
-    }
-    const float gap = palette::kBoardGap;
-    // content box 已经内缩了 grid 的 padding（暗干带 + 外圈带），不用自己算。
-    const float cell_w = (grid->content.width - gap * 2.0f) / 3.0f;
-    const float cell_h = (grid->content.height - gap * 2.0f) / 3.0f;
-    if (cell_w <= 0.0f || cell_h <= 0.0f) {
-        return 0;
-    }
-    const float local_x = x - grid->content.x;
-    const float local_y = y - grid->content.y;
-    if (local_x < 0.0f || local_y < 0.0f ||
-        local_x >= (cell_w + gap) * 3.0f || local_y >= (cell_h + gap) * 3.0f) {
-        return 0;
-    }
-    const int column = std::min(2, static_cast<int>(local_x / (cell_w + gap)));
-    const int row = std::min(2, static_cast<int>(local_y / (cell_h + gap)));
-    return palette::palace_grid[static_cast<std::size_t>(row * 3 + column)];
-}
-
 // 宫内符号 / 详情里的值 → 术语 key。宫本身（没有字段段）返回空。
 std::string term_key_of(std::string_view node, const qimen::ChartData &chart,
                         const ViewState &view) {
@@ -322,35 +297,6 @@ std::string term_key_of(std::string_view node, const qimen::ChartData &chart,
                                : text.substr(0, separator));
     }
     return {};
-}
-
-// 命中落在 board.marks（覆盖盘面的 leaf）时，按九宫几何与宫内 3×3 槽位反推
-// 点的是哪个符号。
-std::string term_key_at(const xun::Plan &plan, float x, float y,
-                        const qimen::ChartData &chart, const ViewState &view) {
-    const int palace = palace_at(plan, x, y);
-    if (palace == 0) {
-        return {};
-    }
-    const xun::SolvedNode *cell = xun::find_node(
-        plan.root, "board.palace." + std::to_string(palace));
-    if (cell == nullptr || cell->content.width <= 0.0f ||
-        cell->content.height <= 0.0f) {
-        return {};
-    }
-    const int row = std::clamp(
-        static_cast<int>((y - cell->content.y) / (cell->content.height / 3.0f)),
-        0, 2);
-    const int column = std::clamp(
-        static_cast<int>((x - cell->content.x) / (cell->content.width / 3.0f)),
-        0, 2);
-    static constexpr const char *fields[3][3] = {
-        {"deity", "corner", "kong"},
-        {"heaven.chars.0", "human", "star"},
-        {"earth.chars.0", "earth_deity", "gate"}};
-    return term_key_of("board.palace." + std::to_string(palace) + "." +
-                           fields[row][column],
-                       chart, view);
 }
 
 // 前端自测：通过公开的 inject_pointer / inject_key 把输入送回同一个窗口回调，
@@ -1590,12 +1536,6 @@ int main(int argc, char **argv) {
         const float py = event.y;
         const xun::HitResult hit = engine->hit_test(*plan, px, py);
         std::string target = interactive_id(hit.hit ? hit.node : "");
-        if (hit.hit && (hit.node == "board.marks" ||
-                        hit.node == "board.fade")) {
-            const int palace = palace_at(*plan, px, py);
-            target = palace == 0 ? std::string()
-                                 : "board.palace." + std::to_string(palace);
-        }
         if (std::getenv("YPQ_DEBUG") != nullptr) {
             std::fprintf(stderr,
                          "dbg pointer type=%u (%.0f,%.0f) hit=%d node=%s "
@@ -1675,10 +1615,7 @@ int main(int argc, char **argv) {
             const qimen::ChartData display =
                 palette::rotated_chart(*chart, view.rotation);
             const std::string term_key =
-                hit.hit && (hit.node == "board.marks" ||
-                            hit.node == "board.fade")
-                    ? term_key_at(*plan, px, py, display, view)
-                    : term_key_of(hit.hit ? hit.node : "", display, view);
+                term_key_of(hit.hit ? hit.node : "", display, view);
             if (std::getenv("YPQ_DEBUG") != nullptr) {
                 std::fprintf(stderr, "dbg press node=%s term_key=%s\n",
                              hit.node.c_str(), term_key.c_str());

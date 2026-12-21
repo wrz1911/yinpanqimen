@@ -4,6 +4,10 @@
 > 每条给出现象、复现方式、定位、建议与本项目的处理，方便后端直接接手。
 > 标注：**已验证** = 亲手复现并确认；**推测** = 读源码/文档得出，未复现；
 > **未验证** = 没跑过。
+>
+> **2026-12-21 晚更新**：libliui 补了 B-703…B-714；下面带"已修 / 部分修 /
+> 未采用"的标题是这一轮复验后的状态。完整对照与复现命令见
+> [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。
 
 复现工具：`./build/yinpanqimen_probe [fill|align|app]`（headless，只 solve 并打印
 节点 box，不需要窗口）；`./build/yinpanqimen --selftest`（注入输入跑交互断言）。
@@ -12,7 +16,7 @@
 
 ## A. 巽为风（`include/libliui/xun.hpp`）
 
-### X-01 装饰性 leaf 无法跟随内容尺寸（已验证，绕路）
+### X-01 装饰性 leaf 无法跟随内容尺寸（已验证，绕路；B-708 已修，未采用）
 
 - **现象**：想做"圆角卡片背景 + 阴影"，高度必须显式 `Fixed`/`Fill`；写 `Hug` 报
   `custom_leaf_needs_size`（`xun.hpp:383` 诊断码，校验在 `validate_node`）。
@@ -21,15 +25,16 @@
 - **建议**：给 `Kind::custom` 一个"装饰模式"——不参与布局（跟随父内容盒）、不参与
   命中、不参与绘制顺序之外的任何计算。
 
-### X-02 覆盖型 leaf 挡住命中（已验证，绕路）
+### X-02 覆盖型 leaf 挡住命中（已验证，绕路；B-703 已修，已采用）
 
 - **现象**：`board.marks`（画盘外暗干与四角驿马）必须覆盖整个盘面，
   `hit_test_node`（`xun.hpp:725`）逆序遍历子节点，先撞到它，宫位点不中。
-- **处理**：`src/main.cpp` 的 `palace_at()` 按九宫几何把坐标映射回宫号。
-- **建议**：节点或 leaf 增加"不参与命中"声明；或让 `hit_test` 返回命中链
-  （最深层 + 祖先链），应用自己挑第一个可交互祖先。
+- **旧处理**：`src/main.cpp` 的 `palace_at()` 按九宫几何把坐标映射回宫号。
+- **2026-12-21 复验**：B-703 增加 `Node::hit_transparent`；本项目给
+  `board.marks` / `board.fade` 标记后，已删除 `palace_at()` / `term_key_at()`。
+  自测的九星术语点击与 LAP 冒烟继续通过。
 
-### X-03 没有 text-align（已验证，绕路）
+### X-03 没有 text-align（已验证，绕路；B-706 已修，未采用）
 
 - **现象**：文字永远从内容区左上角开始画（`draw_solved_node` 用
   `draw_text_runs(canvas, content.x, content.y, …)`，`xun.hpp:2698`）。
@@ -37,7 +42,7 @@
   3 个等宽 `column`。全项目因此多出约 80 个容器节点。
 - **建议**：`Style` 增加 `text_align`（start/center/end），作用于 text 节点内容盒。
 
-### X-04 没有 rich runs（已验证，绕路）
+### X-04 没有 rich runs（已验证，绕路；B-709 仅颜色 span，未采用）
 
 - **现象**：`Node` 只有 `std::string text`（`xun.hpp:240`），一个节点一种样式。
   盘面逐字五行色只能一个字一个节点。
@@ -52,13 +57,13 @@
 - **处理**：`board.marks` leaf 先把四条带盖回窗口底色。
 - **建议**：明确 `fill` 的语义（box 还是 content box），或在文档里写明。
 
-### X-06 没有 aspect-ratio（已验证，未解决）
+### X-06 没有 aspect-ratio（已验证，未解决；B-710 已修，未采用）
 
 - **现象**：九宫要正方形只能让 viewport 参与 Scene 构建，或整块交给 leaf 自己算。
   现在用 `grid` fill×fill，单元格 286×226，不是正方形。
 - **建议**：`Layout` 增加 `aspect`（宽高比），在分配 Fill 时钳制。
 
-### X-07 小窗口诊断刷屏（已验证，未解决）
+### X-07 小窗口诊断刷屏（已验证，未解决；B-711/B-713 已提供字号能力，未采用）
 
 - **现象**：1440×640 下一次报 80 条 `row children exceed available height`
   （`board.palace.N.rowM`）。符号字号固定（`TextRole::display`），宫格变矮就溢出。
@@ -221,10 +226,10 @@
 - `view.request.shanxiang_year` 默认是 0，直接显示会写成"年份 0"；标签改用
   `chart.shan_xiang->year`（后端实际采用值）。
 
-### P-11 `palace_at` 不能依赖盘外带常量（已验证）
+### P-11 `palace_at` 不能依赖盘外带常量（已验证；B-703 后已删除）
 
-- 命中映射最初用 `grid->box` 减去 `kBoardBand` 常量；外圈一加就错位。改成用
-  `grid->content`（已内缩 padding），与盘外带有几层无关。
+- 历史：命中映射最初用 `grid->box` 减去 `kBoardBand` 常量；外圈一加就错位。
+  第 21 轮改用 `hit_transparent` 后，这套几何映射已删除，条目只作记录。
 
 ---
 
@@ -272,7 +277,7 @@
 
 ## 第 8 轮 · 术语释义弹层 / 心盘布盘编辑器
 
-### X-12 巽为风没有"不参与布局"的节点（已验证，宿主绕路）
+### X-12 巽为风没有"不参与布局"的节点（已验证，宿主绕路；B-708 已修，未采用）
 
 - **现象**：把弹层 overlay 放进主 Scene 的 root，它按 `Fill` 分走了主布局的高度，
   盘面被压扁（一次报 117 条溢出）。
@@ -282,11 +287,11 @@
   指示器都要宿主自己叠一层 Scene。建议给节点一个"脱离布局"模式，或提供
   `solve` 的"叠加层"入口。
 
-### P-17 覆盖型 leaf 也挡住符号命中（已验证）
+### P-17 覆盖型 leaf 也挡住符号命中（已验证；B-703 已修，兜底已删除）
 
-- `board.marks` 盖住整个盘面，点击宫内符号时 `hit_test` 返回的是 marks 而不是
-  符号节点，术语 key 取不到字段名。应用层按宫内 3×3 槽位几何反推点的是哪个符号
-  （`term_key_at`）。与 X-02 是同一个根因。
+- 旧现象：`board.marks` 盖住整个盘面，点击宫内符号时 `hit_test` 返回 marks，
+  术语 key 取不到字段名。应用层按宫内 3×3 槽位几何反推（`term_key_at`）。
+  第 21 轮随 X-02 一起删除，改为 `hit_transparent`。
 
 ### P-18 content 表的键是显示名（已验证）
 
@@ -312,7 +317,7 @@
 
 ## 第 9 轮 · 玄女环 / 金口诀 / 山向副盘
 
-### X-13 leaf 返回错误会中断整棵树的绘制（已验证）
+### X-13 leaf 返回错误会中断整棵树的绘制（已验证；B-704 已修）
 
 - **现象**：副盘缩略图第一次用了 `draw_hairline` 画零宽 / 零高的 rect（返回非 OK），
   `draw_solved_node`（`xun.hpp:2705`）直接 `return`，结果副盘卡之后的右栏内容
@@ -436,12 +441,14 @@
 参考 `~/jing/yinpanqimen-qt/app/main_window.cpp:856-965`（`buildToolColumn`）与
 `app/render/board_widget.cpp:686-760`（外圈各模式）。显隐矩阵与外圈互锁照 Qt 版。
 
-### P-33 `render.snapshot` 返回的是上一帧（已验证）
+### P-33 `render.snapshot` 返回的是上一帧（已验证；B-714 补代次与文档）
 
 - **现象**：`act` 之后立刻 `capture`，拿到的是动作之前的帧——三次 capture 各自
   滞后一拍，"关掉三个开关"那张实际是上一步的时神将。
 - **处理**：验证视觉变化要连续 capture 两次（或先看 `observe.snapshot` 的状态，
   再用第二张图确认）。这与 LLM-NATIVE 文档里"轮询到帧变化"是同一件事。
+- **第 21 轮补充**：参考 provider 增加 `frame_generation`（B-714），可比较两次
+  捕获是否换了代次；本应用复制的 helper 尚未回填，所以仍需按旧办法验证。
 
 ### P-34 开关状态要投影到 World（已验证）
 
@@ -487,7 +494,7 @@
 
 ## 第 14 轮 · 详情词释义 / 宫位详解 / 主题切换
 
-### P-40 浮层节点要在 action 之后同步进 World（已验证）
+### P-40 浮层节点要在 action 之后同步进 World（已验证；宿主契约已写入文档）
 
 - **现象**：`act` 打开弹层后立刻 `observe.snapshot`，弹层节点还不存在——因为
   投影只在下一帧做；`command` 更糟，handler 之后连帧都没请求。
@@ -737,13 +744,16 @@ libliui 重建后导出符号可见。验证：帧探针里边距区像素 alpha
   ack configure 并改 surface 几何，没有新帧就一直不生效——最大化后连续截图尺寸
   不变。状态回调里补了 `request_frame()`。
 
-### P-60 LAP 截图慢是客户端编码（已验证）
+### P-60 LAP 截图慢是客户端编码（已验证；B-712 已优化）
 
-- `lap` 的 `capture` 一步要 3.5–3.9 s，`cProfile` 显示大头在 `write_bgra_png`
+- 旧值：`lap` 的 `capture` 一步要 3.5–3.9 s，`cProfile` 显示大头在 `write_bgra_png`
   （纯 Python，2244×1434）与 17 MB base64 的 socket 读取；应用侧只重试了一次
   "not ready"（50 ms）。
 - 所以自动化里判断窗口状态要用 `observe.snapshot`（0.2 s），截图只留一张做
   "能出图"的断言。
+- **第 21 轮补充**：B-712 把透明窗口的 PNG 编码改为"整行快速交换 + 只对透明
+  边带反预乘"；合成 2244×1434 基准约 2.03 s → 0.43 s，输出语义不变。本应用
+  没有重新测绝对耗时，`observe.snapshot` 优先策略不变。
 
 ### P-61 不要让两个实例共用同一个 `--agency` socket 路径（已验证）
 
@@ -781,4 +791,23 @@ libliui 重建后导出符号可见。验证：帧探针里边距区像素 alpha
   padding 各 4px、宫内左右 padding 各 4px，才归零。这类"每加一层就重配预算"的
   老问题在衬页模式又出现一次。
 
+---
 
+## 第 21 轮 · libliui B-703…B-714 复验
+
+参照 libliui 的提交范围（`8742fd9`…`b06b76a`）逐条对照本仓库的旧坑，状态表
+见 [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。本轮实际改的应用代码只有
+一处：`board.marks` / `board.fade` 设 `hit_transparent`，删除
+`palace_at()` / `term_key_at()`；业务、排盘和场景视觉逻辑没有变。
+
+复验结果：
+
+- `cmake --build build -j 4`：通过；
+- `./build/yinpanqimen --selftest --quit-after-ms 25000`：`selftest PASS`，渲染
+  70 帧；
+- `python3 scripts/lap_smoke.py`：30 项 PASS，含 2244×1434 截图。
+
+仍未接线 / 未修：字体族、Theme 写入口、完整 rich runs、动画值通道、最小窗口
+字号自适应、LAP `time.control`、AT-SPI、本应用复制的 frame helper 的
+`frame_generation` 回填。这些问题在复验表里保持了明确状态，不因为 libliui 提供
+了新原语就写成"已修"。

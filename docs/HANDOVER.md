@@ -1,10 +1,12 @@
 # 交接心得：yinpanqimen 前端 → 后端
 
-> 前端到此为止。剩下的没有一件是"画"的事，都是业务。
+> 前端功能到第 19 轮；第 21 轮按 libliui B-703…B-714 做了一次复验与文档回填。
+> 剩下的没有一件是"画"的事，都是业务。
 
 这一页写给接手后端的人（或 Agent）：现在是什么状态、边界在哪、你要做什么、
 libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄，指向
-[USAGE-NOTES.md](USAGE-NOTES.md)（19 轮、71 条）与源码。
+[USAGE-NOTES.md](USAGE-NOTES.md)（19 轮、71 条）、
+[LIBLIUI-2026-12-21.md](LIBLIUI-2026-12-21.md)（本轮复验）与源码。
 
 ## 0. 一页纸
 
@@ -15,8 +17,8 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 | 验证 | `--selftest` 23 项断言、`scripts/lap_smoke.py` 30 项、headless 性能基准、`--stats` 逐帧耗时 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则、历史、持久化都在后端 |
 | 后端待办 | 存盘 / 导出 / 历史、请求参数持久化、命理流月流日下钻、（需要先画界面的）Mini 模式与设置面板、释义补全 |
-| libliui 改动 | `move` / `show_menu` / `set_transparent` 三个新公开接口，已提交 `be8f273` 并推送；应用依赖它们 |
-| 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图慢在客户端；实例别共用 socket 路径 |
+| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21 轮复验 B-703…B-714，详见 [复验记录](LIBLIUI-2026-12-21.md) |
+| 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径 |
 
 ## 1. 先跑通（十分钟）
 
@@ -125,6 +127,18 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
   衰减（`-6px` 处 34、`-14px` 处 8、`-27px` 处 1）。
 - 背景与 lyren 的做法见 USAGE-NOTES 的 L-08 及其补充。
 
+### 5.1 第 21 轮复验：B-703…B-714
+
+本轮 libliui 的命中透明、leaf 错误隔离、命中链、text-align、文本颜色 span、
+layout_exempt、aspect、text_scale、shrink_text、LAP 截图编码优化与捕获代次
+已复验。应用只采用了 `hit_transparent`（`board.marks` / `board.fade`），删除了
+旧的 `palace_at` / `term_key_at` 几何命中兜底；其余能力标记为"框架已提供、
+应用未采用"。
+
+完整状态表、每条对应的 libliui 提交和复现命令见
+[LIBLIUI-2026-12-21.md](LIBLIUI-2026-12-21.md)。本轮验证：重建通过、
+`--selftest` PASS（70 帧）、`scripts/lap_smoke.py` 30 项 PASS。
+
 ## 6. 接手时最容易踩的坑
 
 | 坑 | 一句话 | 条目 |
@@ -134,12 +148,13 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 | key 名要自己解析 | `input.inject` 允许给 xkbcommon 的 keysym 名，宿主得用 `xkb_keysym_from_name` 转成数值 | P-44 |
 | 输入后同步 World | 注入 pointer / key / text 之后要 `refresh_world()`，否则紧跟的快照是上一帧 | P-58 |
 | configure 后请求一帧 | 窗口状态回调里只重建 Scene 不够，不请求帧就不 ack、不改 surface 几何 | P-59 |
-| 截图慢在客户端 | `lap` 的截图一步 3.5–4 s（纯 Python PNG 编码）；判断状态用 `observe.snapshot` | P-60 |
+| 截图慢在客户端 | 旧值 3.5–4 s；B-712 优化透明窗口 PNG 编码后未重测；判断状态仍优先 `observe.snapshot` | P-60 |
 | socket 路径 | 两个实例别共用同一个 `--agency` 路径，先退出的会把路径删掉 | P-61 |
 | `faint` 不是淡底色 | 它是文字 42%；悬停 / 按下底色用 `hover`（5%）/ `press`（9%） | P-50 |
 | 弹簧条目 | 收敛到非零的条目要留着（Scene 读它的值），目标全为 0 且收敛才能删 | P-53 |
 | 截图 / 自测不做过渡 | 否则截到中间态；动画期间每帧要重建 Scene + solve（约 3 ms） | P-54 / P-55 |
 | 透明窗口 | 窗口 surface 默认不透明；圆角与外框阴影依赖 `set_transparent` | L-08 |
+| LAP 捕获代次 | 参考 `AgencyFrameSnapshot` 增 `frame_generation`；本应用复制的 helper 尚未回填；缓存帧仍可能滞后 | LIBLIUI-2026-12-21.md |
 | 巽为风边界 | 22 个语义色、9 个 TextRole、字体族不可选；`custom` 节点两个轴都要显式尺寸；`row` 的 Fill 是"剩余空间"不是铺满 | AGENTS.md |
 
 ## 7. 没验证过的
@@ -158,4 +173,5 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 | [USAGE-NOTES.md](USAGE-NOTES.md) | 19 轮、71 条：巽为风 / libliui / libqimen / 本项目的问题与结论 |
 | [DEVLOG.md](DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [FRAMEWORK-NOTES.md](FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
+| [LIBLIUI-2026-12-21.md](LIBLIUI-2026-12-21.md) | libliui B-703…B-714 复验、旧坑状态与验证命令 |
 | [AGENTS.md](../AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |

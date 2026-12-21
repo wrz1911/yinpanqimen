@@ -3,6 +3,12 @@
 > 2026-12-21。依据 yinpanqimen 这一轮的实际使用（真实窗口、真实 libqimen 数据、
 > 六种盘型、交互自测）写成。标注：**已验证** = 这一轮亲手用到并确认；
 > **推测** = 读了源码/文档但没用过；**未验证** = 没跑过。
+>
+> **第 21 轮复验补记**：libliui 已补 `hit_transparent`、leaf 错误隔离、命中链、
+> `text_align`、颜色 span、`layout_exempt`、`aspect`、`text_scale`、
+> `shrink_text`、LAP 截图编码优化和捕获代次（B-703…B-714）。下面每条加了
+> 状态前缀；逐条提交与验证命令见
+> [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。
 
 ## 一、libliui
 
@@ -24,17 +30,17 @@
 
 ### 摩擦与缺口
 
-1. **Theme 不可写**（已验证）。公开 API 只有 create / high_contrast / color /
+1. **Theme 不可写**（已验证，**未修**）。公开 API 只有 create / high_contrast / color /
    metric，没有 setter。22 个语义色之外想加一个品牌色，只能在 leaf 里自己画，代价是
    深浅色两套都得自己维护、脱离主题。文档说"以后可以基于公共 token API 定义自己的
    主题"——这个 API 现在还没有。
-2. **字体族不可选**（已验证）。`Fonts` / `FontSpec` 是内部实现，公开头没有入口，
+2. **字体族不可选**（已验证，**未修**）。`Fonts` / `FontSpec` 是内部实现，公开头没有入口，
    `TextStyle` 也没有 face 字段，只有 9 个 `TextRole` 的字号和 bold/mono。对奇门这种
    界面，盘面符号用黑体还是宋体/楷体，气质差别很大。这是目前"漂亮"最硬的限制。
-3. **巽为风与 `libliui::ui` 控件两套画法不互通**（已验证）。`draw_plan` 只调
+3. **巽为风与 `libliui::ui` 控件两套画法不互通**（已验证，**未修**）。`draw_plan` 只调
    Canvas 原语，不调 `ui::*`；反过来 ui 控件也进不了巽为风的节点模型。结果是
    指示条、色块、圆环这类小东西我在 leaf 里又实现了一遍。
-4. **文档与实现有漂移**（已验证）：`xun.hpp` 文件头注释仍写着"没有 image 节点、
+4. **文档与实现有漂移**（已验证，**本轮未复核**）：`xun.hpp` 文件头注释曾写着"没有 image 节点、
    没有增量布局"，实现里都已有；`QIMEN-NATIVE-SLICE.md` 也早已过时。ABI 不冻结是
    明确决定，但"可查"要靠文档同步——对只读公开材料的 Agent，注释比实现旧会直接
    导致误判。
@@ -46,8 +52,9 @@
 
 ## 二、LAP（libliui Agency Protocol）
 
-> 这一轮**没有接 LAP**（没建 World、没跑 `scripts/lap`）。下面是基于协议文档、
-> `examples/qimen` 与 `examples/jing` 的读后判断，属于**推测**。
+> 下面原本写于还没接 LAP 时；第 11 轮已经接入 World / action / command /
+> input / render，第 19 轮补了 LAP 冒烟，第 21 轮补了捕获代次与宿主契约文档。
+> 旧论断保留作历史，状态以标注为准。
 
 ### 认同的部分
 
@@ -74,6 +81,16 @@
    所以只能"语义快照为主、截图做验证"。这强化了 LAP 的设计取向，但也意味着
    "好不好看"没法交给 Agent 高频判断。
 
+### 第 21 轮后的 LAP 状态
+
+- **已接**：稳定 id → World 节点（约 67 个节点，随视图变化）；`invoke` action、
+  8 个 command、`input.inject`、`render.snapshot`；`scripts/lap_smoke.py` 30 项 PASS。
+- **未接**：`time.control`（应用动画仍用 `steady_clock`）、AT-SPI、host-only 节点、
+  事件订阅。这是宿主/应用侧待接，不是巽为风节点布局问题。
+- **文档已写清**：action handler 返回前同步 World、`time.control` 只驱动 World
+  时间、缓存帧不保证是请求瞬间帧。参考 provider 增加 `frame_generation`；本应用
+  复制的那份 `src/agency_frame_snapshot.hpp` 还没回填，快照仍需按旧办法双重验证。
+
 ## 三、巽为风
 
 ### 真正有价值的地方（已验证）
@@ -91,27 +108,27 @@
 
 ### 不足（按这次用到的痛感排序）
 
-1. **没有 text-align**（已验证）。文字永远从内容区左上角开始。居中标题、居中数字
+1. **没有 text-align**（已验证；**B-706 已修，应用未采用**）。旧实现文字永远从内容区左上角开始。居中标题、居中数字
    都要外面套一层容器用 `align_x`；宫内"左中右"要 3 个等宽 column。这是出现频率
    最高的绕路。
-2. **一个 text 节点一种样式，没有 rich runs**（已验证）。设计草案里有，实现里
+2. **一个 text 节点一种样式，没有 rich runs**（已验证；**B-709 只补了颜色 span，应用未采用**）。设计草案里有，实现里
    `Node` 只有 `std::string text`。盘面逐字着色只能一个字一个节点——9 宫 × 多个
    符号，节点数因此翻倍。
-3. **custom leaf 要两轴显式尺寸**（已验证）。卡片背景这种"包住内容"的装饰做不了
+3. **custom leaf 要两轴显式尺寸**（已验证；**B-708 补 layout_exempt，应用未采用**）。卡片背景这种"包住内容"的装饰做不了
    （高度 Hug 报 `custom_leaf_needs_size`）。右栏的卡片最后改用 column + Style 自带
    的 fill/border，放弃了阴影。**装饰层与内容尺寸解耦**是常见需求，建议给 leaf 一个
    "跟随父尺寸 / 不参与布局"的模式。
-4. **覆盖型 leaf 挡住命中**（已验证）。`board.marks` 画盘外暗干，必须覆盖整个盘面，
+4. **覆盖型 leaf 挡住命中**（已验证；**B-703 已修，应用已采用**）。`board.marks` 画盘外暗干，必须覆盖整个盘面，
    `hit_test` 因此先撞到它，宫位点不中；应用层按几何映射回宫号才解决。建议给节点
    一个"不参与命中"或"命中区域"的声明。
-5. **没有 aspect-ratio / 比例约束**（已验证）。九宫要正方形只能让 viewport 参与
+5. **没有 aspect-ratio / 比例约束**（已验证；**B-710 已修，应用未采用**）。九宫要正方形只能让 viewport 参与
    Scene 构建，或者整个盘面交给 leaf 自己算。这次用 grid fill×fill，单元格不是
    正方形。
 6. **Style 字段太少**（已验证）：无阴影、渐变、字重、字距、虚线边框。视觉自由全靠
    leaf，而 leaf 拿不到主题之外的东西，等于把"法由框架、形由应用"压到只剩 leaf。
-7. **没有过渡**（已验证）：状态切换是瞬时的，hover/选中过渡要应用自己做帧泵。
+7. **没有过渡**（已验证，**未修**）：状态切换是瞬时的，hover/选中过渡要应用自己做帧泵。
 8. **诊断会刷屏**（已验证）：小窗口下 80 条 warning，缺少分级与聚合。
-9. **未验证**：`LayoutCache` 的实际效果；约 300 节点全量 solve 的耗时；`xun_json`
+9. **未验证**（第 21 轮也未重测）：`LayoutCache` 的实际效果；约 300 节点全量 solve 的耗时；`xun_json`
    的 `run_tool` headless 流程（这次直接用 C++，没走 JSON 工具面）。
 
 ## 四、从前端角度还缺什么
@@ -146,20 +163,20 @@
 
 | 缺口 | 影响 |
 |---|---|
-| 字体族公开入口 | 盘面符号与标题的字体气质；目前只能系统默认黑体 |
-| Theme 可写 token | 22 色之外的视觉语言；深浅色要自己维护两套 |
-| 巽为风：rich runs / text-align | 逐字着色与居中排版不用再拆节点套容器 |
-| 巽为风：装饰节点（不参与布局 / 命中） | 卡片背景、盘外标记、氛围层 |
-| 巽为风：浮层 / 叠加层入口 | 弹层、抽屉、拖动指示器现在要宿主自己叠一层 Scene（X-12） |
-| 巽为风：leaf 失败不要中断整棵树 | 一个装饰 leaf 的小错会让后续子树全部不画（X-13） |
-| 巽为风：动画 / 插值原语 | 过渡要宿主每帧重建 Scene；`Style` 表达不了颜色插值（X-14）。现在靠"反馈层 leaf + 弹簧值写进 opacity"绕过；hug 宽度的节点仍做不了（Fill 需要有界父轴） |
+| 字体族公开入口（未修） | 盘面符号与标题的字体气质；目前只能系统默认黑体 |
+| Theme 可写 token（未修） | 22 色之外的视觉语言；深浅色要自己维护两套 |
+| 巽为风：rich runs / text-align（text_align B-706 已修；颜色 span B-709 部分） | 逐字着色与居中排版不用再拆节点套容器；完整逐 span 字体/字重未做 |
+| 巽为风：装饰节点（不参与布局 / 命中）（B-708 已修，未采用） | 卡片背景、盘外标记、氛围层 |
+| 巽为风：浮层 / 叠加层入口（B-708 已修，弹层未采用） | 弹层、抽屉、拖动指示器现在要宿主自己叠一层 Scene（X-12） |
+| 巽为风：leaf 失败不要中断整棵树（B-704 已修） | 一个装饰 leaf 的小错会让后续子树全部不画（X-13） |
+| 巽为风：动画 / 插值原语（未修） | 过渡要宿主每帧重建 Scene；`Style` 表达不了颜色插值（X-14）。现在靠"反馈层 leaf + 弹簧值写进 opacity"绕过；hug 宽度的节点仍做不了（Fill 需要有界父轴） |
 | ~~libliui：透明窗口输出~~ | 已补 `set_transparent`（L-08）；圆角窗口 + 外框阴影已实现 |
-| libliui：`scripts/lap` 的截图编码 | `write_bgra_png` 是纯 Python，2244×1434 一张 3.5 s；自动化里判断状态用 `observe.snapshot`，截图只留一张 |
+| ~~libliui：`scripts/lap` 的截图编码~~ | B-712 优化透明窗口边带反预乘；自动化里仍优先 `observe.snapshot`，截图只留一张 |
 | ~~libliui：CSD 的移动 / 窗口菜单入口~~ | 已补 `move()` / `show_menu()`；`minimize()` / `toggle_maximize()` 本来就有。缩放（resize）仍只有边距自带的 resize_border |
-| 巽为风：aspect-ratio | 九宫正方形、缩略图 |
-| 巽为风：leaf 与 `ui::*` 控件互通 | 指示条、色块、圆环不用重写 |
-| 巽为风：过渡 / 动画原语 | hover、选中、切换 |
-| ~~LAP 接入~~ | 已做：稳定 id → World 节点（47 个）、`invoke` action、8 个 command、`input.inject`、`render.snapshot`；`time.control` / AT-SPI 未接 |
+| 巽为风：aspect-ratio（B-710 已修，未采用） | 九宫正方形、缩略图 |
+| 巽为风：leaf 与 `ui::*` 控件互通（未修） | 指示条、色块、圆环不用重写 |
+| 巽为风：过渡 / 动画原语（未修） | hover、选中、切换 |
+| ~~LAP 接入~~ | 已做：稳定 id → World 节点（约 67 个）、`invoke` action、8 个 command、`input.inject`、`render.snapshot`；`time.control` / AT-SPI 未接 |
 | headless 布局回归 | golden JSON（固定 Scene + viewport → box/诊断），不开窗口就能回归 |
 
 ### C. 需要后端补的
@@ -167,7 +184,8 @@
 历史 / 存盘 / 导出、时间步进与真太阳时（libqimen 不带时区）、心盘与命理的写回、
 命理大运流年表。
 
-### D. 这一轮没验证的
+### D. 早期未验证项（第 21 轮更新）
 
-`LayoutCache`、solve 耗时、`xun_json` 工具面、LAP、触摸与数位板输入、1.5 之外的
-缩放倍率、ASan/UBSan。
+`LayoutCache`、solve 耗时、`xun_json` 工具面、触摸与数位板输入、1.5 之外的
+缩放倍率、ASan/UBSan 仍未在复验中重测。`LAP` 已在第 11 轮接入、第 19 轮冒烟、
+第 21 轮复验（30 项 PASS）；这不再是未验证项。

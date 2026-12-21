@@ -20,7 +20,7 @@
 | 验证 | 在用户当前 Wayland 会话里跑并截图 |
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
-| 交接 | 前端到此为止（2026-12-21，第 19 轮）；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21 轮做了 libliui B-703…B-714 的复验与文档回填；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -50,8 +50,11 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 ## 巽为风能力边界（已验证，读 xun.hpp）
 
 - 颜色只有 22 个 `ThemeColor`（含五行色 wood/fire/earth/metal/water），主题公开 API
-  没有写入口；字号只有 9 个 `TextRole`；`Style` 没有阴影 / 渐变 / 字重 / text-align /
-  rich text。字体族在公开 API 层不可选。
+  没有写入口；字号只有 9 个 `TextRole`；`Style` 没有阴影 / 渐变 / 字重。字体族在
+  公开 API 层不可选。
+- B-703…B-714 后新增：`hit_transparent`、`HitResult::chain`、`layout_exempt`、
+  `Style::text_align`、`Node::spans`（仅颜色；不是完整字体 rich runs）、
+  `Layout::aspect`、`Style::text_scale`、`Layout::shrink_text`。
 - `draw_plan` 只用 `fill_rect` / `stroke_rect` / `draw_text_runs` / `push_clip`。
   质感靠 `Kind::custom` + `LeafRegistry`（本项目 `src/leaves.cpp`）。
 - 布局要点：
@@ -61,12 +64,16 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   - `grid` 高度 exact 时子节点高度 `Fill` 才按行分配。
   - `scroll` 的偏移是显式输入，滚轮由应用写入。
   - 解析顺序：role recipe → recipe 的 state_style → node.style → node.state_style。
-- 文字从内容区左上角开始画，没有 text-align；多色混排必须拆成多个 text 节点。
+- `text_align` 已可用，但本项目仍未采用；多色混排仍用逐字节点（当前实现保留
+  字距与逐字命中），没有改用 `spans` 或完整 rich runs。
+- `layout_exempt` 已可用；弹层仍是独立 Scene，未重构进主 Scene。
+- `hit_transparent` 已用于 `board.marks` / `board.fade`；几何命中兜底已删除。
 
 ## 本项目踩过的坑
 
-1. **`board.marks` 挡住命中**：盘外暗干 / 驿马 leaf 覆盖整个盘面，`hit_test` 会先撞到
-   它。应用层按九宫几何把坐标映射回宫号（`palace_at`）。
+1. ~~**`board.marks` 挡住命中**~~（已修，B-703）：盘外暗干 / 驿马 leaf 覆盖整个
+   盘面；现在 `board.marks` / `board.fade` 设 `hit_transparent`，原 `palace_at` /
+   `term_key_at` 几何兜底已删除。详见 `docs/LIBLIUI-2026-12-21.md`。
 2. **稳定 id 前缀长度**：`"board.palace."` 是 13 字符、`"side.actions."` 是 13 字符，
    写错会让命中归不到可交互节点（自测抓到）。
 3. **`add_compile_options` 要拆分**：把 `"-O3 -march=native"` 整串传进去会被当成一个
@@ -75,8 +82,9 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 5. **grid 底色会染到 padding**：`grid.style.fill` 画的是整个 box；盘外带要由 marks leaf
    盖回窗口底色。
 6. **宫格圆角会让格线断开**：`gap=1` + 圆角只留下交叉点小圆点；宫格用直角。
-7. **窗口太矮时宫内文字溢出**（字号固定，巽为风没有按容器缩放字号）：设了
-   `set_min_size(1024, 680)`。
+7. **窗口太矮时宫内文字溢出**（字号固定）：设了 `set_min_size(1024, 680)`。巽为风
+   现在有 `Style::text_scale`（B-711）和高度有界的 `Layout::shrink_text`（B-713），
+   本项目尚未接入；不能据此删掉最小尺寸。
 
 ## libqimen 要点
 
@@ -92,7 +100,9 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 ## 框架使用笔记
 
 对 libliui / LAP / 巽为风的看法与"前端还缺什么"的清单见
-[`docs/FRAMEWORK-NOTES.md`](docs/FRAMEWORK-NOTES.md)（含已验证 / 推测 / 未验证标注）。
+[`docs/FRAMEWORK-NOTES.md`](docs/FRAMEWORK-NOTES.md)（含已验证 / 推测 / 未验证标
+注）；2026-12-21 这轮 libliui 更新的复验状态见
+[`docs/LIBLIUI-2026-12-21.md`](docs/LIBLIUI-2026-12-21.md)。
 
 逐轮遇到的问题（现象 / 复现 / 定位 / 建议 / 本项目处理）见
 [`docs/USAGE-NOTES.md`](docs/USAGE-NOTES.md)。后端从
