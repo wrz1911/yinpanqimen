@@ -699,7 +699,8 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
         Node ring = make_leaf(id + ".kong", "ypq.ring");
         ring.layout.width = SizeSpec::fixed(Length::px(14.0f));
         ring.layout.height = SizeSpec::fixed(Length::px(14.0f));
-        ring.style.custom_border = "sihai.kong";
+        // 颜色由 ypq.ring 自绘时读取 sihai.kong；不要设 style.border，
+        // 否则通用盒子还会多画一圈方形边。
         ring.style.border_width = 1.5f;
         kong = std::move(ring);
     }
@@ -879,29 +880,36 @@ Node make_tool_button(const ViewState &view, const std::string &id,
 
 // 盘面右侧的工具列：盘面工具 / 神将 / 八神·诀。显隐矩阵与 Qt 版一致。
 Node make_tool_column(const ViewState &view, const qimen::ChartData &chart) {
-    Node tools = make_node("tools", Kind::column);
+    Node tools =
+        make_node("tools", view.mini ? Kind::overlay : Kind::column);
     tools.layout.width =
         SizeSpec::fixed(Length::px(view.mini ? 134.0f : 100.0f));
     tools.layout.height = SizeSpec::fill();
-    tools.layout.align_y = view.mini ? Align::start : Align::center;
+    tools.layout.align_y = Align::center;
     gap_px(tools, 5.0f);
     pad(tools, 4.0f, 8.0f, 4.0f, 8.0f);
     if (view.mini) {
-        // Mini 只保留长生状态；盘型名（原在中心左上角的红字）挪到按钮右边，
-        // 不再单独占一行。外圈六模式与神将 / 八神 / 地八神 / 人八神全部移除。
-        Node row = make_node("tools.mini.row", Kind::row);
-        hug_size(row);
-        row.layout.align_y = Align::center;
-        gap_px(row, 4.0f);
-        push(row, make_tool_button(view, "ctl.tool.life", "长生状态",
-                                   view.show_life_stage, 74.0f));
+        // Mini 只保留长生状态；按钮回右侧居中，盘型名仍留在盘外右上角，
+        // 字号比之前略大。外圈六模式与神将 / 八神 / 地八神 / 人八神全部移除。
+        Node top = make_node("tools.mini.top", Kind::overlay);
+        fill_size(top);
+        top.layout.align_x = Align::end;
+        top.layout.align_y = Align::start;
         Node pan = make_text("tools.mini.pan",
                              std::string(qimen::pan_type_full_name(chart.pan_type)),
                              "ypq.value.accent");
         single_line(pan);
-        pan.style.text_scale = 0.8f;
-        push(row, std::move(pan));
-        push(tools, std::move(row));
+        pan.style.text_scale = 1.0f;
+        push(top, std::move(pan));
+        push(tools, std::move(top));
+
+        Node center = make_node("tools.mini.center", Kind::overlay);
+        fill_size(center);
+        center.layout.align_x = Align::center;
+        center.layout.align_y = Align::center;
+        push(center, make_tool_button(view, "ctl.tool.life", "长生状态",
+                                      view.show_life_stage, 74.0f));
+        push(tools, std::move(center));
         return tools;
     }
 
@@ -1262,13 +1270,8 @@ Node make_board_grid(const ViewState &view, const qimen::ChartData &chart) {
                          : palette::kBoardBand +
                                (has_ring ? palette::kBoardRing : 0.0f);
     pad(grid, band, band, band, band);
-    // 九宫框线比普通分隔线重一档，宫格底色统一用 elevated（浅色主题纯白）。
-    grid.style.fill = ui::ThemeColor::line;
-    grid.style.fill_mix = xun::ColorMix{
-        .from = ui::ThemeColor::line,
-        .to = ui::ThemeColor::text_dim,
-        .amount = 0.35f,
-    };
+    // 九宫框线统一黑色；宫格底色统一用 elevated（浅色主题纯白）。
+    grid.style.fill = ui::ThemeColor::text;
     for (const int number : palette::palace_grid) {
         push(grid, make_palace(view, chart, number));
     }

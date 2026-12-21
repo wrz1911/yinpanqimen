@@ -254,13 +254,14 @@ libliui_result draw_pan_icon(libliui_core_canvas *canvas,
 
 libliui_result draw_ring(libliui_core_canvas *canvas,
                          const xun::SolvedNode &node, const ui::Theme &theme) {
-    std::optional<core::Color> color = node.style.border;
+    std::optional<core::Color> color = theme.custom_color("sihai.kong");
     if (!color) {
-        const auto fallback = theme.color(ui::ThemeColor::text_dim);
-        if (!fallback) {
-            return LIBLIUI_RESULT_INTERNAL;
+        if (const auto fallback = theme.color(ui::ThemeColor::text_dim)) {
+            color = *fallback;
         }
-        color = *fallback;
+    }
+    if (!color) {
+        return LIBLIUI_RESULT_INTERNAL;
     }
     const float thickness =
         node.style.border_width > 0.0f ? node.style.border_width : 1.5f;
@@ -491,19 +492,14 @@ libliui_result draw_board_frame(libliui_core_canvas *canvas,
     if (width <= 0.0f || height <= 0.0f) {
         return LIBLIUI_RESULT_OK;
     }
-    const auto line = theme.color(ui::ThemeColor::line);
-    const auto dim = theme.color(ui::ThemeColor::text_dim);
-    if (!line || !dim) {
+    const auto black = theme.color(ui::ThemeColor::text);
+    if (!black) {
         return LIBLIUI_RESULT_INTERNAL;
     }
-    const core::Color color{
-        line->r + (dim->r - line->r) * 0.35f,
-        line->g + (dim->g - line->g) * 0.35f,
-        line->b + (dim->b - line->b) * 0.35f, line->a};
     return libliui_core_canvas_stroke_rect(
         canvas,
         libliui_rect{node.box.x + band, node.box.y + band, width, height},
-        to_c(color), 0.0f, 2.0f);
+        to_c(*black), 0.0f, 2.0f);
 }
 
 libliui_result draw_board_marks(libliui_core_canvas *canvas,
