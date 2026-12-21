@@ -628,6 +628,36 @@ bool save_window_size(const std::filesystem::path &path, int width,
     return static_cast<bool>(out);
 }
 
+// 历史日期范围输入的规范化 / 校验（YYYY-MM-DD，含首尾；空串允许）。
+std::string trim_text(std::string text) {
+    const auto is_space = [](char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+    };
+    std::size_t begin = 0;
+    while (begin < text.size() && is_space(text[begin])) {
+        ++begin;
+    }
+    std::size_t end = text.size();
+    while (end > begin && is_space(text[end - 1])) {
+        --end;
+    }
+    return text.substr(begin, end - begin);
+}
+
+bool valid_history_date(std::string_view text) {
+    if (text.size() != 10 || text[4] != '-' || text[7] != '-') {
+        return false;
+    }
+    for (const std::size_t at : {0u, 1u, 2u, 3u, 5u, 6u, 8u, 9u}) {
+        if (text[at] < '0' || text[at] > '9') {
+            return false;
+        }
+    }
+    const int month = (text[5] - '0') * 10 + (text[6] - '0');
+    const int day = (text[8] - '0') * 10 + (text[9] - '0');
+    return month >= 1 && month <= 12 && day >= 1 && day <= 31;
+}
+
 int main(int argc, char **argv) {
     Options options;
     if (!parse_options(argc, argv, options)) {
@@ -998,8 +1028,9 @@ int main(int argc, char **argv) {
             }
             chart = *fetched;
             fetched_key = key;
-            // 换盘 / 换命理出生时间：下钻选择回到自动。
+            // 换盘 / 换命理出生时间：下钻选择回到自动，列式表回到最左。
             view.mingli_drill = MingLiDrill{};
+            view.mingli_table_scroll = 0.0f;
             std::fprintf(stderr, "chart: %s %s %s\n", chart->solar_text.c_str(),
                          chart->ju_label().c_str(),
                          qimen::pan_type_display_name(chart->pan_type).data());
@@ -1046,8 +1077,15 @@ int main(int argc, char **argv) {
             } else {
                 view.mingli_drill_view.reset();
             }
+            auto tabled = mingli_source.table(*chart, query);
+            if (tabled) {
+                view.mingli_table = std::move(*tabled);
+            } else {
+                view.mingli_table.reset();
+            }
         } else {
             view.mingli_drill_view.reset();
+            view.mingli_table.reset();
         }
         // 心盘坤 2 取局选项（XinPanSource；只在选中坤2宫出编辑草稿时需要）。
         if (view.xinpan && view.xinpan->palace == 2 && chart) {
@@ -1141,6 +1179,9 @@ int main(int argc, char **argv) {
                 if (drill_view) {
                     drilled.mingli_drill_view = std::move(*drill_view);
                 }
+                if (auto drill_table = mingli_source.table(*drill_chart, query)) {
+                    drilled.mingli_table = std::move(*drill_table);
+                }
                 for (const auto &[width, height] :
                      {std::pair{1440.0f, 900.0f}, std::pair{1100.0f, 720.0f},
                       std::pair{1024.0f, 680.0f}}) {
@@ -1217,6 +1258,8 @@ int main(int argc, char **argv) {
                 qimen::pan_type_value(qimen::PanType::Shi);
             history_view.text_focus = "history.search";
             history_view.text_buffer = "2026";
+            history_view.history_date_from = "2026-12-01";
+            history_view.history_date_to = "2026-12-31";
             history_view.history_clear_confirm = true;
             check_state(history_view, "历史弹层（搜索 + 分页）");
             ViewState save_view = view;
@@ -1343,6 +1386,9 @@ int main(int argc, char **argv) {
         view.time_picker.clear();
         view.time_picker_scroll = 0.0f;
         view.about.reset();
+        view.history_date_from.clear();
+        view.history_date_to.clear();
+        view.mingli_table_scroll = 0.0f;
         view.hovered_id.clear();
         view.pressed_id.clear();
         view.anims.clear();
@@ -1448,7 +1494,9 @@ int main(int argc, char **argv) {
                             ? std::optional<qimen::PanType>(
                                   qimen::pan_type_from_value(
                                       *view.history_pan_filter))
-                            : std::nullopt};
+                            : std::nullopt,
+            .from = view.history_date_from,
+            .to = view.history_date_to};
     };
     std::function<void()> open_history;
     open_history = [&]() {
@@ -2304,6 +2352,7 @@ int main(int argc, char **argv) {
             view.side_scroll_target = 0.0f;
             view.side_tab.clear();
             view.side_collapsed.clear();
+            view.mingli_table_scroll = 0.0f;
             view.xinpan.reset();
             view.term.reset();
             rebuild();
@@ -2363,9 +2412,11 @@ int main(int argc, char **argv) {
                 }
             } else if (intent.target == "ctl.action.history") {
                 if (!view.history) {
-                    // 重新打开弹层：清掉上次的搜索 / 筛选 / 页码。
+                    // 重新打开弹层：清掉上次的搜索 / 筛选 / 日期 / 页码。
                     view.history_query.clear();
                     view.history_pan_filter.reset();
+                    view.history_date_from.clear();
+                    view.history_date_to.clear();
                     view.history_page = 0;
                     view.history_total = 0;
                     view.history_clear_confirm = false;
@@ -2517,6 +2568,27 @@ int main(int argc, char **argv) {
                     (intent.target.ends_with(".prev") ? -1 : 1);
                 view.history_page = std::clamp(next, 0, std::max(0, pages - 1));
                 open_history();
+            } else if (intent.target == "ctl.history.date.from" ||
+                       intent.target == "ctl.history.date.to") {
+                if (view.history_activity == HistoryActivity::idle) {
+                    const bool from = intent.target.ends_with(".from");
+                    view.text_focus =
+                        from ? "history.date.from" : "history.date.to";
+                    view.text_buffer =
+                        from ? view.history_date_from : view.history_date_to;
+                }
+                rebuild();
+                if (request_frame_cb) {
+                    request_frame_cb();
+                }
+            } else if (intent.target == "ctl.history.date.clear") {
+                if (view.history_activity == HistoryActivity::idle) {
+                    view.history_date_from.clear();
+                    view.history_date_to.clear();
+                    view.history_page = 0;
+                    view.history_message.clear();
+                    open_history();
+                }
             } else if (intent.target == "ctl.history.filter") {
                 if (view.history_activity == HistoryActivity::idle) {
                     const auto &order = palette::pan_types;
@@ -2653,6 +2725,8 @@ int main(int argc, char **argv) {
                 view.history_message.clear();
                 view.history_query.clear();
                 view.history_pan_filter.reset();
+                view.history_date_from.clear();
+                view.history_date_to.clear();
                 view.history_page = 0;
                 view.history_total = 0;
                 view.history_clear_confirm = false;
@@ -2993,7 +3067,19 @@ int main(int argc, char **argv) {
                         drill.day_index = -1;
                         drill.hour = -1;
                     } else if (kind == "year") {
-                        drill.year = value;
+                        // 列式表用 year.<column>.<year>（同一流年可能落在小运与大运
+                        // 两列里）；旧网格用 year.<year>。
+                        const std::string arg = rest.substr(dot + 1);
+                        const std::size_t second = arg.find('.');
+                        if (second != std::string::npos) {
+                            const int column =
+                                std::atoi(arg.substr(0, second).c_str());
+                            drill.year =
+                                std::atoi(arg.substr(second + 1).c_str());
+                            drill.dayun = std::clamp(column, 0, 9);
+                        } else {
+                            drill.year = value;
+                        }
                         drill.day_index = -1;
                         drill.hour = -1;
                     } else if (kind == "month") {
@@ -3908,6 +3994,10 @@ int main(int argc, char **argv) {
                     anchor_id = "ctl.history.save.title";
                 } else if (view.text_focus == "history.save.note") {
                     anchor_id = "ctl.history.save.note";
+                } else if (view.text_focus == "history.date.from") {
+                    anchor_id = "ctl.history.date.from";
+                } else if (view.text_focus == "history.date.to") {
+                    anchor_id = "ctl.history.date.to";
                 } else if (view.text_focus.starts_with("history.note:")) {
                     anchor_id = "ctl.history.note." +
                                 view.text_focus.substr(
@@ -4129,6 +4219,11 @@ int main(int argc, char **argv) {
                     xun::find_node(plan->root,
                                    "ctl.mingli.drill.dayun.next") != nullptr,
                     "命理盘右栏有下钻选择节点");
+                selftest.expect(
+                    xun::find_node(plan->root,
+                                   "ctl.mingli.drill.pick.dayun.0") !=
+                        nullptr,
+                    "命理列式表有可点大运列");
                 break;
             case 61:
                 click("ctl.mini");
@@ -4270,6 +4365,41 @@ int main(int argc, char **argv) {
                 selftest.expect(!view.mini, "Esc 退出 Mini");
                 break;
             case 116:
+                click("ctl.action.history");
+                break;
+            case 119:
+                selftest.expect(view.history.has_value(),
+                                "点历史 → 历史弹层");
+                click("ctl.history.date.from");
+                break;
+            case 121: {
+                selftest.expect(view.text_focus == "history.date.from",
+                                "点开始日期 → 进入编辑");
+                libliui::core::TextInputEvent text;
+                text.commit = "2026-12-21";
+                (void)window->inject_text_input(text);
+                KeyEvent enter;
+                enter.pressed = true;
+                enter.keysym = 0xff0d;
+                (void)window->inject_key(enter);
+                break;
+            }
+            case 124:
+                selftest.expect(view.history_date_from == "2026-12-21",
+                                "日期过滤提交（YYYY-MM-DD）");
+                click("ctl.history.date.clear");
+                break;
+            case 127:
+                selftest.expect(view.history_date_from.empty() &&
+                                    view.history_date_to.empty(),
+                                "清除日期过滤");
+                click("ctl.history.close");
+                break;
+            case 130:
+                selftest.expect(!view.history.has_value(),
+                                "关闭历史弹层（日期用例）");
+                break;
+            case 136:
                 selftest.expect(!view.mini, "Mini 切换后停在完整模式");
                 selftest.expect(view.board_fade >= 0.99f, "盘面淡入收敛");
                 selftest.expect(selftest.failures.empty(),
@@ -4476,6 +4606,21 @@ int main(int argc, char **argv) {
             break;
         }
         case PointerEventType::scroll: {
+            // 命理列式表在指针下方时，滚轮横向滚动表格。
+            if (const xun::SolvedNode *table =
+                    xun::find_node(plan->root, "mingli.table")) {
+                if (px >= table->box.x && px < table->box.x + table->box.width &&
+                    py >= table->box.y &&
+                    py < table->box.y + table->box.height) {
+                    const float maximum = std::max(
+                        0.0f, table->scroll_extent_width - table->content.width);
+                    view.mingli_table_scroll = std::clamp(
+                        view.mingli_table_scroll + event.scroll_y, 0.0f,
+                        maximum);
+                    rebuild();
+                    break;
+                }
+            }
             const xun::SolvedNode *side = xun::find_node(plan->root, "side");
             const bool in_side = side != nullptr && px >= side->box.x &&
                                  px < side->box.x + side->box.width &&
@@ -4536,6 +4681,25 @@ int main(int argc, char **argv) {
                     view.text_focus.clear();
                     view.text_buffer.clear();
                     rebuild();
+                } else if (focus == "history.date.from" ||
+                           focus == "history.date.to") {
+                    const std::string value = trim_text(view.text_buffer);
+                    if (value.empty() || valid_history_date(value)) {
+                        if (focus == "history.date.from") {
+                            view.history_date_from = value;
+                        } else {
+                            view.history_date_to = value;
+                        }
+                        view.history_page = 0;
+                        view.text_focus.clear();
+                        view.text_buffer.clear();
+                        open_history();
+                    } else {
+                        show_notice("日期格式应为 YYYY-MM-DD", true);
+                        view.text_focus.clear();
+                        view.text_buffer.clear();
+                        rebuild();
+                    }
                 } else if (focus.starts_with("history.note:")) {
                     const std::string id = focus.substr(
                         std::string_view("history.note:").size());

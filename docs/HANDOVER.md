@@ -15,7 +15,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 |---|---|
 | 界面 | 六种盘型、顶部信息区、九宫、盘外带、工具列、右栏卡片、术语弹层、心盘布盘编辑器（含寄宫第二字）、移星换斗、命理下钻（大运 / 流年 / 流月 / 流日 / 流时）、命理与穿壬参数、主题切换、设置弹层、历史弹层（搜索 + 分页）、Mini 模式（隐藏左右栏）、圆角窗口与外框阴影——都画完了 |
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零）；HTTP 历史操作异步化；Mini 可双击中宫或点工具栏按钮切换 |
-| 验证 | `--selftest` 72 行 ok（含 27 项场景诊断）、`scripts/lap_smoke.py` 64 项、`persistence/font/remote/async/settings/last_state/xinpan_persist/auth/atspi/lap_events smoke`、`probe mingli|xinpan|terms|history|popups|golden`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
+| 验证 | `--selftest` 78 行 ok（含 27 项场景诊断）、`scripts/lap_smoke.py` 77 项、`persistence/font/remote/async/settings/last_state/xinpan_persist/auth/atspi/lap_events smoke`、`probe mingli|xinpan|terms|history|popups|golden`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；存盘 / 历史有本地 `HistoryStore` 与 HTTP + SQLite 实现 |
 | 后端待办 | 完整交接清单见 [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md)（第 67 轮；第 68–70 轮：B3、C1 单实例、C2 日期/增量/唯一签名/outbox/本地锁、C3 已做）。仍待：C2 删除 tombstone / 后台重试 / 读取离线缓存回退、C1 参数转发与真实合成器手测、TLS 自动握手测试 |
 | libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–56 轮采用 libliui B-703…B-737，逐轮记录在 [history/](history/README.md)（总表 [LIBLIUI-2026-12-21.md](history/LIBLIUI-2026-12-21.md)） |
@@ -121,8 +121,8 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 6. **命理「大运 · 流年」列式表格（B3，2026-12-21 用户决定交后端）**。**第 68 轮
    已完成**：libqimen `analysis/mingli_table.h`（`MingLiTable` / `MingLiTableColumn` /
    `MingLiTableYear`，`build_mingli_table`）+ `MingLiSource::table`；列 = 小运 + 最多
-   9 步大运，每列挂流年（年份 / 干支 / 年龄 / 十神 / 神煞）与选中列/年。前端后续按模型
-   改列式表格；当前前端仍是网格 + 下钻列表。
+   9 步大运，每列挂流年（年份 / 干支 / 年龄 / 十神 / 神煞）与选中列/年。前端第 71 轮
+   已按模型改成列式表格（见 §18）。
 7. **B 组其余决定记事**：B1 左栏线稿图标、B2 右栏页签 + 折叠箭头（我们的实现）、
    B4 配色按 Qt 口径、B5 顶部时间改下拉（A12 随之完成）、B6 主题保留我们的——均已在
    第 65 轮落地，见 §13。
@@ -431,3 +431,37 @@ A16）：
   single_instance_smoke；probe history / mingli / golden。
 - 未做：删除 tombstone 与真正增量合并、outbox 后台定时重试与读取离线回退、第二实例
   参数转发、TLS 证书自动握手测试；多用户不做。
+
+## 18. 第 71 轮完成（2026-12-21，前端接后端第 68–70 轮更新）
+
+后端第 68–70 轮（libqimen 列式表、C1 单实例、C2 日期/增量/唯一签名/outbox/锁、C3 文案）
+落地后，前端把两件该接的接上：
+
+- **B3 命理列式表格**：`ViewState.mingli_table`（`MingLiSource::table`，随 `mingli_drill`
+  查询一起在 rebuild 里算）；`push_mingli_table` 在命理页签渲染「大运 · 流年」：
+  列 = 小运 + 各步大运（列宽 86px、含起始年 / 干支 / 十神 / 年龄范围 + 列内流年
+  年 / 干支 / 年龄 / 十神 / 神煞），横向滚动（`Kind::scroll` horizontal，
+  `view.mingli_table_scroll` 由滚轮在表上驱动，换盘 / 切盘型 / 恢复快照归零）；
+  点大运列 `ctl.mingli.drill.pick.dayun.<n>`、点流年 `ctl.mingli.drill.pick.year.<列>.<年>`
+  （同一流年可能同时落在小运与大运列，id 带列号，pick 解析同时定位大运列）；
+  旧的大运 / 流年网格与神煞文本行被列式表替换；下钻步进器与流月 / 流日 / 流时保留。
+- **C2 历史日期范围 UI**：历史弹层增 `history.date.row`，`ctl.history.date.from` /
+  `ctl.history.date.to` 点后进入文本编辑（统一 `text_focus` 机制，Enter 提交 / Esc 取消，
+  校验 YYYY-MM-DD，失败提示且不改原值）；`ctl.history.date.clear` 清除；
+  `HistoryListQuery.from/to` 随查询发（本地 + HTTP）；重开/关闭历史弹层与 apply_snapshot
+  清空日期。
+- **C1 单实例**：后端 `instance.{hpp,cpp}` 已接进 main（首实例监听
+  `state_dir/instance.sock`，第二实例发 activate 后退出，主实例 `request_activation()`），
+  前端无需改动；`scripts/single_instance_smoke.py` 通过。
+- **C3 文案**：后端确认 `assets/help/xuannv.txt` / `jinkou.txt` 与 Qt 一致并接 `help:`；
+  前端无需改动。
+- **验证**：`--selftest` 78 行 ok（27 项场景诊断，新增 日期编辑 6 条与列式表节点检查）；
+  `lap_smoke` 77 项 PASS（新增列式表节点、日期过滤编辑 / 提交 / 清除共 13 项）；
+  `probe golden` 18 cases × 3 档 0 诊断；`probe popups/mingli/terms/history/xinpan` 通过；
+  persistence / settings / last_state / xinpan_persist / font_history / remote_history /
+  auth_history / async_history / offline_outbox / single_instance / atspi / lap_events
+  全过。
+- **仍未做**：C2 删除 tombstone / outbox 后台重试 / 读取离线回退 / TLS 自动握手测试；
+  C1 第二实例参数转发与真实合成器手测；D 组 libliui 4 项；`Layout::shrink_text`；
+  Mini 右键入口与真实合成器手测。
+

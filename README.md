@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面与后端接口均已补齐（2026-12，第 70 轮：历史 updated_at/since、唯一签名 upsert、HTTP 离线 outbox、本地写锁；前端第 66 轮收口 A 组）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [后端交接书](docs/BACKEND-HANDOFF.md)（背景见 [交接心得](docs/HANDOVER.md)）。
+**阶段：** 界面与后端接口均已补齐（2026-12，第 71 轮：前端已接后端第 68–70 轮的 B3 命理列式表格与 C2 日期范围筛选；后端含 B3/C1/C2/C3）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [后端交接书](docs/BACKEND-HANDOFF.md)（背景见 [交接心得](docs/HANDOVER.md)）。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -74,7 +74,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--size WxH` | 窗口逻辑尺寸（默认 1440×900，最小 1024×680；窄于 1180 或矮于 740 进入紧凑布局） |
 | `--screenshot PATH` | 捕获一帧写 PNG 后退出 |
 | `--quit-after-ms N` | 超时退出 |
-| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（72 行 ok，含 27 项场景诊断） |
+| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（78 行 ok，含 27 项场景诊断） |
 | `scripts/lap_events.py` | LAP host-only 过滤与 observe.subscribe 通知冒烟 |
 | `scripts/atspi_smoke.py` | AT-SPI host-only 顶部信息 / 四柱冒烟 |
 | `scripts/persistence_smoke.py` | 本地保存 / 历史恢复 / 删除 / 导出冒烟 |
@@ -122,7 +122,7 @@ src/png.hpp       窗口捕获 BGRA8 → PNG
 src/agency.cpp    LAP：World 节点投影、action / command / input、render.snapshot
 tools/probe_layout.cpp  headless 布局探针：solve 并打印 box；`bench` 测耗时，`history`/`mingli`/`xinpan` 测后端，`popups` 查弹层诊断，`golden` 比 `tests/golden/layout.json` 的节点指纹与诊断
 tools/probe_frame.cpp   窗口边框探针：客户端装饰 + 阴影边距下公开 API 的实际行为
-scripts/lap_smoke.py     LAP 冒烟测试：启动应用，经 LAP 断言 64 项关键交互
+scripts/lap_smoke.py     LAP 冒烟测试：启动应用，经 LAP 断言 77 项关键交互
 scripts/build-deps.sh    tyme4cpp + libqimen → _prefix
 ```
 
@@ -239,6 +239,8 @@ struct Intent {
 | `ctl.mingli.shi_shen.<0\|1\|2\|3>` | 命理四柱十神（年份/月/日/时）→ `shi_shen:` 术语弹层 |
 | `ctl.mingli.na_yin.<0\|1\|2\|3\|taiyuan\|minggong\|shengong>` | 命理四柱/胎元/命宫/身宫纳音 → `na_yin:` 术语弹层 |
 | `ctl.mingli.shensha.<柱>.<k>` | 命理各柱神煞 → `shen_sha:` 术语弹层 |
+| `ctl.mingli.drill.pick.dayun.<n>` / `ctl.mingli.drill.pick.year.<列>.<年>` | 命理列式表：点大运列 / 点流年（同时定位大运列）；流月 / 流日 / 流时仍用 `pick.month/day/hour` |
+| `ctl.history.date.from` / `ctl.history.date.to` / `ctl.history.date.clear` | 历史弹层日期范围（YYYY-MM-DD，点后编辑，Enter 提交 / Esc 取消；清除日期过滤） |
 | `ctl.settings.about` / `ctl.about.close` | 设置里「关于」入口 / 关闭关于弹层（`about.*`） |
 | `board.palace.<1..9>` | 九宫（宫内符号是它的子节点） |
 | `board.grid` / `board.marks` | 九宫网格 / 盘外标记（覆盖盘面，命中时由应用映射回宫号） |
@@ -288,11 +290,11 @@ struct Intent {
 ## 验证
 
 ```sh
-# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（72 行 ok，含 27 项场景诊断）
+# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（78 行 ok，含 27 项场景诊断）
 WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   ./build/yinpanqimen --selftest --quit-after-ms 25000
 
-# 2. LAP 冒烟：启动应用，经 LAP 断言 64 项关键交互（约 10 s）
+# 2. LAP 冒烟：启动应用，经 LAP 断言 77 项关键交互（约 10 s）
 python3 scripts/lap_smoke.py
 
 # 3. 本地存盘 / 历史 / 导出冒烟
@@ -333,6 +335,13 @@ p90 2.2 ms（通道化前 3.1 / 3.8 ms）；静态帧 solve 0.4–0.5 ms；首�
 透明窗口的 PNG 编码；自动化里判断状态仍优先用 `observe.snapshot`，截图只留一张。
 
 ## 已知限制
+
+- 命理「大运 · 流年」列式表（第 71 轮，B3）：后端 `MingLiTable`（列 = 小运 + 各步大运，
+  列内挂流年 / 年龄 / 十神 / 神煞）；前端在命理页签里按列块渲染（每列 86px 宽，
+  横向滚轮浏览，`mingli_table_scroll`），点列 / 流年复用 `ctl.mingli.drill.pick.*`；
+  旧的大运 / 流年网格已被替换，流月 / 流日 / 流时与下钻步进器保留。
+- 历史日期范围（第 71 轮，C2）：`HistoryListQuery.from/to`（含首尾，YYYY-MM-DD），
+  本地与 HTTP 都支持；日期输入校验失败提示「日期格式应为 YYYY-MM-DD」且不改原值。
 
 - 快捷键（第 66 轮，Qt 同口径）：←/↑ 上一时辰、→/↓ 下一时辰（刻盘一刻 10 分钟，
   命理盘改出生时间）；Ctrl+S 存盘（开存盘对话框）；Ctrl+H 历史；Esc 退出 Mini 或关最上

@@ -2,7 +2,9 @@
 
 > 给接手后端的人 / Agent。当前前端已经把所有"画"的活和前端能补的接口消费都做完了；
 > 下面是你接下来要做的事、哪些约定不能破、怎么验证。
-> 仓库：`~/jing/yinpanqimen`（GitHub `wrz1911/yinpanqimen`），提交 `e5f5c13`。
+> 仓库：`~/jing/yinpanqimen`（GitHub `wrz1911/yinpanqimen`）。
+> 第 68–70 轮后端完成 B3/C1/C2/C3 后，第 71 轮前端已接上 B3 列式表格与 C2 日期范围 UI
+> （见下方「第 71 轮前端进展」）。
 > 背景与细节：[HANDOVER.md](HANDOVER.md)、[DEVLOG.md](DEVLOG.md)、
 > [QT-PARITY-AUDIT.md](QT-PARITY-AUDIT.md)、[AGENTS.md](../AGENTS.md)。
 
@@ -12,10 +14,10 @@
 B1/B2/B4/B5 已对齐、B6 保留我们的、B3 交后端）。剩下的待办都是后端 / 内容 / libliui
 的事，**前端侧已无纯前端缺口**（只有两个可选项，见 §6）。
 
-验证基线（提交 `e5f5c13` 上实测）：
+验证基线（第 71 轮实测）：
 
-- `--selftest` **72 行 ok**（含 27 项场景诊断）
-- `scripts/lap_smoke.py` **64 项 PASS**
+- `--selftest` **78 行 ok**（含 27 项场景诊断）
+- `scripts/lap_smoke.py` **77 项 PASS**
 - `probe golden` **18 cases × 3 档尺寸 0 诊断**；`probe popups` 通过
 - `persistence / settings / last_state / xinpan_persist / font_history /
   remote_history / auth_history / async_history / atspi / lap_events` 全过
@@ -35,6 +37,12 @@ B1/B2/B4/B5 已对齐、B6 保留我们的、B3 交后端）。剩下的待办�
 > upsert（`POST /v1/history?unique=1`）、HTTP 持久化 outbox（断线写入入队，下一次
 > 请求 flush）与本地历史写锁。仍有限制：删除无 tombstone、outbox 无后台定时重试/
 > 读取离线缓存回退、TLS 自动握手未测。
+>
+> **第 71 轮前端进展**：B3 列式表格已按 `MingLiTable` 渲染（命理页签「大运 · 流年」，
+> 横向滚动 + 点大运列 / 流年复用 `ctl.mingli.drill.pick.*`；旧大运 / 流年网格已替换）；
+> C2 日期范围 UI 已接（`ctl.history.date.from/to` 编辑 + `ctl.history.date.clear`，
+> 校验 YYYY-MM-DD，写进 `HistoryListQuery.from/to`）；C1 单实例 / C3 文案无需前端改动，
+> `single_instance_smoke` / `offline_outbox_smoke` 通过。前端侧已无待接项。
 
 ### P0 — B3：命理「大运 · 流年」列式表格模块（用户 2026-12-21 明确交后端）
 
@@ -72,8 +80,8 @@ struct MingLiTable {
 
 - 数据来源可复用现有 `MingLiData` / `MingLiViewData`（大运、流年、流月、流日已经齐），
   只是按「列为大运、行/格为流年」重新组织。
-- 前端现在用**网格 + 下钻列表**（`side.pan` 命理卡 + `mingli.drill` 区）显示同样的内容，
-  新接口来后前端改成列式表格（可横向滚动）；**改前端是下一步，你只需给模型 + 接口**。
+- 前端第 71 轮已按模型改成列式表格（命理页签「大运 · 流年」；横向滚动；点大运列 /
+  流年复用 `ctl.mingli.drill.pick.*`）；这部分已经交付。
 - 验收：`MingLiSource` 有 `table(...)`（或等价）；用现有测试风格给单测；在
   `MingLiTable` 里选中态与大运/流年选择一致（和 `MingLiQuery` 的 `dayun/year` 对齐）。
 
@@ -91,8 +99,8 @@ struct MingLiTable {
 仍缺（按建议顺序）：
 
 1. **日期范围过滤**：第 69 轮已加 `HistoryListQuery.from/to` 与 HTTP
-   `GET /v1/history?from=&to=`（含首尾日期，YYYY-MM-DD）；前端尚需在历史弹层加日期
-   筛选 UI（接口已给）。
+   `GET /v1/history?from=&to=`（含首尾日期，YYYY-MM-DD）；前端第 71 轮已加历史弹层
+   日期范围 UI（`ctl.history.date.from/to/clear`，校验 YYYY-MM-DD）。
 2. **增量同步 / 冲突合并**：第 70 轮加 `updated_at` + `since` 查询；同一签名由服务端
    `unique=1` 原子替换并保留 favorite / 空 note 回退。尚无删除 tombstone 与真正的
    多端合并。
@@ -193,8 +201,8 @@ offset,pan_type})` / `load` / `remove` / `update_meta(id, HistoryMeta{title,note
 cd ~/jing/yinpanqimen
 cmake --build build -j 8
 export WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000
-./build/yinpanqimen --selftest --quit-after-ms 30000    # 期望 selftest PASS（72 行 ok / 27 诊断）
-python3 scripts/lap_smoke.py                            # 期望 64 项 PASS
+./build/yinpanqimen --selftest --quit-after-ms 30000    # 期望 selftest PASS（78 行 ok / 27 诊断）
+python3 scripts/lap_smoke.py                            # 期望 77 项 PASS
 ./build/yinpanqimen_probe golden                        # 18 cases × 3 档，0 诊断
 ./build/yinpanqimen_probe popups                        # 0 诊断
 ./build/yinpanqimen_probe terms                         # TermSource 键

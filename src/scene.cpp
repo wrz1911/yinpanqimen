@@ -1308,6 +1308,98 @@ Node make_drill_grid(const std::string &id, int columns,
     return grid;
 }
 
+// 命理「大运 · 流年」列式表格：列 = 小运 + 各步大运，列内挂流年（年 / 干支 /
+// 年龄 / 十神 / 神煞）；横向滚动（滚轮在表上走 mingli_table_scroll）。点大运列
+// 与流年节点复用 ctl.mingli.drill.pick.* 目标。
+void push_mingli_table(const ViewState &view, std::vector<Node> &content) {
+    const std::string id = "mingli.table";
+    content.push_back(make_text(id + ".title", "大运 · 流年", "ypq.label"));
+    const qimen::analysis::MingLiTable *table =
+        view.mingli_table ? &*view.mingli_table : nullptr;
+    if (table == nullptr || table->columns.empty()) {
+        content.push_back(
+            make_text(id + ".empty", "（后端未给出列式表）", "ypq.label"));
+        return;
+    }
+    Node scroller = make_node(id, Kind::scroll);
+    fill_width(scroller);
+    scroller.layout.height = SizeSpec::hug();
+    scroller.layout.scroll_axis = xun::ScrollAxis::horizontal;
+    scroller.layout.scroll_x = view.mingli_table_scroll;
+    gap_px(scroller, 8.0f);
+    for (const qimen::analysis::MingLiTableColumn &column : table->columns) {
+        const std::string cid = id + ".col." + std::to_string(column.column);
+        Node cell = make_node(cid, Kind::column);
+        cell.layout.width = SizeSpec::fixed(Length::px(86.0f));
+        cell.layout.height = SizeSpec::hug();
+        gap_px(cell, 3.0f);
+        Node head = make_text(
+            "ctl.mingli.drill.pick.dayun." + std::to_string(column.column),
+            column.column == 0 ? std::string("小运")
+                               : "第 " + std::to_string(column.column) +
+                                     " 步",
+            column.selected ? "ypq.value.accent" : "ypq.value");
+        single_line(head);
+        push(cell, std::move(head));
+        if (column.start_year > 0) {
+            std::string sub = std::to_string(column.start_year);
+            if (!column.gan_zhi.empty()) {
+                sub += " " + column.gan_zhi;
+            }
+            if (!column.ten_god.empty()) {
+                sub += " " + column.ten_god;
+            }
+            Node line = make_text(cid + ".sub", sub, "ypq.label");
+            single_line(line);
+            push(cell, std::move(line));
+        }
+        if (column.start_age > 0) {
+            Node ages = make_text(cid + ".ages",
+                                  std::to_string(column.start_age) + "–" +
+                                      std::to_string(column.end_age) + " 岁",
+                                  "ypq.label");
+            single_line(ages);
+            push(cell, std::move(ages));
+        }
+        for (const qimen::analysis::MingLiTableYear &year : column.years) {
+            Node row = make_text(
+                "ctl.mingli.drill.pick.year." +
+                    std::to_string(column.column) + "." +
+                    std::to_string(year.year),
+                std::to_string(year.year) + " " + year.gan_zhi,
+                year.selected ? "ypq.value.accent" : "ypq.value");
+            single_line(row);
+            push(cell, std::move(row));
+            std::string meta = std::to_string(year.age) + " 岁";
+            if (!year.ten_god.empty()) {
+                meta += " " + year.ten_god;
+            }
+            Node meta_node = make_text(
+                cid + ".year." + std::to_string(year.year) + ".meta", meta,
+                "ypq.label");
+            single_line(meta_node);
+            push(cell, std::move(meta_node));
+            if (!year.shen_sha.empty()) {
+                std::string names;
+                for (const auto &[name, nature] : year.shen_sha) {
+                    (void)nature;
+                    if (!names.empty()) {
+                        names += "、";
+                    }
+                    names += name;
+                }
+                Node sha = make_text(
+                    cid + ".year." + std::to_string(year.year) + ".sha",
+                    names, "ypq.label");
+                fill_width(sha);
+                push(cell, std::move(sha));
+            }
+        }
+        push(scroller, std::move(cell));
+    }
+    content.push_back(std::move(scroller));
+}
+
 void push_mingli_drill(const ViewState &view, std::vector<Node> &content) {
     const std::string id = "mingli.drill";
     const qimen::analysis::MingLiViewData *data =
@@ -1355,55 +1447,7 @@ void push_mingli_drill(const ViewState &view, std::vector<Node> &content) {
         content.push_back(std::move(note));
     }
 
-    // 大运：点选直跳（小运 + 各步）。
-    content.push_back(make_text(id + ".dayun.list.title", "大运", "ypq.label"));
-    std::vector<DrillCell> dayun_cells;
-    dayun_cells.push_back(
-        DrillCell{"小运", data->dayun.visual_yun == 0,
-                  "ctl.mingli.drill.pick.dayun.0"});
-    for (std::size_t at = 0; at < data->dayun.dayuns.size(); ++at) {
-        const qimen::DaYunItem &item = data->dayun.dayuns[at];
-        dayun_cells.push_back(DrillCell{
-            std::to_string(at + 1) + " " + std::to_string(item.start_year) +
-                " " + item.gan_zhi + " " + item.ten_god,
-            data->dayun.visual_yun == static_cast<int>(at + 1),
-            "ctl.mingli.drill.pick.dayun." + std::to_string(at + 1)});
-    }
-    if (!dayun_cells.empty()) {
-        content.push_back(make_drill_grid(id + ".dayuns", 2, dayun_cells));
-    }
-
-    content.push_back(make_text(id + ".years.title", "流年", "ypq.label"));
-    std::vector<DrillCell> year_cells;
-    const qimen::analysis::MingLiDayunYear *selected_year = nullptr;
-    for (const qimen::analysis::MingLiDayunYear &item : data->dayun.years) {
-        const bool selected = item.year == data->dayun.selected_year;
-        if (selected) {
-            selected_year = &item;
-        }
-        year_cells.push_back(DrillCell{
-            std::to_string(item.year) + " " + item.gan_zhi + " " +
-                std::to_string(item.age) + " 岁",
-            selected, "ctl.mingli.drill.pick.year." + std::to_string(item.year)});
-    }
-    if (!year_cells.empty()) {
-        content.push_back(make_drill_grid(id + ".years", 2, year_cells));
-    }
-    if (selected_year != nullptr && !selected_year->shen_sha.empty()) {
-        std::string shen_sha;
-        for (const auto &pair : selected_year->shen_sha) {
-            if (!shen_sha.empty()) {
-                shen_sha += " ";
-            }
-            shen_sha += pair.first + "：" + pair.second;
-        }
-        Node text = make_text(id + ".shensha",
-                              std::to_string(selected_year->year) + " 神煞 " +
-                                  shen_sha,
-                              "ypq.label");
-        fill_width(text);
-        content.push_back(std::move(text));
-    }
+    push_mingli_table(view, content);
 
     if (data->month) {
         content.push_back(make_text(id + ".month.title", "流月", "ypq.label"));
@@ -2732,6 +2776,41 @@ Node make_history_popup(const ViewState &view) {
     push(filter_row, std::move(filter_label));
     push(filter_row, make_chip(view, "ctl.history.filter", filter_text));
     push(card, std::move(filter_row));
+
+    // 日期范围（YYYY-MM-DD，含首尾；空 = 不限；点日期进入编辑，Enter / Esc）。
+    Node date_row = make_node("history.date.row", Kind::row);
+    fill_width(date_row);
+    date_row.layout.height = SizeSpec::hug();
+    date_row.layout.align_y = Align::center;
+    gap_px(date_row, 8.0f);
+    Node date_label = make_text("history.date.label", "日期", "ypq.label");
+    date_label.layout.width = SizeSpec::fixed(Length::px(34.0f));
+    push(date_row, std::move(date_label));
+    const auto date_chip = [&view](const std::string &focus,
+                                   const std::string &chip_id,
+                                   const std::string &value) {
+        const bool editing = view.text_focus == focus;
+        Node chip = make_chip(
+            view, chip_id,
+            editing
+                ? view.text_buffer + "▏"
+                : (value.empty() ? std::string("YYYY-MM-DD") : value));
+        if (editing) {
+            chip.style.border = ui::ThemeColor::accent;
+            chip.style.border_width = 1.5f;
+        }
+        return chip;
+    };
+    push(date_row, date_chip("history.date.from", "ctl.history.date.from",
+                             view.history_date_from));
+    push(date_row, make_text("history.date.sep", "~", "ypq.label"));
+    push(date_row, date_chip("history.date.to", "ctl.history.date.to",
+                             view.history_date_to));
+    if (!view.history_date_from.empty() || !view.history_date_to.empty()) {
+        push(date_row,
+             make_chip(view, "ctl.history.date.clear", "清除日期", 6.0f));
+    }
+    push(card, std::move(date_row));
 
     const std::string activity_text =
         history_activity_text(view.history_activity);

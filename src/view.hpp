@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include <qimen/analysis/mingli_table.h>
 #include <qimen/analysis/mingli_view.h>
 #include <qimen/engine/chart_data_factory.h>
 #include <qimen/engine/shanxiang.h>
@@ -151,6 +152,8 @@ struct ViewState {
 
     // 右栏滚动偏移（逻辑像素）。巽为风不接管滚动，偏移是显式输入。
     float side_scroll = 0.0f;
+    // 命理「大运 · 流年」列式表格的横向滚动偏移。
+    float mingli_table_scroll = 0.0f;
     // 右栏滚动的目标值；side_scroll 每帧向它逼近（滚轮不再一步到位）。
     float side_scroll_target = 0.0f;
 
@@ -160,9 +163,11 @@ struct ViewState {
     std::optional<DetailPopup> detail;
     // 历史弹层：非空时显示本地存盘列表（当前页）。
     std::optional<std::vector<HistoryEntry>> history;
-    // 历史弹层：搜索 / 盘型筛选 / 分页（limit = kHistoryPageSize）。
+    // 历史弹层：搜索 / 盘型筛选 / 日期范围（YYYY-MM-DD，空 = 不限）/ 分页。
     std::string history_query;
     std::optional<int> history_pan_filter; // qimen::PanType value；nullopt = 全部
+    std::string history_date_from;
+    std::string history_date_to;
     int history_page = 0;
     int history_total = 0;
     // 存盘对话框（标题 / 备注）与清空确认。
@@ -198,9 +203,10 @@ struct ViewState {
     // 心盘布盘草稿（非空时右栏显示编辑器）。
     std::optional<XinPanDraft> xinpan;
 
-    // 命理下钻：选择值与 MingLiSource 算好的视图（scene 只读）。
+    // 命理下钻：选择值与 MingLiSource 算好的视图 / 列式表格（scene 只读）。
     MingLiDrill mingli_drill;
     std::optional<qimen::analysis::MingLiViewData> mingli_drill_view;
+    std::optional<qimen::analysis::MingLiTable> mingli_table;
 
     // Mini 模式：按 mini_mode.hpp 的契约隐藏左栏与右栏。
     bool mini = false;

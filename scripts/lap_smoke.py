@@ -218,6 +218,12 @@ def main() -> int:
                                           "ctl.mingli.na_yin.",
                                           "ctl.mingli.shensha."))]) == 27)
             check("命理步进器齐全（15 个出生 + 4 个下钻组 + 8 个下钻按钮）与姓名按钮", ok)
+            # B3：命理「大运 · 流年」列式表（MingLiTable）——大运列与流年可点。
+            ok, n = lap.wait(
+                lambda n: "ctl.mingli.drill.pick.dayun.0" in n and
+                any(i.startswith("ctl.mingli.drill.pick.year.") for i in n))
+            check("命理列式表（大运列 + 流年）出现", ok)
+
             year_before = n.get("ctl.mingli.year", {}).get("name")
             check("act ctl.mingli.year.next", lap.act("ctl.mingli.year.next"))
             ok, n = lap.wait(lambda n: n.get("ctl.mingli.year", {}).get("name") != year_before)
@@ -282,6 +288,34 @@ def main() -> int:
             check("act ctl.settings.close", lap.act("ctl.settings.close"))
             ok, n = lap.wait(lambda n: "ctl.settings.close" not in n)
             check("关闭设置弹层", ok)
+
+            # C2：历史日期范围过滤（HistoryListQuery.from/to）。
+            check("act ctl.action.history", lap.act("ctl.action.history"))
+            ok, n = lap.wait(lambda n: "ctl.history.date.from" in n)
+            check("历史弹层含日期范围", ok)
+            check("act ctl.history.date.from", lap.act("ctl.history.date.from"))
+            ok, n = lap.wait(
+                lambda n: n.get("ctl.history.date.from", {}).get("name") == "▏")
+            check("日期进入编辑", ok)
+            check("注入日期", lap.inject({"type": "text", "text": "2026-12-21"}))
+            ok, n = lap.wait(
+                lambda n: n.get("ctl.history.date.from", {}).get("name") ==
+                "2026-12-21▏")
+            check("日期进入输入框", ok)
+            check("注入 Return", lap.inject({"type": "key", "phase": "press",
+                                             "key": "Return"}))
+            ok, n = lap.wait(
+                lambda n: n.get("ctl.history.date.from", {}).get("name") ==
+                "2026-12-21")
+            check("日期过滤提交", ok)
+            check("act ctl.history.date.clear", lap.act("ctl.history.date.clear"))
+            ok, n = lap.wait(
+                lambda n: n.get("ctl.history.date.from", {}).get("name") ==
+                "YYYY-MM-DD")
+            check("清除日期过滤", ok)
+            check("act ctl.history.close", lap.act("ctl.history.close"))
+            ok, n = lap.wait(lambda n: "ctl.history.close" not in n)
+            check("关闭历史弹层（日期）", ok)
 
             # Mini：左右栏从 World 消失 / 回来（窗口尺寸由应用自己改）。
             full_bounds = n.get("board.palace.5", {}).get("bounds")

@@ -355,3 +355,21 @@ C3 玄女文案、B3 后端 MingLiTable、D 组 libliui 4 项。
 
 - `updated_at` + `since` 增量查询；服务端唯一签名 upsert；HTTP outbox；本地写锁。
 - 仍缺删除 tombstone、后台定时重试、读取离线缓存回退、TLS 证书自动握手测试。
+
+## 14. 第 71 轮：前端接后端第 68–70 轮
+
+- **B3**：`MingLiSource::table` → `ViewState.mingli_table` → 命理页签「大运 · 流年」列式表
+  （小运 + 各步大运列，列内流年 / 年龄 / 十神 / 神煞；横向滚动；点大运列 / 流年复用
+  `ctl.mingli.drill.pick.*`）；旧大运 / 流年网格被替换，流月 / 流日 / 流时保留。
+- **C2 日期范围**：历史弹层 `ctl.history.date.from/to` 编辑 + `ctl.history.date.clear`，
+  `HistoryListQuery.from/to`（本地 + HTTP）；校验 YYYY-MM-DD。
+- **C1 / C3**：后端已接单实例（`instance.sock` + `request_activation()`）与 Qt 帮助文案，
+  前端无需改动。
+
+验证：selftest 78 行 ok（27 项诊断）；lap_smoke 77 项；probe golden 18 cases × 3 档
+0 诊断；12 个 smoke（含 offline_outbox、single_instance）通过。
+
+剩余：C2 删除 tombstone / outbox 后台定时重试 / 读取离线回退 / TLS 自动握手测试；
+C1 第二实例参数转发与真实合成器手测；D 组 libliui 4 项；`Layout::shrink_text`；
+Mini 右键入口与真实合成器手测。
+

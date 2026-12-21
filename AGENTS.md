@@ -24,7 +24,7 @@
 | 时间口径 | 不做真太阳时 / 时区换算；直接用输入的时辰 / 本地时间 |
 | 多用户 | **不做**——这是单用户排盘程序；历史服务的多用户隔离 / 多租户不列入待办 |
 | B 组视觉/行为（20:20 决定） | B1 图标对齐 Qt；B2 页签 + 折叠按 Qt 类似、我们的实现；B3 命理列式表格交后端模块；B4 配色按 Qt 口径；B5 时间改下拉；B6 主题选项保留我们的 |
-| 交接 | 前端功能到第 19 轮；第 21–66 轮（libliui 采用、后端 MVP、前端 UI 与收尾）逐轮记录见 [`docs/DEVLOG.md`](docs/DEVLOG.md) / [`docs/HANDOVER.md`](docs/HANDOVER.md) 与 [`docs/history/`](docs/history/README.md)；当前后端待办与坑见 HANDOVER，给后端的独立交接书见 [`docs/BACKEND-HANDOFF.md`](docs/BACKEND-HANDOFF.md)（第 67 轮，含 B3 列式表格 / C1 单实例 / C2 历史服务 / C3 文案） |
+| 交接 | 前端功能到第 19 轮；第 21–71 轮（libliui 采用、后端 MVP、前端 UI 与收尾）逐轮记录见 [`docs/DEVLOG.md`](docs/DEVLOG.md) / [`docs/HANDOVER.md`](docs/HANDOVER.md) 与 [`docs/history/`](docs/history/README.md)；当前后端待办与坑见 HANDOVER，给后端的独立交接书见 [`docs/BACKEND-HANDOFF.md`](docs/BACKEND-HANDOFF.md)（第 67 轮，含 B3 列式表格 / C1 单实例 / C2 历史服务 / C3 文案） |
 
 ## 环境与构建
 
@@ -200,6 +200,21 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 - 仍未做：删除 tombstone/真正增量合并、outbox 后台定时重试与读取离线回退、单实例
   参数转发、TLS 自动握手测试。
 
+## 第 71 轮（接后端第 68–70 轮）
+
+- B3 前端接列式表：`ViewState.mingli_table`（`MingLiSource::table`，rebuild 里随下钻
+  查询一起算；selftest/golden 探针也要给 `MingLiTable`）；`push_mingli_table` 列式渲染，
+  每列 86px 宽、`Kind::scroll` horizontal、`view.mingli_table_scroll`（滚轮在表上横向滚，
+  换盘 / 切盘型 / 恢复快照归零）；点大运列 / 流年复用 `ctl.mingli.drill.pick.*`，
+  **流年 id 带列号** `pick.year.<列>.<年>`（同一流年可能落在小运与大运两列 → 否则
+  duplicate node id）；pick 解析同时把 `drill.dayun` 定位到该列。旧大运 / 流年网格删除，
+  流月 / 流日 / 流时与步进器保留。
+- C2 日期范围 UI：`history.date.row` + `ctl.history.date.from/to`（text_focus 编辑）、
+  `ctl.history.date.clear`；`HistoryListQuery.from/to`；Enter 校验 YYYY-MM-DD，失败提示
+  不改值；Esc 取消；重开 / 关闭 / apply_snapshot 清空。
+- C1 单实例 / C3 文案后端已就绪，前端未改（single_instance_smoke / offline_outbox_smoke 过）。
+- 验证：selftest 78 行（27 诊断）；lap_smoke 77 项；probe golden 18 cases；12 个 smoke 过。
+
 ## 本项目踩过的坑
 
 1. ~~**`board.marks` 挡住命中**~~（已修，B-703）：盘外暗干 / 驿马 leaf 覆盖整个
@@ -238,8 +253,8 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 逐轮遇到的问题（现象 / 复现 / 定位 / 建议 / 本项目处理）见
 [`docs/USAGE-NOTES.md`](docs/USAGE-NOTES.md)。后端从
 [`docs/HANDOVER.md`](docs/HANDOVER.md) 接手。验证与复现工具：
-`./build/yinpanqimen --selftest`（72 行 ok，含 27 项场景诊断）、`python3 scripts/lap_smoke.py`
-（64 项 LAP 断言）、`python3 scripts/persistence_smoke.py`、
+`./build/yinpanqimen --selftest`（78 行 ok，含 27 项场景诊断）、`python3 scripts/lap_smoke.py`
+（77 项 LAP 断言）、`python3 scripts/persistence_smoke.py`、
 `python3 scripts/font_history_smoke.py`、`python3 scripts/remote_history_smoke.py`、
 `python3 scripts/async_history_smoke.py`、`python3 scripts/settings_smoke.py`、
 `python3 scripts/last_state_smoke.py`、`python3 scripts/auth_history_smoke.py`、`python3 scripts/xinpan_persist_smoke.py`、`python3 scripts/single_instance_smoke.py`、`python3 scripts/offline_outbox_smoke.py`、
