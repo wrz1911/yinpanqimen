@@ -186,8 +186,8 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 | 盘型交叉淡化 | 旧盘副本 `board.prev.*` 不参与命中与 World（`interactive_id` 返回空）；截图 / 自测不触发 | [第 44 轮](history/HANDOVER-ROUNDS-44-59.md) |
 | 缩略图尺寸 | 移星换斗 / 山向副盘用 `Fill + aspect = 1`（以前固定 56px，小窗口溢出） | [第 44 轮](history/HANDOVER-ROUNDS-44-59.md) |
 | ui 控件 | 工具栏功能按钮都是 `Kind::ui` chip（UiRegistry 回调在 `leaves.cpp`，id 不变） | [第 44 轮](history/HANDOVER-ROUNDS-44-59.md) |
-| 紧凑布局的高度 | `compact()` = 宽 < 1180 **或高 < 740**；Mini 默认 1200×680 靠高度走紧凑，否则盘面三行溢出 | [第 58 轮](history/HANDOVER-ROUNDS-44-59.md) |
-| Mini 的窗口 | 进入 Mini 缩到 1200×680、退出恢复（截图 / 自测不动窗口）；紧凑宽度下不显示工具栏按钮，靠双击中宫 | [第 58 轮](history/HANDOVER-ROUNDS-44-59.md) |
+| 紧凑布局的高度 | `compact()` = 宽 < 1180 **或高 < 740**；Mini 默认 680×680，普通启动默认进入 Mini 时盘 | [第 58 轮](history/HANDOVER-ROUNDS-44-59.md) |
+| Mini 的窗口 | 普通启动默认 Mini 680×680、时盘；进入 Mini 缩到 680×680、退出恢复完整窗口（截图 / 自测不动窗口） | [第 58 轮](history/HANDOVER-ROUNDS-44-59.md) |
 | 流日重号 | 第 61 轮起按 `MingLiDayView::selected_day_index` 消歧，前端节点用完整索引；旧“只第一次可点”的规避已移除 | [第 61 轮](history/HANDOVER-ROUNDS-60-77.md) |
 | golden 更新 | `yinpanqimen_probe golden` 比 `tests/golden/layout.json`；有意改结构后 `--write` 更新，探针主题要带 `brand` 自定义色 | [第 59 轮](history/HANDOVER-ROUNDS-44-59.md) |
 | 巽为风边界 | 22 个语义色（可覆盖）、9 个 TextRole、字体族限于五族 + alternate 两角色；`custom` 节点两个轴都要显式尺寸；`row` 的 Fill 是"剩余空间"不是铺满 | AGENTS.md |

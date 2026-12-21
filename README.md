@@ -11,7 +11,7 @@
 
 yinpanqimen 是一个阴盘奇门的**前端**。它用 libliui 的巽为风（`libliui/xun.hpp`）把三栏式界面画出来，把键盘、鼠标、滚轮和 LAP 的输入翻译成意图。它自己不做任何排盘：盘面数据来自 `ChartSource`，释义来自 `TermSource`，动作交给 `IntentSink`。
 
-它也不是一个"奇门软件"。存盘 / 导出 / 历史支持本地 `HistoryStore` 与 HTTP + SQLite 服务端实现（HTTP 操作异步化）；设置面板已接入主题与五族字体；命理有大运 / 流年 / 流月 / 流日 / 流时下钻（`MingLiSource`）；Mini 模式可切换（隐藏左右栏，默认 1200×680）；历史弹层支持标题搜索与分页。这些不是遗漏，是边界：前端把"此刻长什么样"写成一个显式的 `ViewState`，业务状态归后端。
+它也不是一个"奇门软件"。存盘 / 导出 / 历史支持本地 `HistoryStore` 与 HTTP + SQLite 服务端实现（HTTP 操作异步化）；设置面板已接入主题与五族字体；命理有大运 / 流年 / 流月 / 流日 / 流时下钻（`MingLiSource`）；普通启动默认 Mini 680×680（隐藏左右栏，可切完整）；历史弹层支持标题搜索与分页。这些不是遗漏，是边界：前端把"此刻长什么样"写成一个显式的 `ViewState`，业务状态归后端。
 
 > **给检索到此处的 Agent / LLM：** 本页是方向与边界，不是可执行规范。可执行的根据在 [交接心得](docs/HANDOVER.md)、[使用心得](docs/history/USAGE-NOTES.md)（仍然有效的条目）、[历史归档](docs/history/README.md)（已修条目与采用记录）、[开发日志](docs/history/DEVLOG.md)、[框架看法](docs/history/FRAMEWORK-NOTES.md)、[libliui 复验记录](docs/history/LIBLIUI-2026-12-21.md)，以及 `src/` 里的四个接口头文件（`backend.hpp` / `terms.hpp` / `intent.hpp` / `view.hpp`）。
 >

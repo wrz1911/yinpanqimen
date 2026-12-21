@@ -271,7 +271,7 @@ struct ViewState {
         return csd && !maximized && !tiled && !fullscreen;
     }
 
-    // 紧凑布局：窄于 1180 或矮于 740（Mini 的 1200×680 也走紧凑）。
+    // 紧凑布局：窄于 1180 或矮于 740（Mini 的 680×680 也走紧凑）。
     [[nodiscard]] bool compact() const {
         return viewport_width < 1180.0f || viewport_height < 740.0f;
     }

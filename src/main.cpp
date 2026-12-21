@@ -690,6 +690,18 @@ int main(int argc, char **argv) {
             options.height = static_cast<float>(saved->height);
         }
     }
+    const std::pair<float, float> startup_full_size{options.width,
+                                                    options.height};
+    // 普通用户启动默认进入最常用的 Mini 时盘；自动化 / 截图 / 显式 --size
+    // 保持原完整窗口，便于探针与回归。
+    const bool start_in_mini =
+        options.screenshot.empty() && !options.selftest &&
+        !options.explicit_size && options.agency.empty();
+    if (start_in_mini) {
+        const MiniModeContract contract = mini_mode_contract(true);
+        options.width = contract.width;
+        options.height = contract.height;
+    }
     const auto valid_snapshot = [](const ViewSnapshot &snapshot) {
         return snapshot_fields_valid(snapshot);
     };
@@ -914,6 +926,14 @@ int main(int argc, char **argv) {
         view.theme_name = options.theme_name;
         view.ring_mode = options.ring_mode;
     }
+    // 普通启动的默认盘型是时盘；显式 --pan 不会进入这个分支。
+    const bool reset_startup_pan = start_in_mini && startup_snapshot.has_value();
+    if (reset_startup_pan) {
+        view.request.pan_type = qimen::PanType::Shi;
+    }
+    view.mini = start_in_mini;
+    view.viewport_width = options.width;
+    view.viewport_height = options.height;
     view.sheet_inset = options.sheet ? 14.0f : 0.0f;
     view.csd = options.csd;
 
@@ -1120,6 +1140,9 @@ int main(int argc, char **argv) {
     };
     if (startup_snapshot) {
         pending_xinpan = startup_snapshot->xinpan;
+    }
+    if (reset_startup_pan) {
+        pending_xinpan.reset();
     }
     rebuild();
     if (!chart) {
@@ -3652,6 +3675,12 @@ int main(int argc, char **argv) {
     xun::Viewport last_viewport{1440.0f, 900.0f};
     std::pair<std::uint32_t, std::uint32_t> pre_mini_size{0, 0};
     std::pair<std::uint32_t, std::uint32_t> normal_window_size{0, 0};
+    if (start_in_mini) {
+        pre_mini_size = {
+            static_cast<std::uint32_t>(startup_full_size.first),
+            static_cast<std::uint32_t>(startup_full_size.second)};
+        normal_window_size = pre_mini_size;
+    }
 
 
     // action / command 之后立即把新状态投影进 World，不等下一帧——
@@ -5252,7 +5281,14 @@ int main(int argc, char **argv) {
         }
     };
     // 盘面符号字号固定，窗口太矮时宫内文字会溢出；给一个下限。
-    (void)window->set_min_size(1024, 680);
+    if (view.mini) {
+        const MiniModeContract contract = mini_mode_contract(true);
+        (void)window->set_min_size(
+            static_cast<std::uint32_t>(contract.min_width),
+            static_cast<std::uint32_t>(contract.min_height));
+    } else {
+        (void)window->set_min_size(1024, 680);
+    }
     window_control = [&](const std::string &action, float x, float y) {
         if (action == "win.min") {
             (void)window->minimize();

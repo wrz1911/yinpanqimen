@@ -341,7 +341,7 @@ TextRole / 交互 id）→ `dispatch_target()` 解析链接 → probe / selftest
   结构化排版。
 - **`src/instance.hpp`**：`InstanceService`（`state_dir/instance.sock`、activate、
   `XDG_ACTIVATION_TOKEN` 转发、`window->request_activation(token)`）。
-- **`src/mini_mode.hpp`**：Mini 契约（窗口尺寸 1200×680 等）。
+- **`src/mini_mode.hpp`**：Mini 契约（窗口尺寸 680×680；普通启动默认进入 Mini）。
 - **`src/intent.hpp`**：19 种 `Intent::Kind`，每种的 `target` / `value` 含义在头文件
   注释里。
 

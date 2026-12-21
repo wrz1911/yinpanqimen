@@ -637,7 +637,7 @@ Node palace_line(const std::string &id, std::optional<Node> left,
         if (wide_sides) {
             // Mini 隐藏人/地八神后中槽为空；左右槽加宽给两字天/地盘干与
             // 星/门，保证窗口最小时干字不小于其余符号。
-            cell.layout.width = SizeSpec::fill(suffix[1] == 'm' ? 1.0f : 4.0f);
+            cell.layout.width = SizeSpec::fill(suffix[1] == 'm' ? 1.0f : 7.0f);
         }
         if (content) {
             push(cell, std::move(*content));
@@ -1229,7 +1229,7 @@ Node make_toolbar(const ViewState &view, const qimen::ChartData &chart) {
     }
     // Mini / 完整：切换左右栏可见性（双击中宫也可以）。紧凑布局是减法：
     // 非 Mini 时只在非紧凑宽屏显示；Mini 时宽度 >= 1180 仍给一个「完整」出口
-    //（Mini 默认尺寸 1200×680 走高度紧凑，按钮保留；1024 宽则只靠双击退出）。
+    //（Mini 680 下隐藏，靠双击中宫退出）。
     if ((view.mini && view.viewport_width >= 1180.0f) ||
         (!view.mini && !view.compact())) {
         push(row, ui_chip("ctl.mini", view.mini ? "完整" : "Mini"));

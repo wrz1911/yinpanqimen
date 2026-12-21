@@ -24,7 +24,7 @@ struct MiniModeContract {
     bool show_nav = false;
     bool show_side = false;
 
-    // 目标内容尺寸（逻辑像素）。Mini 下四柱与顶部信息可缩，节气行隐藏；
+    // 目标内容尺寸（逻辑像素）。Mini 下四柱与顶部信息可缩，节气行换行显示；
     // 680x680 是紧凑窗口下盘面与单按钮工具列都能放下的尺寸。
     float width = 680.0f;
     float height = 680.0f;
@@ -33,7 +33,7 @@ struct MiniModeContract {
 
     // 交互：双击中宫切换；右键菜单/命令接口也可以触发。
     bool double_click_center_toggles = true;
-    // Mini 是窗口/会话状态，默认不写入 last.json；需要时由前端显式加入快照。
+    // Mini 是窗口/会话状态，默认不写入 last.json；普通启动默认进入 Mini。
     bool persist_in_last_state = false;
 };
 
