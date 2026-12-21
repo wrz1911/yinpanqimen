@@ -570,6 +570,51 @@
 - **顺带**：CSD 下公开 API 没有移动 / 缩放 / 最小化 / 最大化入口（只有
   `set_fullscreen`），自绘标题栏只能做关闭按钮；窗口移动要靠合成器快捷键。
 
+### L-08 补充：lyren 的做法（调研，未改代码）
+
+`~/Src/lyren`（libliui 的前身）已经完整实现了"圆角窗口 + 外框阴影"。它的窗口层
+`src/wl/window.{cpp,hpp}` 与 libliui 的 `src/core/detail/wl/window.*` 是同一份代码
+（`set_shadow` / `update_margin` / `set_window_geometry` / `set_input_region` 逐行
+一致），差别只在**应用层与帧清屏**。
+
+**lyren 怎么做的**（行号指 lyren 仓库）
+
+| 环节 | 做法 | 位置 |
+|---|---|---|
+| 边距 | `shadow_margin = 28, resize_border = 8`；CSD 下 `set_shadow(margin, resize_border)`；最大化 / 平铺 / 全屏时边距自动为 0 | `src/app/app.cpp:27,543`；`src/wl/window.cpp:212-216` |
+| 画布原点 | `p.begin(scale, m, m)`——之后所有绘制都用内容坐标，原点偏移 margin | `src/app/app.cpp:963`；`src/ui/painter.cpp:41-52` |
+| 圆角与阴影 | `floating = client_side() && m > 0`；`radius = floating ? frame_theme_.radius_window(shell_gap) : 0`；先 `p.shadow({0,0,w,h}, radius, 22, frame_theme_.shadow, true)`（`cutout=true`：只画盒外，盒内不栅格化），再 `p.rect({0,0,w,h}, bg, radius, surface_edge(1.1f), 1)` | `src/app/app.cpp:967-972`；`src/ui/painter.cpp:177-222` |
+| 圆角取值 | `radius_window(gap) = radius > 0 ? radius_sheet() + gap : 0`，`shell_gap = 8` | `src/ui/theme.hpp:149-151`；`src/app/view/draw.hpp:30` |
+| **透明输出** | `renderer_.draw(target, prims, {}, prepare)`——**清屏值是全透明 `{}`**，图元直接画进 swapchain 图像（单通道），swapchain 用 `VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR` | `src/app/app.cpp:884`；`src/gfx/renderer.cpp:459-500,319-320` |
+| 标题栏 | 自绘：最小化 / 最大化 / 关闭三个按钮；标题栏空白处左键拖动 `move()`、双击 `toggle_maximize()`、右键 `show_menu(x+m, y+m)`；`activated()` 驱动按钮明暗动画 | `src/app/app.cpp:998-1066` |
+| 窗口控制接口 | `wl::Window` 提供 `move()` / `minimize()` / `toggle_maximize()` / `show_menu()` / `client_side()` / `maximized()` / `activated()` | `src/wl/window.hpp:53-82` |
+
+**libliui 差在哪**（已验证）
+
+1. **帧清屏是不透明黑**：`src/core/window.cpp:854`
+   `const std::array<float, 4> clear{0.0f, 0.0f, 0.0f, 1.0f};` —— lyren 传的是
+   `{}`。这一行就是"边距区为什么是黑的"的直接原因。
+2. **窗口控制接口没有公开**：libliui 内部 `src/core/detail/wl/window.hpp:112-182`
+   有 `move()` / `minimize()` / `toggle_maximize()` / `show_menu()` /
+   `client_side()` / `maximized()` / `activated()`（与 lyren 同名同义），但公开
+   C API（`include/libliui/core/window.h`）只暴露 `set_title` / `set_app_id` /
+   `set_min_size` / `set_fullscreen` / `set_decoration_mode` / `set_shadow`。
+
+**读码结论（未运行验证，因为清屏常量挡着）**：libliui 的两段式呈现本身是
+alpha 安全的——
+
+- 第一段把图元画进线性工作帧（`record_pass`，用同一个 `clear`）；
+- 第二段用 `Kind::present` 图元把工作帧合成到 swapchain（`draw_pass`，同一个
+  `clear`）：`shaders/ui.frag:634-635` 是 `o = texture(...); o = encode_output(o);`，
+  `encode_output`（`shaders/ui.frag:193-228`）返回 `vec4(result * a, a)`，alpha
+  原样保留；混合状态对颜色与 alpha 都是 `ONE / ONE_MINUS_SRC_ALPHA`
+  （`src/core/detail/gfx/renderer.cpp:555-562`），即预乘 over。
+
+所以把清屏改成透明（或做成 `Window::Options::transparent` /
+`libliui_core_window_set_transparent`）之后，**现有的 present 通道不需要再改**；
+应用侧照 lyren 的四步走：边距 → 原点偏移 → `shadow(cutout)` + 圆角 `rect` →
+自绘标题栏。帧捕获读的是 swapchain 图像，alpha 也会跟着保留。
+
 ### P-48 近似方案：窗口内"衬页"（已实现，`--sheet`）
 
 - 在窗口内容里画一张内缩的圆角衬页（内缩 14px、圆角 14、投影），四周是略深的
@@ -586,4 +631,5 @@
   宽度差 2px（9 条）。先后收紧宫内上下 padding（不够）、信息区 / 盘型条上下
   padding 各 4px、宫内左右 padding 各 4px，才归零。这类"每加一层就重配预算"的
   老问题在衬页模式又出现一次。
+
 
