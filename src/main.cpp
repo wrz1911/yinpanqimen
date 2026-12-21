@@ -898,7 +898,9 @@ int main(int argc, char **argv) {
                                 startup_snapshot->show_earth_deity;
         view.show_human_deity = startup_snapshot->deity_defaults_v2 &&
                                 startup_snapshot->show_human_deity;
-        view.selected_palace = startup_snapshot->selected_palace;
+        view.selected_palace = startup_snapshot->selected_palace == 5
+                                   ? 0
+                                   : startup_snapshot->selected_palace;
         view.side_scroll = startup_snapshot->side_scroll;
         view.side_scroll_target = startup_snapshot->side_scroll;
         view.dark = startup_snapshot->dark;
@@ -994,7 +996,6 @@ int main(int argc, char **argv) {
     // 截图 / 自测不做过渡：弹簧直接到位。
     const bool animate = options.screenshot.empty() && !options.selftest;
     std::set<std::string> anim_ids;
-    int last_selected_palace = view.selected_palace;
     const auto nav_id = [](qimen::PanType pan) {
         return "nav.pan." + std::string(qimen::pan_type_save_mode(pan));
     };
@@ -1394,7 +1395,8 @@ int main(int argc, char **argv) {
                                 snapshot.show_earth_deity;
         view.show_human_deity = snapshot.deity_defaults_v2 &&
                                 snapshot.show_human_deity;
-        view.selected_palace = snapshot.selected_palace;
+        view.selected_palace =
+            snapshot.selected_palace == 5 ? 0 : snapshot.selected_palace;
         view.side_scroll = snapshot.side_scroll;
         view.side_scroll_target = snapshot.side_scroll;
         view.side_tab.clear();
@@ -2382,6 +2384,10 @@ int main(int argc, char **argv) {
             rebuild();
             break;
         case Intent::Kind::select_palace:
+            // 中宫只用于双击切换 Mini，不进入选中态/三宫关系。
+            if (intent.value == 5) {
+                break;
+            }
             view.selected_palace =
                 view.selected_palace == intent.value ? 0 : intent.value;
             view.xinpan.reset();
@@ -3785,18 +3791,16 @@ int main(int argc, char **argv) {
             }
         }
         // 节点反馈（悬停 / 按下 / 选中）与弹层进出场。
-        if (!view.hovered_id.empty()) {
+        // 九宫格 hover / 按下 / 选中都不走弹簧动画；只对其它控件保留反馈动画。
+        const auto animated_node = [](const std::string &id) {
+            return !id.starts_with("board.palace.");
+        };
+        if (!view.hovered_id.empty() && animated_node(view.hovered_id)) {
             anim_ids.insert(view.hovered_id);
         }
-        if (!view.pressed_id.empty()) {
+        if (!view.pressed_id.empty() && animated_node(view.pressed_id)) {
             anim_ids.insert(view.pressed_id);
         }
-        for (const int palace : {view.selected_palace, last_selected_palace}) {
-            if (palace != 0) {
-                anim_ids.insert("board.palace." + std::to_string(palace));
-            }
-        }
-        last_selected_palace = view.selected_palace;
         for (auto it = anim_ids.begin(); it != anim_ids.end();) {
             NodeAnim &anim = view.anims[*it];
             const double hover_target = *it == view.hovered_id ? 1.0 : 0.0;
@@ -4219,6 +4223,19 @@ int main(int argc, char **argv) {
                             std::abs(inner_bottom - row3_bottom) < 1.0f,
                             "地盘干 / 八门贴宫底");
                     }
+                    selftest.expect(
+                        xun::find_node(plan->root, "board.grid.frame") !=
+                            nullptr,
+                        "九宫格外框存在");
+                    selftest.expect(
+                        xun::find_node(plan->root,
+                                       "board.palace.4.fx.hover") == nullptr,
+                        "九宫格无悬停动画层");
+                    sink(Intent{.kind = Intent::Kind::select_palace,
+                                .target = "board.palace.5",
+                                .value = 5});
+                    selftest.expect(view.selected_palace != 5,
+                                    "中宫不可进入选中态");
                 }
                 click("nav.pan.ke");
                 break;

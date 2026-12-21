@@ -145,10 +145,6 @@ float press_of(const ViewState &view, const std::string &id) {
     return spring_of(view, id, &NodeAnim::press);
 }
 
-float select_of(const ViewState &view, const std::string &id) {
-    return spring_of(view, id, &NodeAnim::select);
-}
-
 Node fx_layer(const std::string &id, const char *suffix, float radius) {
     Node layer = make_leaf(id + suffix, "ypq.fx");
     fill_size(layer);
@@ -671,14 +667,13 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
         border.style.border_width = 1.5f;
         push(cell, std::move(border));
     }
-    push(cell, fx_hover(view, id, 0.0f, ui::ThemeColor::elevated));
     {
+        // 九宫 hover 无动画；只有左键选中后立即出现三宫关系与选中框。
         Node selected = fx_layer(id, ".fx.sel", 0.0f);
         selected.style.border = ui::ThemeColor::accent;
         selected.style.custom_border = "brand";
         selected.style.border_width = 2.0f;
-        selected.style.opacity = select_of(view, id);
-        selected.style.opacity_channel = id + ".fx.sel";
+        selected.style.opacity = view.selected_palace == number ? 1.0f : 0.0f;
         push(cell, std::move(selected));
     }
 
@@ -1330,6 +1325,18 @@ Node make_center(const ViewState &view, const qimen::ChartData &chart) {
         // 盘外暗干 / 驿马是绘制层，不参与命中；点击应落到宫内符号或宫位。
         marks.hit_transparent = true;
         push(board, std::move(marks));
+    }
+    {
+        Node frame = make_leaf("board.grid.frame", "ypq.board.frame");
+        if (view.mini) {
+            frame.layout.width = SizeSpec::hug();
+            frame.layout.height = SizeSpec::fill();
+            frame.layout.aspect = 1.0f;
+        } else {
+            fill_size(frame);
+        }
+        frame.hit_transparent = true;
+        push(board, std::move(frame));
     }
 
     // 盘面淡入遮罩：盘型 / 时间 / 局数变化后从 1 淡到 0。

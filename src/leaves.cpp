@@ -473,6 +473,39 @@ std::optional<core::Color> hidden_stem_color(const ui::Theme &theme,
     return std::nullopt;
 }
 
+libliui_result draw_board_frame(libliui_core_canvas *canvas,
+                                const xun::SolvedNode &node,
+                                const ui::Theme &theme,
+                                const qimen::ChartData &chart,
+                                const ViewState &view) {
+    const bool has_ring =
+        !view.mini &&
+        (chart.chuan_ren.has_value() || view.ring_mode != RingMode::none);
+    const float band =
+        view.mini ? palette::kBoardBand
+        : view.compact() ? 0.0f
+                         : palette::kBoardBand +
+                               (has_ring ? palette::kBoardRing : 0.0f);
+    const float width = node.box.width - band * 2.0f;
+    const float height = node.box.height - band * 2.0f;
+    if (width <= 0.0f || height <= 0.0f) {
+        return LIBLIUI_RESULT_OK;
+    }
+    const auto line = theme.color(ui::ThemeColor::line);
+    const auto dim = theme.color(ui::ThemeColor::text_dim);
+    if (!line || !dim) {
+        return LIBLIUI_RESULT_INTERNAL;
+    }
+    const core::Color color{
+        line->r + (dim->r - line->r) * 0.35f,
+        line->g + (dim->g - line->g) * 0.35f,
+        line->b + (dim->b - line->b) * 0.35f, line->a};
+    return libliui_core_canvas_stroke_rect(
+        canvas,
+        libliui_rect{node.box.x + band, node.box.y + band, width, height},
+        to_c(color), 0.0f, 2.0f);
+}
+
 libliui_result draw_board_marks(libliui_core_canvas *canvas,
                                 const xun::SolvedNode &node,
                                 const ui::Theme &theme,
@@ -1167,6 +1200,12 @@ void register_leaves(xun::DrawResources &resources, const ui::Theme &theme,
         [&theme, &chart, &view](libliui_core_canvas *canvas,
                                 const xun::SolvedNode &node) -> libliui_result {
             return draw_board_marks(canvas, node, theme, chart, view);
+        });
+    (void)resources.leaves.add(
+        "ypq.board.frame",
+        [&theme, &chart, &view](libliui_core_canvas *canvas,
+                                const xun::SolvedNode &node) -> libliui_result {
+            return draw_board_frame(canvas, node, theme, chart, view);
         });
 }
 
