@@ -1412,15 +1412,23 @@ void push_mingli_drill(const ViewState &view, std::vector<Node> &content) {
             const std::string month =
                 (item.solar_m < 10 ? "0" : "") +
                 std::to_string(item.solar_m);
+            std::string label = month + " " + item.gz;
+            if (!item.jie.empty()) {
+                label += " " + item.jie;
+                if (item.jie_m > 0 && item.jie_d > 0) {
+                    label += " " + std::to_string(item.jie_m) + "/" +
+                             std::to_string(item.jie_d);
+                }
+            }
             month_cells.push_back(DrillCell{
-                month + " " + item.gz,
+                label,
                 item.solar_m == data->month->selected_month &&
                     data->month->selected_month > 0,
                 "ctl.mingli.drill.pick.month." + std::to_string(item.solar_m)});
         }
         if (!month_cells.empty()) {
             content.push_back(
-                make_drill_grid(id + ".months", 3, month_cells));
+                make_drill_grid(id + ".months", 2, month_cells));
         }
     }
     if (data->day) {
@@ -1667,49 +1675,76 @@ Node make_pan_card(const ViewState &view, const qimen::ChartData &chart) {
             content.push_back(info_row(id + ".gender", "性别", ming.gender));
             content.push_back(info_row(id + ".zodiac", "生肖", ming.zodiac));
 
-            // 四柱表：行 = 年/月/日/时，列 = 十神 / 藏干 / 纳音 / 地势 / 自坐 / 空亡。
+            // 四柱：每柱标题行（柱 + 十神 chip + 纳音 chip）、明细文本、神煞 chips
+            // （十神 / 纳音 / 神煞点开术语弹层）。
             static constexpr std::array<const char *, 4> pillar_names{
                 "年", "月", "日", "时"};
-            Node table = make_node(id + ".pillars", Kind::grid);
-            fill_width(table);
-            table.layout.height = SizeSpec::hug();
-            table.layout.columns = 2;
-            gap_px(table, 4.0f);
+            Node pillars = make_node(id + ".pillars", Kind::column);
+            fill_width(pillars);
+            pillars.layout.height = SizeSpec::hug();
+            gap_px(pillars, 8.0f);
             for (std::size_t at = 0; at < pillar_names.size(); ++at) {
-                Node label = make_text(id + ".pillar." + std::to_string(at),
-                                       std::string(pillar_names[at]) + " " +
-                                           (at < chart.pillars.size()
-                                                ? chart.pillars[at]
-                                                : std::string()),
-                                       "ypq.value");
-                single_line(label);
-                push(table, std::move(label));
-                std::string detail_text = join(
-                    {ming.ten_gods[at], ming.hidden_stems[at],
-                     ming.na_yin[at], ming.stage[at], ming.self_sit[at],
-                     ming.kong[at]},
-                    " ");
-                if (!ming.pillar_shen_sha[at].empty()) {
-                    std::string shensha;
-                    for (const auto &[name, nature] :
-                         ming.pillar_shen_sha[at]) {
-                        if (!shensha.empty()) {
-                            shensha += "、";
-                        }
-                        shensha += name;
-                        if (!nature.empty()) {
-                            shensha += "(" + nature + ")";
-                        }
-                    }
-                    detail_text += " 神煞 " + shensha;
+                const std::string pid = id + ".pillar." + std::to_string(at);
+                Node block = make_node(pid, Kind::column);
+                fill_width(block);
+                block.layout.height = SizeSpec::hug();
+                gap_px(block, 3.0f);
+                Node head = make_node(pid + ".head", Kind::row);
+                fill_width(head);
+                head.layout.height = SizeSpec::hug();
+                head.layout.align_y = Align::center;
+                gap_px(head, 6.0f);
+                Node label = make_text(
+                    pid + ".name",
+                    std::string(pillar_names[at]) + " " +
+                        (at < chart.pillars.size() ? chart.pillars[at]
+                                                   : std::string()),
+                    "ypq.value");
+                push(head, std::move(label));
+                if (!ming.ten_gods[at].empty()) {
+                    push(head, make_chip(view,
+                                         "ctl.mingli.shi_shen." +
+                                             std::to_string(at),
+                                         ming.ten_gods[at], 5.0f));
                 }
-                Node detail = make_text(
-                    id + ".pillar." + std::to_string(at) + ".detail",
-                    detail_text, "ypq.label");
-                // 详情列很长，允许折行（右栏可滚动）。
-                push(table, std::move(detail));
+                if (!ming.na_yin[at].empty()) {
+                    push(head, make_chip(view,
+                                         "ctl.mingli.na_yin." +
+                                             std::to_string(at),
+                                         ming.na_yin[at], 5.0f));
+                }
+                push(block, std::move(head));
+                const std::string detail_text =
+                    join({ming.hidden_stems[at], ming.stage[at],
+                          ming.self_sit[at], ming.kong[at]},
+                         " ");
+                if (!detail_text.empty()) {
+                    Node detail =
+                        make_text(pid + ".detail", detail_text, "ypq.label");
+                    fill_width(detail);
+                    push(block, std::move(detail));
+                }
+                if (!ming.pillar_shen_sha[at].empty()) {
+                    Node shensha = make_node(pid + ".shensha", Kind::grid);
+                    fill_width(shensha);
+                    shensha.layout.height = SizeSpec::hug();
+                    shensha.layout.columns = 3;
+                    gap_px(shensha, 4.0f);
+                    for (std::size_t k = 0;
+                         k < ming.pillar_shen_sha[at].size(); ++k) {
+                        push(shensha,
+                             make_chip(view,
+                                       "ctl.mingli.shensha." +
+                                           std::to_string(at) + "." +
+                                           std::to_string(k),
+                                       ming.pillar_shen_sha[at][k].first,
+                                       4.0f));
+                    }
+                    push(block, std::move(shensha));
+                }
+                push(pillars, std::move(block));
             }
-            content.push_back(std::move(table));
+            content.push_back(std::move(pillars));
 
             // 出生时间：两行紧凑步进器。
             content.push_back(
@@ -1744,24 +1779,33 @@ Node make_pan_card(const ViewState &view, const qimen::ChartData &chart) {
                                              two(birth.minute), 22.0f));
             content.push_back(std::move(clock));
 
-            content.push_back(info_row(
-                id + ".taiyuan", "胎元",
-                ming.tai_yuan +
-                    (ming.tai_yuan_na_yin.empty()
-                         ? std::string{}
-                         : " · " + ming.tai_yuan_na_yin)));
-            content.push_back(info_row(
-                id + ".minggong", "命宫",
-                ming.ming_gong +
-                    (ming.ming_gong_na_yin.empty()
-                         ? std::string{}
-                         : " · " + ming.ming_gong_na_yin)));
-            content.push_back(info_row(
-                id + ".shengong", "身宫",
-                ming.shen_gong +
-                    (ming.shen_gong_na_yin.empty()
-                         ? std::string{}
-                         : " · " + ming.shen_gong_na_yin)));
+            const auto na_yin_row = [&](const std::string &key,
+                                        const std::string &label_text,
+                                        const std::string &value,
+                                        const std::string &na_yin) {
+                Node row = make_node(id + "." + key, Kind::row);
+                fill_width(row);
+                row.layout.height = SizeSpec::hug();
+                row.layout.align_y = Align::center;
+                gap_px(row, 8.0f);
+                Node caption = make_text(id + "." + key + ".label",
+                                         label_text, "ypq.label");
+                caption.layout.width = SizeSpec::fixed(Length::px(34.0f));
+                push(row, std::move(caption));
+                push(row, make_text(id + "." + key + ".value", value,
+                                    "ypq.value"));
+                if (!na_yin.empty()) {
+                    push(row, make_chip(view, "ctl.mingli.na_yin." + key,
+                                        na_yin, 4.0f));
+                }
+                content.push_back(std::move(row));
+            };
+            na_yin_row("taiyuan", "胎元", ming.tai_yuan,
+                       ming.tai_yuan_na_yin);
+            na_yin_row("minggong", "命宫", ming.ming_gong,
+                       ming.ming_gong_na_yin);
+            na_yin_row("shengong", "身宫", ming.shen_gong,
+                       ming.shen_gong_na_yin);
             content.push_back(info_row(
                 id + ".wangxiang", "旺相", ming.wang_xiang));
             if (!ming.si_ling.empty()) {
@@ -3118,6 +3162,29 @@ Node make_settings_popup(const ViewState &view) {
     setting_line("settings.token", "令牌",
                  view.history_token_label.empty() ? "（未设置）"
                                                   : view.history_token_label);
+    const auto path_line = [&card, &view](const std::string &id,
+                                          std::string label,
+                                          std::string value) {
+        Node row = make_node(id + ".row", Kind::row);
+        fill_width(row);
+        row.layout.height = SizeSpec::hug();
+        row.layout.align_y = Align::start;
+        gap_px(row, 10.0f);
+        Node caption = make_text(id + ".label", std::move(label), "ypq.label");
+        caption.layout.width = SizeSpec::fixed(Length::px(62.0f));
+        push(row, std::move(caption));
+        Node node = make_text(id + ".value", std::move(value), "ypq.label");
+        fill_width(node);
+        push(row, std::move(node));
+        push(card, std::move(row));
+        (void)view;
+    };
+    path_line("settings.config", "配置文件",
+              view.config_path_label.empty() ? "（未知）"
+                                             : view.config_path_label);
+    path_line("settings.history_dir", "历史文件",
+              view.history_dir_label.empty() ? "（默认）"
+                                             : view.history_dir_label);
 
     Node archive_row = make_node("settings.archive.row", Kind::row);
     fill_width(archive_row);
@@ -3154,9 +3221,73 @@ Node make_settings_popup(const ViewState &view) {
     fill_width(note);
     single_line(note);
     push(footer, std::move(note));
+    push(footer, make_chip(view, "ctl.settings.about", "关于"));
     push(footer, make_chip(view, "ctl.settings.reset", "恢复默认字体"));
     push(card, std::move(footer));
 
+    push(center, std::move(card));
+    push(popup, std::move(center));
+    return popup;
+}
+
+Node make_about_popup(const ViewState &view) {
+    const AboutPopup &about = *view.about;
+    Node popup = make_node("about", Kind::overlay);
+    fill_size(popup);
+
+    Node scrim = make_leaf("ctl.about.scrim", "ypq.scrim");
+    fill_size(scrim);
+    push(popup, std::move(scrim));
+
+    Node center = make_node("ctl.about.center", Kind::column);
+    fill_size(center);
+    center.layout.align_x = Align::center;
+    center.layout.align_y = Align::center;
+
+    Node card = make_node("about.card", Kind::column);
+    card.layout.width = SizeSpec::fixed(Length::px(600.0f));
+    card.layout.height = SizeSpec::hug();
+    pad(card, 20.0f, 18.0f, 20.0f, 18.0f);
+    gap_px(card, 10.0f);
+    card.style.fill = ui::ThemeColor::elevated;
+    card.style.border = ui::ThemeColor::border;
+    card.style.border_width = 1.0f;
+    card.style.radius = 12.0f;
+
+    Node head = make_node("about.head", Kind::row);
+    fill_width(head);
+    head.layout.height = SizeSpec::hug();
+    head.layout.align_y = Align::center;
+    gap_px(head, 10.0f);
+    Node title = make_text("about.title", "关于 阴盘奇门", "ypq.pillar.char");
+    fill_width(title);
+    single_line(title);
+    push(head, std::move(title));
+    push(head, make_chip(view, "ctl.about.close", "关闭"));
+    push(card, std::move(head));
+
+    for (std::size_t at = 0; at < about.rows.size(); ++at) {
+        Node row = make_node("about.row." + std::to_string(at), Kind::row);
+        fill_width(row);
+        row.layout.height = SizeSpec::hug();
+        row.layout.align_y = Align::start;
+        gap_px(row, 10.0f);
+        Node caption = make_text("about.row." + std::to_string(at) + ".label",
+                                 about.rows[at].first, "ypq.label");
+        caption.layout.width = SizeSpec::fixed(Length::px(62.0f));
+        push(row, std::move(caption));
+        Node node = make_text("about.row." + std::to_string(at) + ".value",
+                              about.rows[at].second, "ypq.value");
+        fill_width(node);
+        push(row, std::move(node));
+        push(card, std::move(row));
+    }
+    for (std::size_t at = 0; at < about.notes.size(); ++at) {
+        Node note = make_text("about.note." + std::to_string(at),
+                              about.notes[at], "ypq.label");
+        fill_width(note);
+        push(card, std::move(note));
+    }
     push(center, std::move(card));
     push(popup, std::move(center));
     return popup;
@@ -3393,6 +3524,10 @@ xun::Scene build_scene(const ViewState &view, const qimen::ChartData &chart) {
     }
     if (view.history_save) {
         push(scene.root, make_history_save_popup(view));
+        scene.root.children.back().layout_exempt = true;
+    }
+    if (view.about) {
+        push(scene.root, make_about_popup(view));
         scene.root.children.back().layout_exempt = true;
     }
     if (!view.time_picker.empty()) {

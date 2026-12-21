@@ -319,3 +319,20 @@ remote / auth / async / atspi / lap_events 通过。
 仍未做：A10 命理术语点击；A13 快捷键；A14 关于 / 路径；A15 窗口尺寸恢复；A16 流月
 节气；C1 单实例；C2 历史服务生产化；C3 玄女文案；D 组 libliui 4 项。
 
+## 10. 第 66 轮：A 组剩余前端项完成
+
+| # | 项 | 落地 |
+|---|---|---|
+| A10 | 命理十神 / 纳音 / 神煞点击开术语 | 四柱 head 行十神 chip、纳音 chip（胎元/命宫/身宫纳音同）、各柱神煞 chips；`shi_shen:` / `na_yin:` / `shen_sha:` |
+| A13 | 快捷键 | ←/↑ 上一时辰、→/↓ 下一时辰（刻盘一刻 10 分钟、命理出生时间）；Ctrl+S 存盘；Ctrl+H 历史；Esc 退出 Mini / 关最上层弹层 |
+| A14 | 关于对话框 + 路径 | 设置里 `ctl.settings.about` → 关于弹层（应用/界面/数据来源/配置/历史/导出/窗口尺寸路径 + 说明）；设置里显示 `last.json` 与历史文件路径 |
+| A15 | 窗口尺寸恢复 | `<state-dir>/window.json`（前端自有；正常尺寸，最大化 / Mini / 自测 / 截图 / `--size` 不写不读） |
+| A16 | 流月节气名 + 日期 | 命理下钻流月单元格：`月 干支 节气 月/日`，列数 3→2 |
+
+附带根因修复：agency 泵 16 ms 无脑投 `agency_tick` 会饿死主循环（帧 / 窗口事件）；改为
+tick 单飞（`agency_tick_pending`）。上一轮的退出卡住同源，`stopping` 保留。
+
+验证：selftest 72 行 ok（27 项场景诊断）；lap_smoke 64 项；probe golden 18 cases × 3 档
+0 诊断；popups；10 个 smoke 通过。A 组前端项到此全部完成；剩 C1 单实例、C2 历史服务、
+C3 玄女文案、B3 后端 MingLiTable、D 组 libliui 4 项。
+

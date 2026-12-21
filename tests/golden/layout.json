@@ -43,20 +43,20 @@
     "mingli": {
       "1024x680": {
         "diagnostics": [],
-        "node_count": 597,
-        "nodes_fingerprint": "12428853287281956175",
+        "node_count": 679,
+        "nodes_fingerprint": "3677026053969477241",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
-        "node_count": 597,
-        "nodes_fingerprint": "12428853287281956175",
+        "node_count": 679,
+        "nodes_fingerprint": "3677026053969477241",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
-        "node_count": 676,
-        "nodes_fingerprint": "10954357957169364855",
+        "node_count": 758,
+        "nodes_fingerprint": "15461899714119187621",
         "solve": true
       }
     },
@@ -97,6 +97,26 @@
         "diagnostics": [],
         "node_count": 490,
         "nodes_fingerprint": "13223822076685222047",
+        "solve": true
+      }
+    },
+    "state.about": {
+      "1024x680": {
+        "diagnostics": [],
+        "node_count": 465,
+        "nodes_fingerprint": "1588096926297888052",
+        "solve": true
+      },
+      "1100x720": {
+        "diagnostics": [],
+        "node_count": 465,
+        "nodes_fingerprint": "1588096926297888052",
+        "solve": true
+      },
+      "1440x900": {
+        "diagnostics": [],
+        "node_count": 545,
+        "nodes_fingerprint": "10406052870892371859",
         "solve": true
       }
     },
@@ -183,20 +203,20 @@
     "state.settings": {
       "1024x680": {
         "diagnostics": [],
-        "node_count": 518,
-        "nodes_fingerprint": "937379945043530004",
+        "node_count": 526,
+        "nodes_fingerprint": "11235299228373620438",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
-        "node_count": 518,
-        "nodes_fingerprint": "937379945043530004",
+        "node_count": 526,
+        "nodes_fingerprint": "11235299228373620438",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
-        "node_count": 598,
-        "nodes_fingerprint": "168016148528728059",
+        "node_count": 606,
+        "nodes_fingerprint": "17821158566211817089",
         "solve": true
       }
     },

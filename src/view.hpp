@@ -50,6 +50,12 @@ struct HistorySaveDraft {
     std::string auto_title;
 };
 
+// 关于弹层：应用 / 界面 / 数据来源与路径。
+struct AboutPopup {
+    std::vector<std::pair<std::string, std::string>> rows;
+    std::vector<std::string> notes;
+};
+
 // 心盘布盘草稿：正在编辑的宫与五个字段。
 struct XinPanDraft {
     int palace = 0;
@@ -162,8 +168,9 @@ struct ViewState {
     // 存盘对话框（标题 / 备注）与清空确认。
     std::optional<HistorySaveDraft> history_save;
     bool history_clear_confirm = false;
-    // 设置弹层。
+    // 设置弹层与关于弹层。
     std::optional<SettingsPopup> settings;
+    std::optional<AboutPopup> about;
 
     // 通用文本编辑焦点与缓冲：一次只编辑一处。
     // "" 无；"name" 命理姓名；"history.search" 标题搜索；
@@ -208,9 +215,11 @@ struct ViewState {
     std::string time_picker;
     float time_picker_scroll = 0.0f;
 
-    // 设置弹层里展示的路径与令牌状态（宿主填）。
+    // 设置 / 关于里展示的路径与令牌状态（宿主填）。
     std::string export_dir_label;
     std::string history_token_label;
+    std::string config_path_label;
+    std::string history_dir_label;
 
     // 外圈模式与三个显示开关（工具列）。
     RingMode ring_mode = RingMode::tianmen;

@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，B 组视觉/行为按用户决定收口（2026-12，第 65 轮：左栏盘型线稿图标、右栏页签与卡片折叠、Qt 配色口径、顶部时间下拉）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [交接心得](docs/HANDOVER.md)。
+**阶段：** 界面完成，A 组前端缺口收口（2026-12，第 66 轮：命理十神/纳音/神煞术语点击、快捷键、关于与路径、窗口尺寸恢复、流月节气）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [交接心得](docs/HANDOVER.md)。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -74,7 +74,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--size WxH` | 窗口逻辑尺寸（默认 1440×900，最小 1024×680；窄于 1180 或矮于 740 进入紧凑布局） |
 | `--screenshot PATH` | 捕获一帧写 PNG 后退出 |
 | `--quit-after-ms N` | 超时退出 |
-| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（56 行 ok，含 26 项场景诊断） |
+| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（72 行 ok，含 27 项场景诊断） |
 | `scripts/lap_events.py` | LAP host-only 过滤与 observe.subscribe 通知冒烟 |
 | `scripts/atspi_smoke.py` | AT-SPI host-only 顶部信息 / 四柱冒烟 |
 | `scripts/persistence_smoke.py` | 本地保存 / 历史恢复 / 删除 / 导出冒烟 |
@@ -120,7 +120,7 @@ src/png.hpp       窗口捕获 BGRA8 → PNG
 src/agency.cpp    LAP：World 节点投影、action / command / input、render.snapshot
 tools/probe_layout.cpp  headless 布局探针：solve 并打印 box；`bench` 测耗时，`history`/`mingli`/`xinpan` 测后端，`popups` 查弹层诊断，`golden` 比 `tests/golden/layout.json` 的节点指纹与诊断
 tools/probe_frame.cpp   窗口边框探针：客户端装饰 + 阴影边距下公开 API 的实际行为
-scripts/lap_smoke.py     LAP 冒烟测试：启动应用，经 LAP 断言 52 项关键交互
+scripts/lap_smoke.py     LAP 冒烟测试：启动应用，经 LAP 断言 64 项关键交互
 scripts/build-deps.sh    tyme4cpp + libqimen → _prefix
 ```
 
@@ -234,6 +234,10 @@ struct Intent {
 | `ctl.time.option.<value>` / `ctl.time.picker.close` | 时间下拉的选项 / 关闭（面板根 `time.picker`） |
 | `ctl.side.tab.<detail\|rotation\|sub\|jinkou\|mingli>` | 右栏页签：详情 / 移星换斗 / 向角度选局 / 金口诀 / 命理（按盘型可见） |
 | `ctl.side.collapse.<side.*>` | 右栏卡片标题的 ▼/▶ 折叠开关（如 `ctl.side.collapse.side.detail`） |
+| `ctl.mingli.shi_shen.<0\|1\|2\|3>` | 命理四柱十神（年份/月/日/时）→ `shi_shen:` 术语弹层 |
+| `ctl.mingli.na_yin.<0\|1\|2\|3\|taiyuan\|minggong\|shengong>` | 命理四柱/胎元/命宫/身宫纳音 → `na_yin:` 术语弹层 |
+| `ctl.mingli.shensha.<柱>.<k>` | 命理各柱神煞 → `shen_sha:` 术语弹层 |
+| `ctl.settings.about` / `ctl.about.close` | 设置里「关于」入口 / 关闭关于弹层（`about.*`） |
 | `board.palace.<1..9>` | 九宫（宫内符号是它的子节点） |
 | `board.grid` / `board.marks` | 九宫网格 / 盘外标记（覆盖盘面，命中时由应用映射回宫号） |
 | `side.scroll` | 右栏滚动容器 |
@@ -282,11 +286,11 @@ struct Intent {
 ## 验证
 
 ```sh
-# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（56 行 ok，含 26 项场景诊断）
+# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（72 行 ok，含 27 项场景诊断）
 WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   ./build/yinpanqimen --selftest --quit-after-ms 25000
 
-# 2. LAP 冒烟：启动应用，经 LAP 断言 52 项关键交互（约 10 s）
+# 2. LAP 冒烟：启动应用，经 LAP 断言 64 项关键交互（约 10 s）
 python3 scripts/lap_smoke.py
 
 # 3. 本地存盘 / 历史 / 导出冒烟
@@ -327,6 +331,13 @@ p90 2.2 ms（通道化前 3.1 / 3.8 ms）；静态帧 solve 0.4–0.5 ms；首�
 透明窗口的 PNG 编码；自动化里判断状态仍优先用 `observe.snapshot`，截图只留一张。
 
 ## 已知限制
+
+- 快捷键（第 66 轮，Qt 同口径）：←/↑ 上一时辰、→/↓ 下一时辰（刻盘一刻 10 分钟，
+  命理盘改出生时间）；Ctrl+S 存盘（开存盘对话框）；Ctrl+H 历史；Esc 退出 Mini 或关最上
+  层弹层（术语 / 关于 / 详解 / 存盘 / 历史 / 设置）。编辑框与时间下拉内不劫持。
+- 窗口尺寸跨启动恢复走前端自己的 `<state-dir>/window.json`（不是 ViewSnapshot，不参与
+  历史去重）；`--size` / 自测 / 截图时不恢复。关于弹层与设置里会显示配置文件
+  （`last.json`）/ 历史文件 / 导出目录路径。
 
 - B 组取舍（用户 2026-12-21 决定）：左栏线稿图标、右栏页签与卡片折叠、配色口径
   按 Qt 版；主题选项仍是我们自己的（浅色 / 深色 / contrast + `--accent` /

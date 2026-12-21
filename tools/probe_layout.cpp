@@ -470,6 +470,13 @@ int main(int argc, char **argv) {
                 yinpanqimen::ViewState picker = base;
                 picker.time_picker = "hour";
                 add_case("state.time_picker", picker, *shi_chart);
+                yinpanqimen::ViewState about = base;
+                about.about = yinpanqimen::AboutPopup{
+                    .rows = {{"应用", "阴盘奇门 · yinpanqimen"},
+                             {"配置文件", "/tmp/state/last.json"},
+                             {"历史文件", "/tmp/state/history"}},
+                    .notes = {"单用户排盘程序；时间按输入的本地时间。"}};
+                add_case("state.about", about, *shi_chart);
             }
             {
                 yinpanqimen::ViewState detail = base;

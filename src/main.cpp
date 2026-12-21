@@ -106,6 +106,7 @@ struct Options {
     bool explicit_state = false;
     float width = 1440.0f;
     float height = 900.0f;
+    bool explicit_size = false;
 };
 
 FontSelection font_selection_from_options(const Options &options) {
@@ -374,6 +375,7 @@ bool parse_options(int argc, char **argv, Options &options) {
             }
             options.width = static_cast<float>(width);
             options.height = static_cast<float>(height);
+            options.explicit_size = true;
         } else if (argument == "--selftest") {
             options.selftest = true;
         } else if (argument == "--term") {
@@ -591,6 +593,40 @@ struct SelfTest {
 
 } // namespace
 
+// A15：窗口尺寸跨启动恢复（前端自有 window.json，不放进 ViewSnapshot：
+// 窗口尺寸是前端外壳的状态，不属于排盘快照，也不参与历史去重）。
+struct SavedWindowSize {
+    int width = 0;
+    int height = 0;
+};
+
+std::optional<SavedWindowSize> load_window_size(
+    const std::filesystem::path &path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        return std::nullopt;
+    }
+    SavedWindowSize size;
+    if (!(in >> size.width >> size.height)) {
+        return std::nullopt;
+    }
+    if (size.width < 1024 || size.height < 680 || size.width > 8192 ||
+        size.height > 8192) {
+        return std::nullopt;
+    }
+    return size;
+}
+
+bool save_window_size(const std::filesystem::path &path, int width,
+                      int height) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) {
+        return false;
+    }
+    out << width << " " << height << "\n";
+    return static_cast<bool>(out);
+}
+
 int main(int argc, char **argv) {
     Options options;
     if (!parse_options(argc, argv, options)) {
@@ -601,6 +637,14 @@ int main(int argc, char **argv) {
         options.state_dir.empty()
             ? default_state_dir()
             : std::filesystem::path(options.state_dir);
+    // 窗口尺寸恢复：显式 --size / 自测 / 截图时不覆盖（后两者要确定性尺寸）。
+    if (!options.explicit_size && !options.selftest &&
+        options.screenshot.empty()) {
+        if (const auto saved = load_window_size(state_dir / "window.json")) {
+            options.width = static_cast<float>(saved->width);
+            options.height = static_cast<float>(saved->height);
+        }
+    }
     const auto valid_snapshot = [](const ViewSnapshot &snapshot) {
         return snapshot_fields_valid(snapshot);
     };
@@ -856,6 +900,9 @@ int main(int argc, char **argv) {
         (options.export_dir.empty() ? state_dir / "exports"
                                     : std::filesystem::path(options.export_dir))
             .string();
+    view.config_path_label = (state_dir / "last.json").string();
+    view.history_dir_label =
+        remote_history ? options.history_url : (state_dir / "history").string();
     std::function<void()> request_frame_cb;
     std::optional<std::jthread> history_worker;
     std::uint64_t history_generation = 0;
@@ -1172,6 +1219,13 @@ int main(int argc, char **argv) {
             tab_view.side_tab = "detail";
             tab_view.side_collapsed = {"side.detail", "side.legend"};
             check_state(tab_view, "右栏·折叠卡片");
+            ViewState about_view = view;
+            about_view.about = AboutPopup{
+                .rows = {{"应用", "阴盘奇门 · yinpanqimen"},
+                         {"配置文件", "/tmp/state/last.json"},
+                         {"历史文件", "/tmp/state/history"}},
+                .notes = {"单用户排盘程序；时间按输入的本地时间。"}};
+            check_state(about_view, "关于弹层");
             ViewState detail_view = view;
             DetailPopup detail_popup;
             detail_popup.palace = 4;
@@ -1272,6 +1326,7 @@ int main(int argc, char **argv) {
         view.side_collapsed.clear();
         view.time_picker.clear();
         view.time_picker_scroll = 0.0f;
+        view.about.reset();
         view.hovered_id.clear();
         view.pressed_id.clear();
         view.anims.clear();
@@ -1382,6 +1437,7 @@ int main(int argc, char **argv) {
     std::function<void()> open_history;
     open_history = [&]() {
         view.detail.reset();
+        view.about.reset();
         if (!remote_history) {
             auto page = history_store.list_page(history_list_query());
             if (page && page->entries.empty() && page->total > 0 &&
@@ -1584,6 +1640,7 @@ int main(int argc, char **argv) {
         }
         const ViewSnapshot snapshot = snapshot_now();
         view.detail.reset();
+        view.about.reset();
         view.history_save =
             HistorySaveDraft{.title = {}, .note = {}, .auto_title = snapshot.title};
         view.text_focus.clear();
@@ -1850,9 +1907,39 @@ int main(int argc, char **argv) {
         view.history.reset();
         view.settings.reset();
         view.history_save.reset();
+        view.about.reset();
         view.text_focus.clear();
         view.text_buffer.clear();
         view.detail = std::move(popup);
+        rebuild();
+        if (request_frame_cb) {
+            request_frame_cb();
+        }
+    };
+    const auto open_about = [&]() {
+        AboutPopup popup;
+        popup.rows = {
+            {"应用", "阴盘奇门 · yinpanqimen（独立前端）"},
+            {"界面", "libliui 巽为风（Scene + Canvas）"},
+            {"排盘 / 规则", "libqimen"},
+            {"配置文件", view.config_path_label},
+            {"历史文件", view.history_dir_label},
+            {"导出目录", view.export_dir_label},
+            {"窗口尺寸", (state_dir / "window.json").string()},
+        };
+        popup.notes = {
+            "单用户排盘程序；时间按输入的本地时间（不做真太阳时 / 时区换算）。",
+            "历史支持本地 JSON 与 HTTP 两种后端；令牌不落盘。",
+        };
+        view.term.reset();
+        view.detail.reset();
+        view.history.reset();
+        view.history_save.reset();
+        view.time_picker.clear();
+        view.text_focus.clear();
+        view.text_buffer.clear();
+        // 设置弹层保留在下面：关掉关于后回到设置（Qt 的设置右键「关于」同感觉）。
+        view.about = std::move(popup);
         rebuild();
         if (request_frame_cb) {
             request_frame_cb();
@@ -1870,6 +1957,7 @@ int main(int argc, char **argv) {
         view.term_fade = 1.0f;
         view.history.reset();
         view.detail.reset();
+        view.about.reset();
         view.notice.reset();
         view.history_message.clear();
         view.history_save.reset();
@@ -2019,8 +2107,13 @@ int main(int argc, char **argv) {
     };
 
     // Mini 模式切换：可见性立刻变，窗口尺寸由帧回调按 need 调整。
+    std::function<void()> sync_mini_window;
     const auto toggle_mini = [&]() {
         view.mini = !view.mini;
+        // 切换时立即改窗口尺寸（不依赖下一帧；否则快到没帧时 进入/退出 会被吃掉）。
+        if (sync_mini_window) {
+            sync_mini_window();
+        }
         rebuild();
         if (request_frame_cb) {
             request_frame_cb();
@@ -2144,6 +2237,45 @@ int main(int argc, char **argv) {
         }
         time.day = std::clamp(time.day, 1, day_limit(time));
         view.request.now_year = time.year;
+    };
+    // A13：方向键步进时间（Qt 同口径：刻盘一刻 10 分钟，其余 1 时辰 = 120 分钟；
+    // 命理盘改出生时间）。
+    const auto add_clock_minutes = [](qimen::CivilTime &time, int minutes) {
+        std::tm tm{};
+        tm.tm_year = time.year - 1900;
+        tm.tm_mon = time.month - 1;
+        tm.tm_mday = time.day;
+        tm.tm_hour = time.hour;
+        tm.tm_min = time.minute;
+        tm.tm_sec = time.second;
+        tm.tm_isdst = -1;
+        std::time_t stamp = std::mktime(&tm);
+        if (stamp == static_cast<std::time_t>(-1)) {
+            return;
+        }
+        stamp += static_cast<std::time_t>(minutes) * 60;
+        std::tm out{};
+        localtime_r(&stamp, &out);
+        time.year = out.tm_year + 1900;
+        time.month = out.tm_mon + 1;
+        time.day = out.tm_mday;
+        time.hour = out.tm_hour;
+        time.minute = out.tm_min;
+        time.second = 0;
+    };
+    const auto step_clock = [&](int direction) {
+        const int minutes =
+            view.request.pan_type == qimen::PanType::Ke ? 10 : 120;
+        if (view.request.pan_type == qimen::PanType::MingLi) {
+            if (!view.request.mingli_time) {
+                view.request.mingli_time = view.request.time;
+            }
+            add_clock_minutes(*view.request.mingli_time, direction * minutes);
+        } else {
+            add_clock_minutes(view.request.time, direction * minutes);
+            view.request.now_year = view.request.time.year;
+        }
+        rebuild();
     };
     const IntentSink sink = [&](const Intent &intent) {
         switch (intent.kind) {
@@ -2315,6 +2447,13 @@ int main(int argc, char **argv) {
                 }
             } else if (intent.target == "ctl.mini") {
                 toggle_mini();
+            } else if (intent.target == "ctl.settings.about") {
+                open_about();
+            } else if (intent.target == "ctl.about.close" ||
+                       intent.target == "ctl.about.scrim" ||
+                       intent.target == "ctl.about.center") {
+                view.about.reset();
+                rebuild();
             } else if (intent.target == "ctl.settings.close" ||
                        intent.target == "ctl.settings.scrim" ||
                        intent.target == "ctl.settings.center") {
@@ -2919,6 +3058,7 @@ int main(int argc, char **argv) {
             view.settings.reset();
             view.history.reset();
             view.history_save.reset();
+            view.about.reset();
             view.term_closing = false;
             view.term_fade = 1.0f;
             if (animate) {
@@ -3192,7 +3332,8 @@ int main(int argc, char **argv) {
                         .target = target,
                         .value = std::atoi(target.substr(dot + 1).c_str())});
         } else if (target.starts_with("ctl.detail.") ||
-                   target.starts_with("ctl.side.")) {
+                   target.starts_with("ctl.side.") ||
+                   target.starts_with("ctl.about.")) {
             sink(Intent{.kind = Intent::Kind::activate, .target = target});
         } else if (target == "ctl.theme") {
             view.dark = !view.dark;
@@ -3212,6 +3353,58 @@ int main(int argc, char **argv) {
         } else if (target.starts_with("ctl.tool.")) {
             sink(Intent{.kind = Intent::Kind::toggle_display,
                         .target = target});
+        } else if (target.starts_with("ctl.mingli.shi_shen.") ||
+                   target.starts_with("ctl.mingli.na_yin.") ||
+                   target.starts_with("ctl.mingli.shensha.")) {
+            // A10：命理十神 / 纳音 / 神煞 → 术语弹层（TermSource 键）。
+            if (chart && chart->ming_li) {
+                const qimen::MingLiData &ming = *chart->ming_li;
+                if (target.starts_with("ctl.mingli.shi_shen.")) {
+                    const int at = std::atoi(
+                        target.substr(target.rfind('.') + 1).c_str());
+                    if (at >= 0 && at < 4 && !ming.ten_gods[at].empty()) {
+                        sink(Intent{.kind = Intent::Kind::show_term,
+                                    .target =
+                                        "shi_shen:" + ming.ten_gods[at]});
+                    }
+                } else if (target.starts_with("ctl.mingli.na_yin.")) {
+                    const std::string key = target.substr(
+                        std::string_view("ctl.mingli.na_yin.").size());
+                    std::string name;
+                    if (key == "taiyuan") {
+                        name = ming.tai_yuan_na_yin;
+                    } else if (key == "minggong") {
+                        name = ming.ming_gong_na_yin;
+                    } else if (key == "shengong") {
+                        name = ming.shen_gong_na_yin;
+                    } else if (key.size() == 1 && key[0] >= '0' &&
+                               key[0] <= '3') {
+                        name = ming.na_yin[key[0] - '0'];
+                    }
+                    if (!name.empty()) {
+                        sink(Intent{.kind = Intent::Kind::show_term,
+                                    .target = "na_yin:" + name});
+                    }
+                } else {
+                    const std::string rest = target.substr(
+                        std::string_view("ctl.mingli.shensha.").size());
+                    const std::size_t dot = rest.find('.');
+                    const int at = std::atoi(rest.substr(0, dot).c_str());
+                    const int index =
+                        dot == std::string::npos
+                            ? -1
+                            : std::atoi(rest.substr(dot + 1).c_str());
+                    if (at >= 0 && at < 4 && index >= 0 &&
+                        index < static_cast<int>(
+                                    ming.pillar_shen_sha[at].size())) {
+                        sink(Intent{
+                            .kind = Intent::Kind::show_term,
+                            .target =
+                                "shen_sha:" +
+                                ming.pillar_shen_sha[at][index].first});
+                    }
+                }
+            }
         } else if (target.starts_with("ctl.mingli.drill.pick.")) {
             sink(Intent{.kind = Intent::Kind::cycle_param,
                         .target = target,
@@ -3243,8 +3436,8 @@ int main(int argc, char **argv) {
     };
 
     xun::Viewport last_viewport{1440.0f, 900.0f};
-    bool applied_mini = false;
     std::pair<std::uint32_t, std::uint32_t> pre_mini_size{0, 0};
+    std::pair<std::uint32_t, std::uint32_t> normal_window_size{0, 0};
 
 
     // action / command 之后立即把新状态投影进 World，不等下一帧——
@@ -3263,8 +3456,18 @@ int main(int argc, char **argv) {
     std::optional<std::jthread> agency_pump;
     // 退出前先停 agency 泵（见下方 agency_pump 的说明）。
     std::atomic<bool> stopping{false};
+    // 同一时刻最多挂一个 tick 任务：如果 tick 慢于 16ms 而泵仍连续 post，
+    // 主循环的 on_wakeup 会一直 process_posts 排不空，帧 / 窗口事件会被饿死。
+    struct AgencyTickState {
+        AgencyRuntime *agency = nullptr;
+        std::atomic<bool> *pending = nullptr;
+    };
+    std::atomic<bool> agency_tick_pending{false};
+    AgencyTickState agency_tick_state{&agency, &agency_tick_pending};
     const auto agency_tick = [](void *userdata) {
-        static_cast<AgencyRuntime *>(userdata)->tick();
+        auto *state = static_cast<AgencyTickState *>(userdata);
+        state->agency->tick();
+        state->pending->store(false);
     };
 
     unsigned frame_count = 0;
@@ -3508,24 +3711,6 @@ int main(int argc, char **argv) {
             needs_rebuild = true;
         }
         view.viewport_height = size->height;
-        // Mini：进入时缩到契约尺寸 1200×680，退出时恢复原尺寸（截图 / 自测不动窗口）。
-        if (view.mini != applied_mini && animate) {
-            applied_mini = view.mini;
-            if (window) {
-                if (view.mini) {
-                    pre_mini_size = {
-                        static_cast<std::uint32_t>(view.viewport_width),
-                        static_cast<std::uint32_t>(view.viewport_height)};
-                    const MiniModeContract contract = mini_mode_contract(true);
-                    (void)window->set_size(
-                        static_cast<std::uint32_t>(contract.width),
-                        static_cast<std::uint32_t>(contract.height));
-                } else if (pre_mini_size.first > 0 && pre_mini_size.second > 0) {
-                    (void)window->set_size(pre_mini_size.first,
-                                           pre_mini_size.second);
-                }
-            }
-        }
         if (needs_rebuild) {
             ++needs_rebuild_count;
             rebuild();
@@ -3946,7 +4131,125 @@ int main(int argc, char **argv) {
                 selftest.expect(
                     view.nav_anim[mingli_index].select.value() > 0.9,
                     "左栏选中过渡收敛（命理）");
+                break;
             }
+            case 73:
+                selftest.expect(
+                    xun::find_node(plan->root,
+                                   "ctl.mingli.shi_shen.0") != nullptr,
+                    "命理四柱的十神可点");
+                click("ctl.mingli.shi_shen.0");
+                break;
+            case 76: {
+                selftest.expect(view.term.has_value() &&
+                                    view.term->key.starts_with("shi_shen:"),
+                                "点十神 → 术语弹层");
+                KeyEvent escape;
+                escape.pressed = true;
+                escape.keysym = 0xff1b;
+                (void)window->inject_key(escape);
+                break;
+            }
+            case 78: {
+                selftest.expect(!view.term.has_value(), "Esc 关闭术语弹层");
+                KeyEvent history;
+                history.pressed = true;
+                history.keysym = 'h';
+                history.mods = libliui::core::modifier_ctrl;
+                (void)window->inject_key(history);
+                break;
+            }
+            case 81: {
+                selftest.expect(view.history.has_value(), "Ctrl+H 打开历史");
+                KeyEvent escape;
+                escape.pressed = true;
+                escape.keysym = 0xff1b;
+                (void)window->inject_key(escape);
+                break;
+            }
+            case 83: {
+                selftest.expect(!view.history.has_value(), "Esc 关闭历史");
+                KeyEvent right;
+                right.pressed = true;
+                right.keysym = 0xff53;
+                (void)window->inject_key(right);
+                break;
+            }
+            case 86: {
+                const qimen::CivilTime birth =
+                    view.request.mingli_time ? *view.request.mingli_time
+                                             : view.request.time;
+                selftest.expect(birth.hour == 16,
+                                "方向键 → 下一时辰（生时 +2h）");
+                KeyEvent left;
+                left.pressed = true;
+                left.keysym = 0xff51;
+                (void)window->inject_key(left);
+                break;
+            }
+            case 89: {
+                const qimen::CivilTime birth =
+                    view.request.mingli_time ? *view.request.mingli_time
+                                             : view.request.time;
+                selftest.expect(birth.hour == 14,
+                                "方向键 ← 上一时辰（生时 -2h）");
+                KeyEvent save;
+                save.pressed = true;
+                save.keysym = 's';
+                save.mods = libliui::core::modifier_ctrl;
+                (void)window->inject_key(save);
+                break;
+            }
+            case 92: {
+                selftest.expect(view.history_save.has_value(),
+                                "Ctrl+S → 打开存盘对话框");
+                KeyEvent escape;
+                escape.pressed = true;
+                escape.keysym = 0xff1b;
+                (void)window->inject_key(escape);
+                break;
+            }
+            case 95:
+                selftest.expect(!view.history_save.has_value(),
+                                "Esc 关闭存盘对话框");
+                click("ctl.action.settings");
+                break;
+            case 98:
+                selftest.expect(view.settings.has_value(),
+                                "点设置 → 设置弹层");
+                click("ctl.settings.about");
+                break;
+            case 101: {
+                selftest.expect(view.about.has_value(),
+                                "设置里点关于 → 关于弹层");
+                KeyEvent escape;
+                escape.pressed = true;
+                escape.keysym = 0xff1b;
+                (void)window->inject_key(escape);
+                break;
+            }
+            case 104:
+                selftest.expect(!view.about.has_value() &&
+                                    view.settings.has_value(),
+                                "Esc 关闭关于弹层，回到设置");
+                click("ctl.settings.close");
+                break;
+            case 107:
+                selftest.expect(!view.settings.has_value(), "关闭设置弹层");
+                click("ctl.mini");
+                break;
+            case 110: {
+                selftest.expect(view.mini, "再进 Mini（Esc 快捷键前）");
+                KeyEvent escape;
+                escape.pressed = true;
+                escape.keysym = 0xff1b;
+                (void)window->inject_key(escape);
+                break;
+            }
+            case 113:
+                selftest.expect(!view.mini, "Esc 退出 Mini");
+                break;
+            case 116:
                 selftest.expect(!view.mini, "Mini 切换后停在完整模式");
                 selftest.expect(view.board_fade >= 0.99f, "盘面淡入收敛");
                 selftest.expect(selftest.failures.empty(),
@@ -4245,6 +4548,62 @@ int main(int argc, char **argv) {
             }
             return;
         }
+        // Esc：优先退出 Mini，否则关掉最上层弹层（Qt 版同序）。
+        if (event.keysym == 0xff1b) {
+            if (view.mini) {
+                toggle_mini();
+            } else if (view.term) {
+                sink(Intent{.kind = Intent::Kind::dismiss_term});
+            } else if (view.about) {
+                sink(Intent{.kind = Intent::Kind::activate,
+                            .target = "ctl.about.close"});
+            } else if (view.detail) {
+                sink(Intent{.kind = Intent::Kind::activate,
+                            .target = "ctl.detail.close"});
+            } else if (view.history_save) {
+                sink(Intent{.kind = Intent::Kind::activate,
+                            .target = "ctl.history.save.cancel"});
+            } else if (view.history) {
+                sink(Intent{.kind = Intent::Kind::activate,
+                            .target = "ctl.history.close"});
+            } else if (view.settings) {
+                sink(Intent{.kind = Intent::Kind::activate,
+                            .target = "ctl.settings.close"});
+            }
+            if (window) {
+                (void)window->request_frame();
+            }
+            return;
+        }
+        if ((event.mods & libliui::core::modifier_ctrl) != 0) {
+            // Ctrl+S 存盘 / Ctrl+H 历史（编辑框与时间下拉已在本函数前面吞掉）。
+            const std::uint32_t key = event.keysym;
+            if (key == 's' || key == 'S' || key == 0x13) {
+                sink(Intent{.kind = Intent::Kind::activate,
+                            .target = "ctl.action.save"});
+            } else if (key == 'h' || key == 'H' || key == 0x08) {
+                sink(Intent{.kind = Intent::Kind::activate,
+                            .target = "ctl.action.history"});
+            }
+            if (window) {
+                (void)window->request_frame();
+            }
+            return;
+        }
+        const bool popup_open = view.term || view.about || view.detail ||
+                                view.history || view.history_save ||
+                                view.settings;
+        if (!popup_open &&
+            (event.keysym == 0xff51 || event.keysym == 0xff52 ||
+             event.keysym == 0xff53 || event.keysym == 0xff54)) {
+            // ←/↑ 上一时辰，→/↓ 下一时辰（刻盘一刻 10 分钟；命理改出生时间）。
+            step_clock(event.keysym == 0xff51 || event.keysym == 0xff52 ? -1
+                                                                        : 1);
+            if (window) {
+                (void)window->request_frame();
+            }
+            return;
+        }
         if (event.text.size() != 1) {
             return;
         }
@@ -4267,6 +4626,10 @@ int main(int argc, char **argv) {
         (void)application->stop();
     };
     callbacks.state = [&](const libliui::core::WindowState &state) {
+        if (!state.maximized && !state.fullscreen && !state.tiled &&
+            !view.mini && state.width >= 1024 && state.height >= 680) {
+            normal_window_size = {state.width, state.height};
+        }
         const bool changed =
             view.maximized != state.maximized ||
             view.tiled != state.tiled || view.fullscreen != state.fullscreen ||
@@ -4325,6 +4688,22 @@ int main(int argc, char **argv) {
     request_frame_cb = [&] {
         if (window) {
             (void)window->request_frame();
+        }
+    };
+    // Mini 窗口尺寸切换（同步做；animate 为 false 时（自测 / 截图）不动窗口）。
+    sync_mini_window = [&]() {
+        if (!window || !animate) {
+            return;
+        }
+        if (view.mini) {
+            pre_mini_size = {
+                static_cast<std::uint32_t>(view.viewport_width),
+                static_cast<std::uint32_t>(view.viewport_height)};
+            const MiniModeContract contract = mini_mode_contract(true);
+            (void)window->set_size(static_cast<std::uint32_t>(contract.width),
+                                   static_cast<std::uint32_t>(contract.height));
+        } else if (pre_mini_size.first > 0 && pre_mini_size.second > 0) {
+            (void)window->set_size(pre_mini_size.first, pre_mini_size.second);
         }
     };
     // 盘面符号字号固定，窗口太矮时宫内文字会溢出；给一个下限。
@@ -4391,12 +4770,14 @@ int main(int argc, char **argv) {
         }
         // 从单调时钟切到 World 时间：加偏移保持连续，World 暂停时动画也停。
         clock_offset = seconds() - agency.world_seconds();
-        agency_pump.emplace([&application, &agency, &stopping, agency_tick](
+        agency_pump.emplace([&application, &stopping, agency_tick,
+                             &agency_tick_pending, &agency_tick_state](
                                 std::stop_token stop) {
-            // 退出时先停投递：如果 tick 还在被 16ms 补投，主循环的 on_wakeup
-            // 会一直 process_posts 而永远轮不到 quit 检查（长会话里真实复现过）。
+            // 退出时先停投递；平时同一时刻最多挂一个 tick（防主循环被 posts 饿死）。
             while (!stop.stop_requested() && !stopping.load()) {
-                (void)application->post(agency_tick, &agency);
+                if (!agency_tick_pending.exchange(true)) {
+                    (void)application->post(agency_tick, &agency_tick_state);
+                }
                 std::this_thread::sleep_for(std::chrono::milliseconds(16));
             }
         });
@@ -4472,6 +4853,16 @@ int main(int argc, char **argv) {
         if (!saved) {
             std::fprintf(stderr, "last state not saved: %s\n",
                          saved.error().c_str());
+        }
+        int save_w = static_cast<int>(normal_window_size.first);
+        int save_h = static_cast<int>(normal_window_size.second);
+        if (save_w < 1024 || save_h < 680) {
+            save_w = static_cast<int>(view.viewport_width);
+            save_h = static_cast<int>(view.viewport_height);
+        }
+        if (save_w >= 1024 && save_h >= 680 && !view.mini &&
+            !save_window_size(state_dir / "window.json", save_w, save_h)) {
+            std::fprintf(stderr, "window size not saved\n");
         }
     }
     return frame_count > 0 ? 0 : 1;

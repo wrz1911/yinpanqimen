@@ -15,7 +15,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 |---|---|
 | 界面 | 六种盘型、顶部信息区、九宫、盘外带、工具列、右栏卡片、术语弹层、心盘布盘编辑器（含寄宫第二字）、移星换斗、命理下钻（大运 / 流年 / 流月 / 流日 / 流时）、命理与穿壬参数、主题切换、设置弹层、历史弹层（搜索 + 分页）、Mini 模式（隐藏左右栏）、圆角窗口与外框阴影——都画完了 |
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零）；HTTP 历史操作异步化；Mini 可双击中宫或点工具栏按钮切换 |
-| 验证 | `--selftest` 56 行 ok（含 26 项场景诊断）、`scripts/lap_smoke.py` 52 项、`persistence/font/remote/async/settings/last_state/xinpan_persist/auth/atspi/lap_events smoke`、`probe mingli|xinpan|terms|history|popups|golden`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
+| 验证 | `--selftest` 72 行 ok（含 27 项场景诊断）、`scripts/lap_smoke.py` 64 项、`persistence/font/remote/async/settings/last_state/xinpan_persist/auth/atspi/lap_events smoke`、`probe mingli|xinpan|terms|history|popups|golden`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；存盘 / 历史有本地 `HistoryStore` 与 HTTP + SQLite 实现 |
 | 后端待办 | 历史服务生产化（离线队列 / 冲突合并 / 增量同步 / 日期范围过滤）、玄女说明重写、桌面服务与前端接新接口；多用户隔离不做（单人排盘应用） |
 | libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–56 轮采用 libliui B-703…B-737，逐轮记录在 [history/](history/README.md)（总表 [LIBLIUI-2026-12-21.md](history/LIBLIUI-2026-12-21.md)） |
@@ -178,6 +178,7 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 | 流日重号 | 第 61 轮起按 `MingLiDayView::selected_day_index` 消歧，前端节点用完整索引；旧“只第一次可点”的规避已移除 | 第 61 轮 |
 | golden 更新 | `yinpanqimen_probe golden` 比 `tests/golden/layout.json`；有意改结构后 `--write` 更新，探针主题要带 `brand` 自定义色 | [第 59 轮](history/HANDOVER-ROUNDS-44-59.md) |
 | 巽为风边界 | 22 个语义色（可覆盖）、9 个 TextRole、字体族限于五族 + alternate 两角色；`custom` 节点两个轴都要显式尺寸；`row` 的 Fill 是"剩余空间"不是铺满 | AGENTS.md |
+| agency 泵饿死主循环 | 每 16ms 无条件 `post(agency_tick)`：tick 慢于 16ms 时主循环 `process_posts` 排不空，帧 / 窗口事件全被饿死（术语淡出不完成、Mini 还原不动、最大化不动、退出卡住）。同一时刻最多挂一个 tick（`agency_tick_pending`）+ 退出先置 `stopping` 停泵 | 第 66 轮 |
 
 ## 7. 没验证过的
 
@@ -347,4 +348,33 @@ Mini 契约在 [history/MINI-MODE.md](history/MINI-MODE.md)。这一轮只做归
   async / atspi / lap_events 全部通过。
 - **仍未做**：A10 命理术语点击、A13 快捷键、A14 关于/路径、A15 窗口尺寸恢复、A16
   流月节气；C1 单实例、C2 历史服务生产化、C3 玄女文案。
+
+## 14. 第 66 轮交接（2026-12-21，A 组前端剩余项收口）
+
+第 63 轮扫描的 A 组前端可做项全部完成（A1–A11 前批、A12 随 B5、本批 A10/A13/A14/A15/
+A16）：
+
+- **A10**：命理四柱的十神 / 纳音与胎元/命宫/身宫纳音、各柱神煞改成 chip，点开
+  `shi_shen:` / `na_yin:` / `shen_sha:` 术语弹层。
+- **A13**：←/↑ 上一时辰、→/↓ 下一时辰（刻盘一刻 10 分钟，命理改出生时间）；Ctrl+S
+  存盘（开存盘对话框）；Ctrl+H 历史；Esc 退出 Mini 或关最上层弹层。编辑框 / 时间下拉
+  优先；弹层打开时不步进时间。
+- **A14**：设置里显示配置文件（`last.json`）与历史文件路径；「关于」弹层（应用 / 界面 /
+  数据来源 / 路径 / 说明，弹层叠在设置上，Esc 先关关于）。
+- **A15**：窗口尺寸走前端自有 `<state-dir>/window.json`（正常尺寸，非最大化 / Mini /
+  自测 / 截图 / `--size` 显式时不覆盖），不改 ViewSnapshot、不影响历史去重。
+- **A16**：命理流月列表补节气名 + 日期（列数 3→2）。
+- **根因修复（重要）**：agency 泵每 16 ms 无条件 `post(agency_tick)`，tick 慢于 16ms 时
+  libliui Loop 的 `process_posts` 排不空 → 主循环被饿死（帧、窗口 resize / 状态事件都没
+  了）：现象是术语淡出不收、Mini 还原不动、最大化不动、退出卡住（上一轮 `stopping` 只是
+  退出兜底）。现在泵里用 `agency_tick_pending` 保证同一时刻最多挂一个 tick，主循环空转
+  消除；`lap_smoke` 64 项全过。
+- **验证**：`--selftest` 72 行 ok（27 项场景诊断）；`lap_smoke` 64 项 PASS（新增 命理十神
+  术语、设置/关于 共 12 项）；`probe golden` 18 cases × 3 档 0 诊断（新增 state.about）；
+  `probe popups`；persistence / settings / last_state / xinpan_persist / font / remote /
+  auth / async / atspi / lap_events 全过；LAP 手测窗口尺寸 `window.json`（1200x700）恢复
+  与退出回写。
+- **仍未做**：C1 单实例 / 桌面激活、C2 历史服务生产化、C3 玄女文案；B3 列式表格等后端
+  `MingLiTable`；D 组 libliui 4 项（自动动画时钟 / 任意字体族 / 毛玻璃 / 更多 ui 控件）；
+  `Layout::shrink_text` 字号自适应；Mini 右键入口与真实合成器手测。
 

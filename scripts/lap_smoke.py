@@ -213,7 +213,10 @@ def main() -> int:
             ok, n = lap.wait(
                 lambda n: "ctl.name" in n and len([
                     i for i in n if i.startswith("ctl.mingli.")
-                    and "drill.pick" not in i]) == 27)
+                    and "drill.pick" not in i
+                    and not i.startswith(("ctl.mingli.shi_shen.",
+                                          "ctl.mingli.na_yin.",
+                                          "ctl.mingli.shensha."))]) == 27)
             check("命理步进器齐全（15 个出生 + 4 个下钻组 + 8 个下钻按钮）与姓名按钮", ok)
             year_before = n.get("ctl.mingli.year", {}).get("name")
             check("act ctl.mingli.year.next", lap.act("ctl.mingli.year.next"))
@@ -256,6 +259,29 @@ def main() -> int:
                 lambda n: n.get("ctl.mingli.drill.day", {}).get("name") != day_before)
             check("命理下钻流日点选", ok,
                   f"{day_before} → {n.get('ctl.mingli.drill.day', {}).get('name')}")
+
+            # A10：命理十神 / 纳音 / 神煞 → 术语弹层（TermSource 键已留好）。
+            check("act ctl.mingli.shi_shen.0",
+                  lap.act("ctl.mingli.shi_shen.0"))
+            ok, n = lap.wait(lambda n: "popup.card" in n)
+            check("命理十神 → 术语弹层", ok)
+            check("act popup.card.close", lap.act("popup.card.close"))
+            ok, n = lap.wait(lambda n: "popup.card" not in n)
+            check("关闭十神术语弹层", ok)
+
+            # A14：设置 → 关于 → 关闭（弹层叠在设置上面）。
+            check("act ctl.action.settings", lap.act("ctl.action.settings"))
+            ok, n = lap.wait(lambda n: "ctl.settings.about" in n)
+            check("设置弹层含「关于」", ok)
+            check("act ctl.settings.about", lap.act("ctl.settings.about"))
+            ok, n = lap.wait(lambda n: "ctl.about.close" in n)
+            check("关于弹层出现", ok)
+            check("act ctl.about.close", lap.act("ctl.about.close"))
+            ok, n = lap.wait(lambda n: "ctl.about.close" not in n)
+            check("关闭关于弹层", ok)
+            check("act ctl.settings.close", lap.act("ctl.settings.close"))
+            ok, n = lap.wait(lambda n: "ctl.settings.close" not in n)
+            check("关闭设置弹层", ok)
 
             # Mini：左右栏从 World 消失 / 回来（窗口尺寸由应用自己改）。
             full_bounds = n.get("board.palace.5", {}).get("bounds")
