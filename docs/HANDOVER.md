@@ -15,7 +15,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 | 验证 | `--selftest` 23 项断言、`scripts/lap_smoke.py` 30 项、headless 性能基准、`--stats` 逐帧耗时 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则、历史、持久化都在后端 |
 | 后端待办 | 存盘 / 导出 / 历史、请求参数持久化、命理流月流日下钻、（需要先画界面的）Mini 模式与设置面板、释义补全 |
-| libliui 待复核 | `move` / `show_menu` / `set_transparent` 三个新公开接口，**未提交** |
+| libliui 改动 | `move` / `show_menu` / `set_transparent` 三个新公开接口，已提交 `be8f273` 并推送；应用依赖它们 |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图慢在客户端；实例别共用 socket 路径 |
 
 ## 1. 先跑通（十分钟）
@@ -106,10 +106,11 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
    Qt 项目。
 6. **LAP 未接项**：`time.control`、AT-SPI、host-only 节点、事件订阅。
 
-## 5. libliui 侧：三个新接口待复核（未提交）
+## 5. libliui 侧：三个新接口（已提交 `be8f273`）
 
 应用默认的客户端装饰（圆角窗口 + 外框阴影 + 窗口按钮）依赖三个新公开接口。
-改动在 `~/jing/libliui` 的工作区里，**没有提交**，等作者复核：
+改动已提交到 `~/jing/libliui`（`be8f273`，`feat(core): 公开窗口移动、窗口菜单与透明输出`）
+并推送到 `wrz1911/libliui` 的 `main`：
 
 | 接口 | 作用 | 位置 |
 |---|---|---|
