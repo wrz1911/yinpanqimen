@@ -55,6 +55,7 @@
 | 33 | 采用 libliui B-725 alternate 字体族与按节点 font_family | libliui core/ABI/API + 应用默认/alt selftest、lap smoke、截图 | 盘面角色可单独用宋/楷；仍只有 default/alternate 两个字体角色 |
 | 34 | 采用 libliui B-726 AnimatedValue 目标/值通道 | libliui `ui.core_state` + 应用重建/selftest/lap smoke | 应用动画面板改用统一 target/value；Scene 仍由宿主逐帧重建 |
 | 35 | 采用 libliui B-727 Theme 自定义 token 与主题文件 | libliui theme C/C++/xun + 应用 --brand/--theme-file selftest/lap smoke/截图 | 命名自定义色与主题文件可用；多套命名主题仍不做 |
+| 36 | 采用 libliui B-728 UI 控件节点：历史按钮改 Kind::ui + UiRegistry | libliui xun/xun_draw/xun_json + 应用 selftest/lap smoke/截图 | ui 控件进入 Scene/World；尺寸显式，UI 自动测量未接；X-14 自动时钟仍待 |
 
 ## 现在的规模
 

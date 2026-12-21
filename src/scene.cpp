@@ -976,7 +976,12 @@ Node make_toolbar(const ViewState &view, const qimen::ChartData &chart) {
     chip("ctl.theme", view.dark ? "主题 深色" : "主题 浅色");
     chip("ctl.action.save", "存盘");
     chip("ctl.action.export", "导出");
-    chip("ctl.action.history", "历史");
+    Node history = make_node("ctl.action.history", Kind::ui);
+    history.ui = "button";
+    history.text = "历史";
+    history.layout.width = SizeSpec::fixed(Length::px(48.0f));
+    history.layout.height = SizeSpec::fixed(Length::px(28.0f));
+    push(row, std::move(history));
 
     if (view.csd) {
         // 三大金刚并在这一栏的最右边，用一条短竖线隔开。

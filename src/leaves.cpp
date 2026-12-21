@@ -7,6 +7,7 @@
 #include <string>
 
 #include "libliui/ui/canvas.hpp"
+#include "libliui/ui/button.hpp"
 
 #include <qimen/constants/names.h>
 #include <qimen/utf8.h>
@@ -687,6 +688,31 @@ libliui_result draw_mini_board(libliui_core_canvas *canvas,
 
 void register_leaves(xun::DrawResources &resources, const ui::Theme &theme,
                      const qimen::ChartData &chart, const ViewState &view) {
+    resources.ui.set_theme(&theme);
+    (void)resources.ui.add(
+        "button",
+        [&view](ui::Canvas &canvas,
+                const xun::SolvedNode &node) -> libliui_result {
+            ui::ButtonState state = ui::ButtonState::none;
+            if (view.hovered_id == node.id) {
+                state = state | ui::ButtonState::hovered;
+            }
+            if (view.pressed_id == node.id) {
+                state = state | ui::ButtonState::pressed;
+            }
+            const ui::ButtonDesc desc{
+                .label = node.text_content,
+                .kind = ui::ButtonKind::secondary,
+                .state = state,
+                .height = node.box.height,
+            };
+            const auto result = ui::draw_button(
+                canvas,
+                core::Rect{node.box.x, node.box.y, node.box.width,
+                           node.box.height},
+                desc);
+            return result ? LIBLIUI_RESULT_OK : result.error().code;
+        });
     (void)resources.leaves.add(
         "ypq.hairline",
         [&theme](libliui_core_canvas *canvas,
