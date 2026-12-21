@@ -248,7 +248,7 @@ Node info_row(const std::string &id, std::string label, std::string value,
     return row;
 }
 
-// 一柱：柱标签 + 干支。干支逐字拆开，各取五行色。
+// 一柱：柱标签 + 干支。干支用一个 rich-runs 文本节点，各字取五行色。
 Node pillar(const std::string &id, const std::string &label,
             const std::string &gan_zhi) {
     Node column = make_node(id, Kind::column);
@@ -257,16 +257,17 @@ Node pillar(const std::string &id, const std::string &label,
     column.layout.align_x = Align::center;
     push(column, make_text(id + ".label", label, "ypq.pillar.label"));
 
-    Node chars = make_node(id + ".chars", Kind::row);
-    hug_size(chars);
-    gap_px(chars, 3.0f);
+    Node chars = make_text(id + ".chars", "", "ypq.pillar.char");
     const std::size_t count = qimen::utf8::count(gan_zhi);
     for (std::size_t index = 0; index < count; ++index) {
         const std::string ch = qimen::utf8::at_str(gan_zhi, index);
-        Node char_node = make_text(id + ".char." + std::to_string(index), ch,
-                                   "ypq.pillar.char");
-        char_node.style.text_color = palette::wuxing_color(ch);
-        push(chars, std::move(char_node));
+        if (index != 0) {
+            chars.spans.push_back(xun::TextSpan{.text = " "});
+        }
+        chars.spans.push_back(xun::TextSpan{
+            .text = ch,
+            .text_color = palette::wuxing_color(ch),
+        });
     }
     push(column, std::move(chars));
     return column;

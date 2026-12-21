@@ -20,7 +20,7 @@
 | 验证 | 在用户当前 Wayland 会话里跑并截图 |
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
-| 交接 | 前端功能到第 19 轮；第 21 轮复验 B-703…B-714，第 22 轮采用 B-715 动画原语，第 23 轮采用 B-716 主题颜色覆盖；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21 轮复验 B-703…B-714，第 22 轮采用 B-715 动画原语，第 23 轮采用 B-716 主题颜色覆盖，第 24 轮采用 B-717 rich runs；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -54,12 +54,14 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   不可直接写。字号只有 9 个 `TextRole`；`Style` 没有阴影 / 渐变 / 字重。字体族
   在公开 API 层不可选。
 - B-703…B-714 后新增：`hit_transparent`、`HitResult::chain`、`layout_exempt`、
-  `Style::text_align`、`Node::spans`（仅颜色；不是完整字体 rich runs）、
+  `Style::text_align`、`Node::spans`（B-717 起支持逐 span TextRole）、
   `Layout::aspect`、`Style::text_scale`、`Layout::shrink_text`。
 - B-715 后新增公开 header-only `libliui::ui::Bezier` / `Spring` / `ease`；
   yinpanqimen 的 `src/motion.hpp` 已改为转发它，保留自己的 `pace`。
 - B-716 后 `--accent #RRGGBB` 通过 `Theme::with_color` 覆盖主题 accent；
   不传选项时仍用内置 Light / Dark。
+- B-717 后 `Node::spans` 的每个 span 可带 `text_role`；顶部四柱已经改成
+  rich-runs 文本节点，宫内的逐字节点因术语命中 id 仍保留。
 - `draw_plan` 只用 `fill_rect` / `stroke_rect` / `draw_text_runs` / `push_clip`。
   质感靠 `Kind::custom` + `LeafRegistry`（本项目 `src/leaves.cpp`）。
 - 布局要点：
@@ -70,7 +72,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   - `scroll` 的偏移是显式输入，滚轮由应用写入。
   - 解析顺序：role recipe → recipe 的 state_style → node.style → node.state_style。
 - `text_align` 已可用，但本项目仍未采用；多色混排仍用逐字节点（当前实现保留
-  字距与逐字命中），没有改用 `spans` 或完整 rich runs。
+  字距与逐字命中）；顶部四柱已改用 B-717 的 rich runs，宫内干仍拆节点。
 - `layout_exempt` 已可用；弹层仍是独立 Scene，未重构进主 Scene。
 - `hit_transparent` 已用于 `board.marks` / `board.fade`；几何命中兜底已删除。
 

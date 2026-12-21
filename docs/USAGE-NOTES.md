@@ -5,7 +5,7 @@
 > 标注：**已验证** = 亲手复现并确认；**推测** = 读源码/文档得出，未复现；
 > **未验证** = 没跑过。
 >
-> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖；
+> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs；
 > 下面带"已修 / 部分修 / 未采用"的标题是这一轮复验后的状态。完整对照与复现命令见
 > [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。
 
@@ -42,13 +42,16 @@
   3 个等宽 `column`。全项目因此多出约 80 个容器节点。
 - **建议**：`Style` 增加 `text_align`（start/center/end），作用于 text 节点内容盒。
 
-### X-04 没有 rich runs（已验证，绕路；B-709 仅颜色 span，未采用）
+### X-04 没有 rich runs（已验证，绕路；B-709 颜色 span + B-717 逐 span TextRole 已修，已采用顶部四柱）
 
-- **现象**：`Node` 只有 `std::string text`（`xun.hpp:240`），一个节点一种样式。
-  盘面逐字五行色只能一个字一个节点。
-- **影响**：九宫因此约 300 节点。设计草案 §6.3 里有 rich runs，实现里没有。
-- **建议**：实现 rich runs（`text + role/color/emphasis` 的小数组），或给 text 节点
-  一个"逐字着色"的轻量入口。
+- **现象**：`Node` 曾只有 `std::string text`，一个节点一种样式；盘面逐字五行色
+  只能一个字一个节点。
+- **影响**：九宫因此约 300 节点。设计草案 §6.3 里有 rich runs，早期实现没有。
+- **2026-12-21 更新**：B-709 先做颜色 span；B-717 把 `TextSpan` 扩展为
+  `text + text_color? + text_role?`，每个 span 解析独立 `TextStyle`，测量/
+  行盒/绘制/hit/caret/selection 走多 run。顶部四柱已改成 rich-runs 文本节点
+  （`top.pillar.N.chars`），宫内干仍因 `heaven.chars.<i>` / `earth.chars.<i>`
+  术语命中 id 保留逐字节点。省略号与 `shrink_text` 仍回退基础样式。
 
 ### X-05 `grid` 的 `style.fill` 会画到 padding 上（已验证，绕路）
 
@@ -848,3 +851,22 @@ accent；不传选项时沿用 Light / Dark。它解决了 L-01 中“主题颜�
 `scripts/lap_smoke.py` 30 项 PASS；`--accent bad` 报
 `--accent expects #RRGGBB`。详见
 [`LIBLIUI-2026-12-21-THEME.md`](LIBLIUI-2026-12-21-THEME.md)。
+
+
+---
+
+## 第 24 轮 · B-717 rich runs
+
+libliui 在 `8e7fe0b` 把 `TextSpan` 扩展为 `text + text_color? +
+text_role?`：每个 span 解析独立 `TextStyle`，测量、行盒、绘制、hit、caret、
+selection 使用同一组 runs；`SolvedNode::text_spans` 输出 role 与解析后的 style。
+省略号和 `shrink_text` 仍回退基础样式，并记为 catalog limitation
+`rich_runs_ellipsis_or_shrink_fallback`。
+
+应用把 `scene.cpp` 的顶部四柱从每字一个节点改成 rich-runs 文本节点，保留
+五行色；字间用空格 span 近似原 3px gap。宫内天/地盘干仍保留逐字节点，因为
+`heaven.chars.<i>` / `earth.chars.<i>` 是术语命中的稳定 id。
+
+验证：重建通过；`--selftest` PASS（70 帧）；`scripts/lap_smoke.py` 30 项
+PASS；截图检查顶部四柱五行色与间距正常。详见
+[`LIBLIUI-2026-12-21-RICH.md`](LIBLIUI-2026-12-21-RICH.md)。
