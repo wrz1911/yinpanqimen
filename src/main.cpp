@@ -27,6 +27,7 @@
 #include "libliui/core/path.hpp"
 #include "libliui/core/window.hpp"
 #include "libliui/ui/theme.hpp"
+#include "libliui/ui/theme_file.hpp"
 #include "libliui/xun.hpp"
 
 #include "agency.hpp"
@@ -79,6 +80,8 @@ struct Options {
     std::string font_numeric;
     std::string font_lyrics;
     std::string font_alt;
+    std::optional<libliui::core::Color> brand;
+    std::string theme_file;
     bool selftest = false;
     float width = 1440.0f;
     float height = 900.0f;
@@ -219,6 +222,24 @@ bool parse_options(int argc, char **argv, Options &options) {
                 return false;
             }
             options.accent = *parsed;
+        } else if (argument == "--brand") {
+            const char *value = next();
+            const auto parsed =
+                value != nullptr
+                    ? parse_hex_color(std::string_view(value))
+                    : std::nullopt;
+            if (!parsed) {
+                std::fprintf(stderr, "--brand expects #RRGGBB\n");
+                return false;
+            }
+            options.brand = *parsed;
+        } else if (argument == "--theme-file") {
+            const char *value = next();
+            if (value == nullptr || *value == '\0') {
+                std::fprintf(stderr, "--theme-file needs a path\n");
+                return false;
+            }
+            options.theme_file = value;
         } else if (argument == "--font-latin" ||
                    argument == "--font-cjk" ||
                    argument == "--font-numeric" ||
@@ -303,6 +324,7 @@ bool parse_options(int argc, char **argv, Options &options) {
                          "usage: %s [--pan 1..6] [--time \"YYYY-MM-DD HH:MM\"]\n"
                          "          [--select 0..9] [--theme light|dark]\n"
                          "          [--accent #RRGGBB]\n"
+                         "          [--brand #RRGGBB] [--theme-file PATH]\n"
                          "          [--font-latin FAM] [--font-cjk FAM]\n"
                          "          [--font-numeric FAM] [--font-lyrics FAM]\n"
                          "          [--font-alt FAM]\n"
@@ -446,15 +468,44 @@ int main(int argc, char **argv) {
         if (!created) {
             return std::nullopt;
         }
-        if (!options.accent) {
-            return std::move(*created);
+        ui::Theme theme = std::move(*created);
+        if (!options.theme_file.empty()) {
+            auto loaded = ui::load_theme_file(theme, options.theme_file);
+            if (!loaded) {
+                std::fprintf(stderr,
+                             "theme file error at line %zu: %s\n",
+                             loaded.error().line,
+                             loaded.error().message.c_str());
+                return std::nullopt;
+            }
+            theme = std::move(*loaded);
         }
-        auto custom = created->with_color(ui::ThemeColor::accent,
-                                          *options.accent);
-        if (!custom) {
-            return std::nullopt;
+        if (options.accent) {
+            auto custom = theme.with_color(ui::ThemeColor::accent,
+                                           *options.accent);
+            if (!custom) {
+                return std::nullopt;
+            }
+            theme = std::move(*custom);
         }
-        return std::move(*custom);
+        if (options.brand) {
+            auto custom = theme.with_custom_color("brand", *options.brand);
+            if (!custom) {
+                return std::nullopt;
+            }
+            theme = std::move(*custom);
+        } else if (!theme.custom_color("brand")) {
+            const auto accent = theme.color(ui::ThemeColor::accent);
+            if (!accent) {
+                return std::nullopt;
+            }
+            auto custom = theme.with_custom_color("brand", *accent);
+            if (!custom) {
+                return std::nullopt;
+            }
+            theme = std::move(*custom);
+        }
+        return std::move(theme);
     };
     auto theme_created = make_theme(options.dark);
     if (!theme_created) {

@@ -544,6 +544,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
     {
         Node selected = fx_layer(id, ".fx.sel", 0.0f);
         selected.style.border = ui::ThemeColor::accent;
+        selected.style.custom_border = "brand";
         selected.style.border_width = 2.0f;
         selected.style.opacity = select_of(view, id);
         push(cell, std::move(selected));

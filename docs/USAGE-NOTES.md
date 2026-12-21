@@ -5,7 +5,7 @@
 > 标注：**已验证** = 亲手复现并确认；**推测** = 读源码/文档得出，未复现；
 > **未验证** = 没跑过。
 >
-> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接、B-722 字体族入口、B-723 诊断/采用、B-724 grid fill、B-725 alternate 字体、B-726 AnimatedValue；
+> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接、B-722 字体族入口、B-723 诊断/采用、B-724 grid fill、B-725 alternate 字体、B-726 AnimatedValue、B-727 Theme 自定义/文件；
 > 下面带"已修 / 部分修 / 未采用"的标题是这一轮复验后的状态。完整对照与复现命令见
 > [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。
 
@@ -97,14 +97,16 @@
 
 ## B. libliui
 
-### L-01 Theme 不可写（已验证；B-716/B-720 已修，`--accent` 已采用）
+### L-01 Theme 不可写（已验证；B-716/B-720/B-727 已修，`--accent`/`--brand`/`--theme-file` 已采用）
 
 - 旧 API 只有 `create` / `high_contrast` / `color` / `metric`（`ui/theme.h`），
   没有 setter；22 个语义色之外的颜色只能在 leaf 里自己画。
 - B-716 增加 `Theme::with_color` / `libliui_ui_theme_with_color`，可从内置
   主题复制并覆盖一个基础颜色 token；派生 token 仍不可直接写。应用新增
   `--accent #RRGGBB` 使用它；不传选项时视觉不变。
-- B-720 又把全部 22 个颜色 token 与 10 个度量 token 变成可覆盖；仍没有主题文件、多套命名主题、新增 token 或从空主题开始的入口。
+- B-720 又把全部 22 个颜色 token 与 10 个度量 token 变成可覆盖；B-727 增加
+  命名自定义色与 `--theme-file` 逐行覆盖；仍没有多套命名主题或从空主题
+  开始的入口。
 
 ### L-02 字体族不可选（已验证；B-722/B-725 部分修，应用级五族 + 按节点 alternate）
 
@@ -1014,3 +1016,25 @@ Scene 生成器和 leaf 读取 `value()`。宿主仍拥有帧泵，Scene 仍每�
 验证：应用重建通过；默认 `--selftest` PASS（70 帧）；`scripts/lap_smoke.py`
 30 项 PASS；libliui `ui.core_state`、`core.abi_headers` 与 API 索引通过。
 详见 [`LIBLIUI-2026-12-21-ANIMATED.md`](LIBLIUI-2026-12-21-ANIMATED.md)。
+
+---
+
+## 第 35 轮 · B-727 Theme 自定义 token 与主题文件
+
+libliui 在 `98cd6e3` 增加命名自定义色（`with_custom_color` / `custom_color`
+/ `custom_color_names` / `clone`）和 `theme_file.hpp`。应用新增：
+
+```sh
+--brand #RRGGBB
+--theme-file PATH
+```
+
+`--brand` 设置 Theme 的 `brand` 自定义色；未传时自动跟随 accent。选中宫边框
+通过 `Style::custom_border` 使用 brand，导航指示条在 leaf 中优先读取
+`theme.custom_color("brand")`。`--theme-file` 可覆盖颜色、度量与
+`custom.<name>`，无效 key 报 `theme file error at line N`。
+
+验证：默认 `--selftest` PASS（70 帧）、`scripts/lap_smoke.py` 30 项 PASS；
+`--brand '#ff7a1a'` 的 `--selftest` PASS（70 帧）并截图确认品牌色；
+`--theme-file` 出图成功，未知 key 报行号；libliui theme/C++/xun/ABI/API 通过。
+详见 [`LIBLIUI-2026-12-21-THEME-FILE.md`](LIBLIUI-2026-12-21-THEME-FILE.md)。

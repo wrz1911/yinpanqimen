@@ -110,7 +110,12 @@ libliui_result draw_fx(libliui_core_canvas *canvas, const xun::SolvedNode &node)
 libliui_result draw_nav_indicator(libliui_core_canvas *canvas,
                                   const xun::SolvedNode &node,
                                   const ui::Theme &theme) {
-    const auto accent = theme.color(ui::ThemeColor::accent);
+    std::optional<core::Color> accent = theme.custom_color("brand");
+    if (!accent) {
+        if (const auto fallback = theme.color(ui::ThemeColor::accent)) {
+            accent = *fallback;
+        }
+    }
     if (!accent) {
         return LIBLIUI_RESULT_INTERNAL;
     }
