@@ -38,17 +38,33 @@ struct ViewSnapshot {
     std::string saved_at;
 };
 
+// 历史存储接口：本地文件、服务端或测试实现都可以替换。
+class HistorySource {
+public:
+    virtual ~HistorySource() = default;
+    virtual std::expected<HistoryEntry, std::string> save(
+        const ViewSnapshot &snapshot) const = 0;
+    virtual std::expected<std::vector<HistoryEntry>, std::string> list()
+        const = 0;
+    virtual std::expected<ViewSnapshot, std::string> load(
+        std::string_view id) const = 0;
+    virtual std::expected<void, std::string> remove(
+        std::string_view id) const = 0;
+};
+
 // 本地历史目录：一个快照一个 JSON 文件，保存/读取/删除都只处理快照目录。
-class HistoryStore {
+class HistoryStore final : public HistorySource {
 public:
     explicit HistoryStore(std::filesystem::path root);
 
     std::expected<HistoryEntry, std::string> save(
-        const ViewSnapshot &snapshot) const;
-    std::expected<std::vector<HistoryEntry>, std::string> list() const;
+        const ViewSnapshot &snapshot) const override;
+    std::expected<std::vector<HistoryEntry>, std::string> list()
+        const override;
     std::expected<ViewSnapshot, std::string> load(
-        std::string_view id) const;
-    std::expected<void, std::string> remove(std::string_view id) const;
+        std::string_view id) const override;
+    std::expected<void, std::string> remove(
+        std::string_view id) const override;
 
     [[nodiscard]] const std::filesystem::path &root() const noexcept {
         return root_;

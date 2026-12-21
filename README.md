@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，业务待后端（2026-12，第 47 轮：本地存盘、历史与导出）。前端不含排盘与规则；存盘 / 历史 / 导出已有本地最小实现；接手清单见 [交接心得](docs/HANDOVER.md)。
+**阶段：** 界面完成，业务待后端（2026-12，第 48 轮：HistorySource 与导出目录）。前端不含排盘与规则；存盘 / 历史 / 导出已有本地最小实现；接手清单见 [交接心得](docs/HANDOVER.md)。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -59,7 +59,8 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--brand #RRGGBB` | 设置 Theme 的 `brand` 自定义色；未传时跟随 accent |
 | `--theme-file PATH` | 从文件加载颜色/度量/`custom.<name>` 覆盖；错误带行号 |
 | `--theme contrast` | 使用 ThemeSet 标准高对比深色主题 |
-| `--state-dir PATH` | 本地历史 / 导出目录（默认 `XDG_STATE_HOME/yinpanqimen` 或 `~/.local/state/yinpanqimen`） |
+| `--state-dir PATH` | 本地历史目录（默认 `XDG_STATE_HOME/yinpanqimen` 或 `~/.local/state/yinpanqimen`） |
+| `--export-dir PATH` | 导出目录（默认 `<state-dir>/exports`） |
 | `--size WxH` | 窗口逻辑尺寸（默认 1440×900，最小 1024×680；窄于 1180 进入紧凑布局） |
 | `--screenshot PATH` | 捕获一帧写 PNG 后退出 |
 | `--quit-after-ms N` | 超时退出 |

@@ -18,8 +18,8 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零） |
 | 验证 | `--selftest` 36 行 ok（含 13 项场景诊断）、`scripts/lap_smoke.py` 30 项、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；本地存盘 / 历史是 `HistoryStore` 最小实现 |
-| 后端待办 | 服务端持久化 / 同步、请求参数跨设备、命理流月流日下钻、（需要先画界面的）Mini 模式与设置面板、释义补全 |
-| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–43 轮采用 B-703…B-734，逐轮记录在 [history/](history/README.md)；第 44 轮因能力补齐解锁的项见 §9；第 45 轮节点级缩放见 §10；第 46 轮 LAP host-only / 事件订阅见 §11；第 47 轮本地存盘 / 历史 / 导出见 §12 |
+| 后端待办 | 服务端历史实现、请求参数跨设备、命理流月流日下钻、（需要先画界面的）Mini 模式与设置面板、释义补全 |
+| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–43 轮采用 B-703…B-734，逐轮记录在 [history/](history/README.md)；第 44 轮因能力补齐解锁的项见 §9；第 45 轮节点级缩放见 §10；第 46 轮 LAP host-only / 事件订阅见 §11；第 47 轮本地存盘 / 历史 / 导出见 §12；第 48 轮 HistorySource / 导出目录见 §13 |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径；LAP 开启后动画时钟是 World 时间 |
 
 ## 1. 先跑通（十分钟）
@@ -238,3 +238,11 @@ backdrop 模糊）、求解器自动动画时钟、任意字体家族 / 每 glyp
   `scripts/persistence_smoke.py` 覆盖保存→恢复→删除→导出。
 - 验证：persistence smoke、默认 selftest 36 行 ok、lap_smoke 30 项 PASS。
 - 边界：字体设置不进入快照；无排序 / 搜索 / 撤销；无服务端同步。
+
+## 13. 第 48 轮交接（2026-12-21，HistorySource 与导出目录）
+
+- 新增 `HistorySource` 抽象（`save` / `list` / `load` / `remove`），`HistoryStore`
+  继承它；`main` 通过接口引用调用，服务端后端可替换实现。
+- 新增 `--export-dir PATH`；默认 `<state-dir>/exports`。`scripts/persistence_smoke.py`
+  使用独立导出目录验证。
+- 验证：persistence smoke、默认 selftest 36 行 ok、lap_smoke 30 项 PASS。

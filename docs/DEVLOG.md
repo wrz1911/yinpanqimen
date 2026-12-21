@@ -67,6 +67,7 @@
 | 45 | 采用 libliui B-735 节点级缩放（`Style::scale` / `scale_channel`），按钮按压 0.975 缩放；修正第 44 轮文档残留 | libliui xun/xun_json/xun_draw + 应用 selftest/lap smoke/截图 | 缩放只作用于绘制，布局/命中/World 不变；仍无弹层毛玻璃、自动时钟、任意字体家族 |
 | 46 | LAP host-only 静态信息与事件订阅验证 | AT-SPI smoke + LAP event smoke + selftest/lap smoke | 顶部信息 / 四柱 host-only；Agent snapshot 过滤；observe.subscribe 收到 node.changed |
 | 47 | 本地存盘 / 历史 / 导出最小实现 | persistence smoke + selftest/lap smoke | version 1 JSON、历史弹层恢复/删除、导出 PNG；字体设置不进入快照 |
+| 48 | HistorySource 接口与导出目录选项 | persistence smoke（自定义 --export-dir）+ selftest/lap smoke | save/list/load/remove 可替换；历史目录与导出目录分离 |
 
 ## 现在的规模
 

@@ -87,6 +87,7 @@ struct Options {
     std::string theme_file;
     std::optional<std::string> theme_text;
     std::string state_dir;
+    std::string export_dir;
     bool selftest = false;
     float width = 1440.0f;
     float height = 900.0f;
@@ -258,6 +259,13 @@ bool parse_options(int argc, char **argv, Options &options) {
                 return false;
             }
             options.state_dir = value;
+        } else if (argument == "--export-dir") {
+            const char *value = next();
+            if (value == nullptr || *value == '\0') {
+                std::fprintf(stderr, "--export-dir needs a path\n");
+                return false;
+            }
+            options.export_dir = value;
         } else if (argument == "--font-latin" ||
                    argument == "--font-cjk" ||
                    argument == "--font-numeric" ||
@@ -343,7 +351,7 @@ bool parse_options(int argc, char **argv, Options &options) {
                          "          [--select 0..9] [--theme light|dark|contrast]\n"
                          "          [--accent #RRGGBB]\n"
                          "          [--brand #RRGGBB] [--theme-file PATH]\n"
-                         "          [--state-dir PATH]\n"
+                         "          [--state-dir PATH] [--export-dir PATH]\n"
                          "          [--font-latin FAM] [--font-cjk FAM]\n"
                          "          [--font-numeric FAM] [--font-lyrics FAM]\n"
                          "          [--font-alt FAM]\n"
@@ -587,7 +595,8 @@ int main(int argc, char **argv) {
         options.state_dir.empty()
             ? default_state_dir()
             : std::filesystem::path(options.state_dir);
-    HistoryStore history_store(state_dir / "history");
+    HistoryStore local_history_store(state_dir / "history");
+    HistorySource &history_store = local_history_store;
     std::optional<std::string> pending_export;
     std::uint64_t rebuild_count = 0;
     std::uint64_t needs_rebuild_count = 0;
@@ -851,14 +860,18 @@ int main(int argc, char **argv) {
     };
     const auto export_path = [&]() {
         std::error_code error;
-        std::filesystem::create_directories(state_dir / "exports", error);
+        const std::filesystem::path export_root =
+            options.export_dir.empty()
+                ? state_dir / "exports"
+                : std::filesystem::path(options.export_dir);
+        std::filesystem::create_directories(export_root, error);
         const auto now = std::chrono::system_clock::now();
         const std::time_t time = std::chrono::system_clock::to_time_t(now);
         std::tm tm{};
         localtime_r(&time, &tm);
         char buffer[32]{};
         std::strftime(buffer, sizeof(buffer), "%Y%m%d-%H%M%S", &tm);
-        return (state_dir / "exports" /
+        return (export_root /
                 ("yinpanqimen-" + std::string(buffer) + ".png"))
             .string();
     };

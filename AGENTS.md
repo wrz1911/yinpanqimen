@@ -21,7 +21,7 @@
 | 验证 | 在用户当前 Wayland 会话里跑并截图 |
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
-| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出、第 48 轮 HistorySource 接口与导出目录；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -127,6 +127,13 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 - `scripts/atspi_smoke.py` 用 GI Atspi 验证这些 label；`scripts/lap_events.py`
   验证 host-only 不进入 snapshot，且 `observe.subscribe` 收到 `node.changed`。
 - 验证：AT-SPI smoke、LAP event smoke、selftest 36 行、lap_smoke 30 项通过。
+
+## 第 48 轮（HistorySource 与导出目录）
+
+- `HistorySource` 抽象 save/list/load/remove；`HistoryStore` 实现它，主程序通过
+  接口引用调用，为服务端后端留接缝。
+- 新增 `--export-dir PATH`；默认 `<state-dir>/exports`；persistence smoke 使用自定义
+  导出目录验证。
 
 ## 第 47 轮（本地存盘 / 历史 / 导出）
 

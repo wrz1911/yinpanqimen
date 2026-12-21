@@ -1,4 +1,4 @@
-# 本地存盘 / 历史 / 导出（第 47 轮）
+# 本地存盘 / 历史 / 导出（第 47–48 轮）
 
 > 日期：2026-12-21。应用侧本地后端的最小实现；前置：
 > [`LIBLIUI-2026-12-21-LAP-HOST-ONLY.md`](LIBLIUI-2026-12-21-LAP-HOST-ONLY.md)。
@@ -34,9 +34,16 @@
 - 手工检查保存 JSON：`version = 1`、`theme_text` 非空、刻盘快照
   `request.pan_type = 2`。
 
-## 4. 边界
+## 4. 第 48 轮补充
+
+- `HistorySource` 抽象 `save` / `list` / `load` / `remove`；`HistoryStore` 是本地
+  文件实现，`main` 通过接口引用调用，服务端后端可替换。
+- `--export-dir PATH` 分离导出目录；默认使用 `<state-dir>/exports`；
+  persistence smoke 使用独立目录。
+
+## 5. 边界
 
 - 这是本地演示后端，不是完整业务服务；没有跨设备同步、撤销栈或导出内容选项；
 - 主题字体设置（`--font-*`）不进入快照，恢复不改变当前字体；
 - 历史弹层没有排序/搜索，坏文件会静默跳过；
-- `--state-dir` 之外的导出路径没有提供。
+- 历史目录与导出目录已分离（`--state-dir` / `--export-dir`）。

@@ -115,9 +115,11 @@ def main(argv: list[str] | None = None) -> int:
     tmpdir = Path(tempfile.mkdtemp(prefix="ypq-persist-"))
     socket_path = tmpdir / "agency.sock"
     state_dir = tmpdir / "state"
+    export_dir = tmpdir / "exports-custom"
     process = subprocess.Popen(
         [args.binary, "--agency", str(socket_path),
          "--state-dir", str(state_dir),
+         "--export-dir", str(export_dir),
          "--quit-after-ms", "20000"],
         env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     )
@@ -215,7 +217,6 @@ def main(argv: list[str] | None = None) -> int:
             return 1
 
         client.act("ctl.action.export")
-        export_dir = state_dir / "exports"
         png = None
         for _ in range(100):
             files = sorted(export_dir.glob("*.png"))
