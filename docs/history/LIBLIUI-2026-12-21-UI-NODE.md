@@ -55,5 +55,5 @@ history.layout.height = SizeSpec::fixed(Length::px(28.0f));
 ## 5. 相关记录
 
 - [`LIBLIUI-2026-12-21-THEME-FILE.md`](LIBLIUI-2026-12-21-THEME-FILE.md)：B-727；
-- [`USAGE-NOTES.md`](USAGE-NOTES.md)：L-03；
-- [`DEVLOG.md`](DEVLOG.md)：第 36 轮。
+- [`USAGE-NOTES.md`](../USAGE-NOTES.md)：L-03；
+- [`DEVLOG.md`](../DEVLOG.md)：第 36 轮。

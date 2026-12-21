@@ -41,5 +41,5 @@ padding band，`ypq.board.marks` 仍负责画盘外带和暗干/驿马。区别�
 ## 5. 相关记录
 
 - [`LIBLIUI-2026-12-21-POPUP.md`](LIBLIUI-2026-12-21-POPUP.md)：上一轮；
-- [`USAGE-NOTES.md`](USAGE-NOTES.md)：X-05；
-- [`DEVLOG.md`](DEVLOG.md)：第 32 轮。
+- [`USAGE-NOTES.md`](../USAGE-NOTES.md)：X-05；
+- [`DEVLOG.md`](../DEVLOG.md)：第 32 轮。

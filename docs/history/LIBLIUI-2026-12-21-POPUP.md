@@ -47,5 +47,5 @@
 ## 5. 相关记录
 
 - [`LIBLIUI-2026-12-21-ADOPTION.md`](LIBLIUI-2026-12-21-ADOPTION.md)：B-723；
-- [`USAGE-NOTES.md`](USAGE-NOTES.md)：X-12；
-- [`DEVLOG.md`](DEVLOG.md)：第 31 轮。
+- [`USAGE-NOTES.md`](../USAGE-NOTES.md)：X-12；
+- [`DEVLOG.md`](../DEVLOG.md)：第 31 轮。

@@ -9,7 +9,7 @@
 > `shrink_text`、LAP 截图编码优化和捕获代次（B-703…B-714）；B-715 又公开了
 > `Bezier` / `Spring` / `ease` 动画原语。下面每条加了
 > 状态前缀；逐条提交与验证命令见
-> [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。
+> [`history/LIBLIUI-2026-12-21.md`](history/LIBLIUI-2026-12-21.md)。
 
 ## 一、libliui
 
@@ -129,7 +129,7 @@
    正方形。
 6. **Style 字段太少**（已验证）：无阴影、渐变、字重、字距、虚线边框。视觉自由全靠
    leaf，而 leaf 拿不到主题之外的东西，等于把"法由框架、形由应用"压到只剩 leaf。
-7. **没有过渡**（已验证；**B-715 公开曲线/弹簧，B-719 ColorMix，B-726 AnimatedValue 目标/值通道；Scene 自动值通道仍未修**）：
+7. **没有过渡**（已验证；**已修**：B-715 曲线/弹簧、B-719 ColorMix、B-726 AnimatedValue、B-730 Scene 通道、B-731 默认响应；自动时钟仍未做）：
    状态切换是瞬时的，hover/选中过渡要应用自己做帧泵。
 8. **诊断会刷屏**（已验证）：小窗口下 80 条 warning，缺少分级与聚合。
 9. **未验证**（第 21 轮也未重测）：`LayoutCache` 的实际效果；约 300 节点全量 solve 的耗时；`xun_json`
@@ -173,7 +173,7 @@
 | 巽为风：装饰节点（不参与布局 / 命中）（B-708 已修，未采用） | 卡片背景、盘外标记、氛围层 |
 | 巽为风：浮层 / 叠加层入口（B-708 已修，弹层未采用） | 弹层、抽屉、拖动指示器现在要宿主自己叠一层 Scene（X-12） |
 | 巽为风：leaf 失败不要中断整棵树（B-704 已修） | 一个装饰 leaf 的小错会让后续子树全部不画（X-13） |
-| 巽为风：动画 / 插值原语（B-715 公开 Bezier/Spring/ease；B-719 支持 Style ColorMix；B-730 有 Scene 通道） | 宿主仍推进通道并重建 Scene；颜色插值可声明 mix，opacity/amount 可按通道名取值；hug 宽度仍受父轴限制 |
+| 巽为风：动画 / 插值原语（B-715 公开 Bezier/Spring/ease；B-719 支持 Style ColorMix；B-730 有 Scene 通道） | 宿主推进通道；只有显式状态变化才重建 Scene；颜色插值可声明 mix，opacity/amount 可按通道名取值；hug 宽度仍受父轴限制 |
 | ~~libliui：透明窗口输出~~ | 已补 `set_transparent`（L-08）；圆角窗口 + 外框阴影已实现 |
 | ~~libliui：`scripts/lap` 的截图编码~~ | B-712 优化透明窗口边带反预乘；自动化里仍优先 `observe.snapshot`，截图只留一张 |
 | ~~libliui：CSD 的移动 / 窗口菜单入口~~ | 已补 `move()` / `show_menu()`；`minimize()` / `toggle_maximize()` 本来就有。缩放（resize）仍只有边距自带的 resize_border |

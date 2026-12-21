@@ -54,5 +54,5 @@ python3 scripts/lap_smoke.py
 ## 5. 相关记录
 
 - [`LIBLIUI-2026-12-21-THEME-TOKENS.md`](LIBLIUI-2026-12-21-THEME-TOKENS.md)：B-720；
-- [`USAGE-NOTES.md`](USAGE-NOTES.md)：L-03；
-- [`DEVLOG.md`](DEVLOG.md)：第 28 轮。
+- [`USAGE-NOTES.md`](../USAGE-NOTES.md)：L-03；
+- [`DEVLOG.md`](../DEVLOG.md)：第 28 轮。

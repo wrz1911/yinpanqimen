@@ -62,6 +62,6 @@ python3 scripts/lap_smoke.py
 ## 5. 相关记录
 
 - [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)：B-703…B-714 的总表；
-- [`FRAMEWORK-NOTES.md`](FRAMEWORK-NOTES.md)：缺口清单与当前状态；
-- [`USAGE-NOTES.md`](USAGE-NOTES.md)：X-10 / X-14 的历史现象与建议；
-- [`DEVLOG.md`](DEVLOG.md)：第 22 轮的变更与验证。
+- [`FRAMEWORK-NOTES.md`](../FRAMEWORK-NOTES.md)：缺口清单与当前状态；
+- [`USAGE-NOTES.md`](../USAGE-NOTES.md)：X-10 / X-14 的历史现象与建议；
+- [`DEVLOG.md`](../DEVLOG.md)：第 22 轮的变更与验证。

@@ -68,5 +68,5 @@ B-725 增加第五个 `alternate` 族和按节点选择：
 ## 5. 相关记录
 
 - [`LIBLIUI-2026-12-21-FONTS.md`](LIBLIUI-2026-12-21-FONTS.md)：B-722；
-- [`USAGE-NOTES.md`](USAGE-NOTES.md)：L-02；
-- [`DEVLOG.md`](DEVLOG.md)：第 33 轮。
+- [`USAGE-NOTES.md`](../USAGE-NOTES.md)：L-02；
+- [`DEVLOG.md`](../DEVLOG.md)：第 33 轮。

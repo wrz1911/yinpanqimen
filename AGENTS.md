@@ -20,7 +20,7 @@
 | 验证 | 在用户当前 Wayland 会话里跑并截图 |
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
-| 交接 | 前端功能到第 19 轮；第 21 轮复验 B-703…B-714，第 22 轮采用 B-715 动画原语，第 23 轮采用 B-716 主题颜色覆盖，第 24 轮采用 B-717 rich runs，第 25 轮采用 B-718 rich 省略号/shrink，第 26 轮采用 B-719 ColorMix 颜色插值，第 27 轮采用 B-720 Theme 全 token 覆盖，第 28 轮采用 B-721 custom leaf→ui::Canvas 桥接，第 29 轮采用 B-722 字体族公开入口，第 30 轮采用 text_align / aspect 与 X-08/X-09 修正，第 31 轮弹层改用 layout_exempt 单 Scene，第 32 轮采用 B-724 grid fill 内容盒，第 33 轮采用 B-725 alternate 字体族与按节点 font_family，第 34 轮采用 B-726 AnimatedValue 值通道，第 35 轮采用 B-727 Theme 自定义 token 与主题文件，第 36 轮采用 B-728 UI 控件节点，第 37 轮采用 B-729 UI button 自动测量，第 38 轮采用 B-730 Scene 动画值通道，第 39 轮采用 B-731 AnimatedValue 默认响应与 Scene 推进，第 40 轮持久化 Scene 导航通道并修正选中宫位 ID，第 41 轮采用 B-732 UI chip 自动测量，第 42 轮采用 B-733 ThemeSet 多套命名主题，第 43 轮完成动画帧泵 P0 与诊断不变量 P1；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -126,35 +126,13 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 
 对 libliui / LAP / 巽为风的看法与"前端还缺什么"的清单见
 [`docs/FRAMEWORK-NOTES.md`](docs/FRAMEWORK-NOTES.md)（含已验证 / 推测 / 未验证标
-注）；2026-12-21 这轮 libliui 更新的复验状态见
-[`docs/LIBLIUI-2026-12-21.md`](docs/LIBLIUI-2026-12-21.md)，动画原语采用记录见
-[`docs/LIBLIUI-2026-12-21-MOTION.md`](docs/LIBLIUI-2026-12-21-MOTION.md)，主题
-颜色覆盖记录见
-[`docs/LIBLIUI-2026-12-21-THEME.md`](docs/LIBLIUI-2026-12-21-THEME.md)，rich runs 边界见
-[`docs/LIBLIUI-2026-12-21-RICH-EDGE.md`](docs/LIBLIUI-2026-12-21-RICH-EDGE.md)，颜色插值采用见
-[`docs/LIBLIUI-2026-12-21-COLORMIX.md`](docs/LIBLIUI-2026-12-21-COLORMIX.md)，Theme 全 token 覆盖见
-[`docs/LIBLIUI-2026-12-21-THEME-TOKENS.md`](docs/LIBLIUI-2026-12-21-THEME-TOKENS.md)，ui 桥接见
-[`docs/LIBLIUI-2026-12-21-UIBRIDGE.md`](docs/LIBLIUI-2026-12-21-UIBRIDGE.md)，字体采用见
-[`docs/LIBLIUI-2026-12-21-FONTS.md`](docs/LIBLIUI-2026-12-21-FONTS.md)，采用与诊断修正见
-[`docs/LIBLIUI-2026-12-21-ADOPTION.md`](docs/LIBLIUI-2026-12-21-ADOPTION.md)，弹层集成见
-[`docs/LIBLIUI-2026-12-21-POPUP.md`](docs/LIBLIUI-2026-12-21-POPUP.md)，grid fill 修正见
-[`docs/LIBLIUI-2026-12-21-GRIDFILL.md`](docs/LIBLIUI-2026-12-21-GRIDFILL.md)，alternate 字体见
-[`docs/LIBLIUI-2026-12-21-FONT-ALT.md`](docs/LIBLIUI-2026-12-21-FONT-ALT.md)，动画值通道见
-[`docs/LIBLIUI-2026-12-21-ANIMATED.md`](docs/LIBLIUI-2026-12-21-ANIMATED.md)，主题文件见
-[`docs/LIBLIUI-2026-12-21-THEME-FILE.md`](docs/LIBLIUI-2026-12-21-THEME-FILE.md)，UI 节点见
-[`docs/LIBLIUI-2026-12-21-UI-NODE.md`](docs/LIBLIUI-2026-12-21-UI-NODE.md)，自动测量见
-[`docs/LIBLIUI-2026-12-21-UI-MEASURE.md`](docs/LIBLIUI-2026-12-21-UI-MEASURE.md)，Scene 通道见
-[`docs/LIBLIUI-2026-12-21-SCENE-CHANNEL.md`](docs/LIBLIUI-2026-12-21-SCENE-CHANNEL.md)，默认响应见
-[`docs/LIBLIUI-2026-12-21-MOTION-DEFAULTS.md`](docs/LIBLIUI-2026-12-21-MOTION-DEFAULTS.md)，持久化见
-[`docs/LIBLIUI-2026-12-21-PERSISTENT-CHANNELS.md`](docs/LIBLIUI-2026-12-21-PERSISTENT-CHANNELS.md)，chip 测量见
-[`docs/LIBLIUI-2026-12-21-UI-CHIP.md`](docs/LIBLIUI-2026-12-21-UI-CHIP.md)，多主题见
-[`docs/LIBLIUI-2026-12-21-THEME-SET.md`](docs/LIBLIUI-2026-12-21-THEME-SET.md)，帧泵与诊断见
-[`docs/LIBLIUI-2026-12-21-ANIMATION-PUMP.md`](docs/LIBLIUI-2026-12-21-ANIMATION-PUMP.md)。
+注）。libliui 更新（B-703…B-734）的复验总表、采用记录与已修条目都在
+[`docs/history/`](docs/history/README.md)。
 
 逐轮遇到的问题（现象 / 复现 / 定位 / 建议 / 本项目处理）见
 [`docs/USAGE-NOTES.md`](docs/USAGE-NOTES.md)。后端从
 [`docs/HANDOVER.md`](docs/HANDOVER.md) 接手。验证与复现工具：
-`./build/yinpanqimen --selftest`（23 项断言）、`python3 scripts/lap_smoke.py`
+`./build/yinpanqimen --selftest`（34 行 ok，含 11 项场景诊断）、`python3 scripts/lap_smoke.py`
 （30 项 LAP 断言）、`./build/yinpanqimen_probe [fill|align|app|terms|bench]`、
 `./build/yinpanqimen --stats`。
 

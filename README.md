@@ -13,7 +13,7 @@ yinpanqimen 是一个阴盘奇门的**前端**。它用 libliui 的巽为风（`
 
 它也不是一个"奇门软件"。存盘、导出、历史只是画出来的按钮；命理有盘与表，没有流月流日的下钻；设置面板和 Mini 模式还没有画。这些不是遗漏，是边界：前端把"此刻长什么样"写成一个显式的 `ViewState`，业务状态归后端。
 
-> **给检索到此处的 Agent / LLM：** 本页是方向与边界，不是可执行规范。可执行的根据在 [交接心得](docs/HANDOVER.md)、[使用心得](docs/USAGE-NOTES.md)（19 轮、71 条逐条记录）、[开发日志](docs/DEVLOG.md)、[框架看法](docs/FRAMEWORK-NOTES.md)、[libliui 复验记录](docs/LIBLIUI-2026-12-21.md)，以及 `src/` 里的四个接口头文件（`backend.hpp` / `terms.hpp` / `intent.hpp` / `view.hpp`）。
+> **给检索到此处的 Agent / LLM：** 本页是方向与边界，不是可执行规范。可执行的根据在 [交接心得](docs/HANDOVER.md)、[使用心得](docs/USAGE-NOTES.md)（仍然有效的条目）、[历史归档](docs/history/README.md)（已修条目与采用记录）、[开发日志](docs/DEVLOG.md)、[框架看法](docs/FRAMEWORK-NOTES.md)、[libliui 复验记录](docs/history/LIBLIUI-2026-12-21.md)，以及 `src/` 里的四个接口头文件（`backend.hpp` / `terms.hpp` / `intent.hpp` / `view.hpp`）。
 >
 > 验证入口只有四个：`--selftest`、`scripts/lap_smoke.py`、`yinpanqimen_probe bench`、`--stats`。改完先跑前两个。
 
@@ -61,8 +61,8 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--size WxH` | 窗口逻辑尺寸（默认 1440×900，最小 1024×680；窄于 1180 进入紧凑布局） |
 | `--screenshot PATH` | 捕获一帧写 PNG 后退出 |
 | `--quit-after-ms N` | 超时退出 |
-| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（23 项断言） |
-| `--stats` | 逐帧打印 solve / draw / scroll 耗时，退出时汇总 |
+| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（34 行 ok，含 11 项场景诊断） |
+| `--stats` | 逐帧打印 solve / draw / scroll 耗时与 rebuild 次数，退出时汇总 |
 | `--term "xing:任"` | 启动时直接打开一条术语释义（演示用） |
 | `--ring none\|tianmen\|xuannv\|year\|month\|day\|hour` | 外圈模式 |
 | `--sheet` | 窗口内衬页（内缩 + 圆角 + 投影） |
@@ -235,7 +235,7 @@ struct Intent {
 ## 验证
 
 ```sh
-# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（23 项断言）
+# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（34 行 ok，含 11 项场景诊断）
 WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   ./build/yinpanqimen --selftest --quit-after-ms 25000
 
@@ -247,10 +247,10 @@ python3 scripts/lap_smoke.py
 ./build/yinpanqimen --stats --quit-after-ms 5000
 ```
 
-实测（2026-12-21）：动画帧 solve + 绘制中位 3.1 ms、p90 3.8 ms；首帧冷启动约 50 ms。
-libliui B-712 已优化 `lap` 透明窗口的 PNG 编码（纯 Python 边带反预乘）；自动化里
-判断状态仍优先用 `observe.snapshot`，截图只留一张。截图路径的绝对耗时没有在
-本应用上重新测量。
+实测（2026-12-21，第 43 轮通道化之后）：悬停 / 滚动动画帧 solve + 绘制中位 1.8 ms、
+p90 2.2 ms（通道化前 3.1 / 3.8 ms）；静态帧 solve 0.4–0.5 ms；首帧冷启动约 16–50 ms。
+`--stats` 的 `rebuilds A/B needs` 里纯动画帧不触发重建。libliui B-712 已优化 `lap`
+透明窗口的 PNG 编码；自动化里判断状态仍优先用 `observe.snapshot`，截图只留一张。
 
 ## 已知限制
 
@@ -262,9 +262,10 @@ libliui B-712 已优化 `lap` 透明窗口的 PNG 编码（纯 Python 边带反�
   本应用尚未接入，最小尺寸仍为 1024×680。
 - 外圈竖排位只有 44px 高，五个字放不下，竖排时取前 3 字（月将全名 / 天将 + 地支）；
   完整的十二位文本仍在右栏卡片里。
-- 过渡的曲线 / 弹簧已改用 libliui 公开原语（B-715），但 Scene 仍没有自动动画值
-  通道；过渡靠"反馈层 leaf + 弹簧值写进 opacity"和宿主逐帧重建，宽度随文字的
-  胶囊按钮没有悬停过渡，盘型切换没有交叉淡化，弹层没有毛玻璃。
+- 过渡：曲线 / 弹簧、`Style` 颜色插值与 Scene 动画值通道都已采用（B-715…B-731、
+  第 43 轮）；纯动画帧只推进通道并重新 solve，不重建 Scene。仍没有求解器自动
+  时钟（通道值由宿主每帧推进）；宽度随文字的胶囊按钮没有悬停过渡（hug 宽度放
+  不下 Fill 反馈层）；盘型切换没有交叉淡化；弹层没有毛玻璃。
 - 最小化、标题栏拖动、窗口菜单走的是与已验证按钮相同的代码路径，但没有自动化验证。
 - 只在 scale 1.5 的 Wayland 会话里验证过；触屏 / 平板输入与真实 IME 未验证。
 
@@ -276,31 +277,8 @@ MIT，见 [LICENSE](LICENSE)。
 
 | 文档 | 内容 |
 |---|---|
-| [docs/HANDOVER.md](docs/HANDOVER.md) | 交接心得：边界、后端待办、libliui 待复核、最容易踩的坑 |
-| [docs/USAGE-NOTES.md](docs/USAGE-NOTES.md) | 19 轮开发过程里的问题与结论，71 条，按轮次 |
+| [docs/HANDOVER.md](docs/HANDOVER.md) | 交接心得：边界、后端待办、libliui 三个新接口、最容易踩的坑 |
+| [docs/USAGE-NOTES.md](docs/USAGE-NOTES.md) | 仍然有效的问题与结论（按轮次） |
+| [docs/history/README.md](docs/history/README.md) | 历史归档：已修条目、libliui B-703…B-734 采用记录、第 21–43 轮记录 |
 | [docs/DEVLOG.md](docs/DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [docs/FRAMEWORK-NOTES.md](docs/FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
-| [docs/LIBLIUI-2026-12-21.md](docs/LIBLIUI-2026-12-21.md) | libliui B-703…B-734 复验、已修 / 未修状态与验证命令 |
-| [docs/LIBLIUI-2026-12-21-MOTION.md](docs/LIBLIUI-2026-12-21-MOTION.md) | B-715 公开动画原语与 yinpanqimen 的采用记录 |
-| [docs/LIBLIUI-2026-12-21-THEME.md](docs/LIBLIUI-2026-12-21-THEME.md) | B-716 主题颜色覆盖与 yinpanqimen 的 `--accent` 采用记录 |
-| [docs/LIBLIUI-2026-12-21-RICH.md](docs/LIBLIUI-2026-12-21-RICH.md) | B-717 rich runs 与顶部四柱的采用记录 |
-| [docs/LIBLIUI-2026-12-21-RICH-EDGE.md](docs/LIBLIUI-2026-12-21-RICH-EDGE.md) | B-718 rich runs 省略号 / shrink_text 边界记录 |
-| [docs/LIBLIUI-2026-12-21-COLORMIX.md](docs/LIBLIUI-2026-12-21-COLORMIX.md) | B-719 ColorMix 颜色插值与导航文字采用 |
-| [docs/LIBLIUI-2026-12-21-THEME-TOKENS.md](docs/LIBLIUI-2026-12-21-THEME-TOKENS.md) | B-720 Theme 全颜色/度量 token 覆盖 |
-| [docs/LIBLIUI-2026-12-21-UIBRIDGE.md](docs/LIBLIUI-2026-12-21-UIBRIDGE.md) | B-721 custom leaf 到 ui::Canvas 的帧内桥接 |
-| [docs/LIBLIUI-2026-12-21-FONTS.md](docs/LIBLIUI-2026-12-21-FONTS.md) | B-722 字体族公开入口与 yinpanqimen 采用 |
-| [docs/LIBLIUI-2026-12-21-ADOPTION.md](docs/LIBLIUI-2026-12-21-ADOPTION.md) | B-723 text_align / aspect 采用与诊断修正 |
-| [docs/LIBLIUI-2026-12-21-POPUP.md](docs/LIBLIUI-2026-12-21-POPUP.md) | 术语弹层改用 layout_exempt 单 Scene 记录 |
-| [docs/LIBLIUI-2026-12-21-GRIDFILL.md](docs/LIBLIUI-2026-12-21-GRIDFILL.md) | grid style.fill 内容盒修正记录 |
-| [docs/LIBLIUI-2026-12-21-FONT-ALT.md](docs/LIBLIUI-2026-12-21-FONT-ALT.md) | alternate 字体族与按节点 font_family 采用 |
-| [docs/LIBLIUI-2026-12-21-ANIMATED.md](docs/LIBLIUI-2026-12-21-ANIMATED.md) | AnimatedValue 目标/值通道采用 |
-| [docs/LIBLIUI-2026-12-21-THEME-FILE.md](docs/LIBLIUI-2026-12-21-THEME-FILE.md) | Theme 自定义 token 与主题文件采用 |
-| [docs/LIBLIUI-2026-12-21-UI-NODE.md](docs/LIBLIUI-2026-12-21-UI-NODE.md) | UI 控件节点 Kind::ui 采用 |
-| [docs/LIBLIUI-2026-12-21-UI-MEASURE.md](docs/LIBLIUI-2026-12-21-UI-MEASURE.md) | UI button 自动测量采用 |
-| [docs/LIBLIUI-2026-12-21-SCENE-CHANNEL.md](docs/LIBLIUI-2026-12-21-SCENE-CHANNEL.md) | Scene 动画值通道采用 |
-| [docs/LIBLIUI-2026-12-21-MOTION-DEFAULTS.md](docs/LIBLIUI-2026-12-21-MOTION-DEFAULTS.md) | AnimatedValue 默认响应与 Scene 推进采用 |
-| [docs/LIBLIUI-2026-12-21-PERSISTENT-CHANNELS.md](docs/LIBLIUI-2026-12-21-PERSISTENT-CHANNELS.md) | Scene 通道持久化与选中宫位 ID 修正 |
-| [docs/LIBLIUI-2026-12-21-UI-CHIP.md](docs/LIBLIUI-2026-12-21-UI-CHIP.md) | UI chip 自动测量采用 |
-| [docs/LIBLIUI-2026-12-21-THEME-SET.md](docs/LIBLIUI-2026-12-21-THEME-SET.md) | ThemeSet 多套命名主题采用 |
-| [docs/LIBLIUI-2026-12-21-ANIMATION-PUMP.md](docs/LIBLIUI-2026-12-21-ANIMATION-PUMP.md) | 动画帧泵与诊断不变量 P0/P1 |
-| [AGENTS.md](AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |

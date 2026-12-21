@@ -42,4 +42,4 @@ save.layout.height = SizeSpec::fixed(Length::px(28.0f));
 ## 5. 相关记录
 
 - [`LIBLIUI-2026-12-21-UI-MEASURE.md`](LIBLIUI-2026-12-21-UI-MEASURE.md)：B-729；
-- [`DEVLOG.md`](DEVLOG.md)：第 41 轮。
+- [`DEVLOG.md`](../DEVLOG.md)：第 41 轮。

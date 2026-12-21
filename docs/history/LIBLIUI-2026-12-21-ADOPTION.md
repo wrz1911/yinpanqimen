@@ -47,5 +47,5 @@
 ## 4. 相关记录
 
 - [`LIBLIUI-2026-12-21-FONTS.md`](LIBLIUI-2026-12-21-FONTS.md)：B-722；
-- [`USAGE-NOTES.md`](USAGE-NOTES.md)：X-03 / X-06 / X-08 / X-09；
-- [`DEVLOG.md`](DEVLOG.md)：第 30 轮。
+- [`USAGE-NOTES.md`](../USAGE-NOTES.md)：X-03 / X-06 / X-08 / X-09；
+- [`DEVLOG.md`](../DEVLOG.md)：第 30 轮。

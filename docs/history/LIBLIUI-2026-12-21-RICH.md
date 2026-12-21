@@ -61,5 +61,5 @@ python3 scripts/lap_smoke.py
 
 - [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)：总复验表；
 - [`LIBLIUI-2026-12-21-THEME.md`](LIBLIUI-2026-12-21-THEME.md)：B-716；
-- [`USAGE-NOTES.md`](USAGE-NOTES.md)：X-04 历史与当前状态；
-- [`DEVLOG.md`](DEVLOG.md)：第 24、25 轮。
+- [`USAGE-NOTES.md`](../USAGE-NOTES.md)：X-04 历史与当前状态；
+- [`DEVLOG.md`](../DEVLOG.md)：第 24、25 轮。

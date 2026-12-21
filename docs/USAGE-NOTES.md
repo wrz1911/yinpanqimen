@@ -1,70 +1,22 @@
-# 使用心得 · 逐轮问题清单
+# 使用心得 · 问题清单（仍然有效的条目）
 
-> 2026-12-21，yinpanqimen 前端一轮（地基 → 三栏 → 九宫 → 右栏与状态层 → 主题与缩放）。
-> 每条给出现象、复现方式、定位、建议与本项目的处理，方便后端直接接手。
+> 2026-12-21。每条给出现象、复现方式、定位、建议与本项目的处理。
 > 标注：**已验证** = 亲手复现并确认；**推测** = 读源码/文档得出，未复现；
 > **未验证** = 没跑过。
 >
-> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接、B-722 字体族入口、B-723 诊断/采用、B-724 grid fill、B-725 alternate 字体、B-726 AnimatedValue、B-727 Theme 自定义/文件、B-728 UI 控件节点、B-729 UI 自动测量、B-730 Scene 动画值通道、B-731 AnimatedValue 默认响应/Scene 推进、第 40 轮 Scene 导航通道持久化与宫位 ID 修正、B-732 UI chip 自动测量、B-733 ThemeSet 多套命名主题、第 43 轮动画帧泵 P0 与诊断不变量 P1；
-> 下面带"已修 / 部分修 / 未采用"的标题是这一轮复验后的状态。完整对照与复现命令见
-> [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。
+> 本页只留**仍然有效**的条目：未修 / 部分修的框架缺口、libqimen 的事实、本项目
+> 自己的坑。**已经修掉 / 已删除 / 已复核的条目已迁到
+> [history/USAGE-NOTES-RESOLVED.md](history/USAGE-NOTES-RESOLVED.md)**（X-01…X-06、
+> X-08、X-09、X-12、X-13、L-01、第 16 轮 L-08、P-11、P-17、P-60）；第 21–43 轮的
+> 逐轮采用记录在 [history/USAGE-NOTES-ROUNDS-21-43.md](history/USAGE-NOTES-ROUNDS-21-43.md)；
+> 复验总表在 [history/LIBLIUI-2026-12-21.md](history/LIBLIUI-2026-12-21.md)。
 
-复现工具：`./build/yinpanqimen_probe [fill|align|app]`（headless，只 solve 并打印
-节点 box，不需要窗口）；`./build/yinpanqimen --selftest`（注入输入跑交互断言）。
+复现工具：`./build/yinpanqimen_probe [fill|align|app|bench]`（headless，只 solve
+并打印节点 box，不需要窗口）；`./build/yinpanqimen --selftest`（注入输入跑交互断言）。
 
 ---
 
 ## A. 巽为风（`include/libliui/xun.hpp`）
-
-### X-01 装饰性 leaf 无法跟随内容尺寸（已验证，绕路；B-708 已修，未采用）
-
-- **现象**：想做"圆角卡片背景 + 阴影"，高度必须显式 `Fixed`/`Fill`；写 `Hug` 报
-  `custom_leaf_needs_size`（`xun.hpp:383` 诊断码，校验在 `validate_node`）。
-- **影响**：卡片背景、头像底、徽标底这类"包住内容"的装饰做不了。右栏卡片最后改用
-  `column` + Style 自带的 fill/border，放弃了阴影。
-- **建议**：给 `Kind::custom` 一个"装饰模式"——不参与布局（跟随父内容盒）、不参与
-  命中、不参与绘制顺序之外的任何计算。
-
-### X-02 覆盖型 leaf 挡住命中（已验证，绕路；B-703 已修，已采用）
-
-- **现象**：`board.marks`（画盘外暗干与四角驿马）必须覆盖整个盘面，
-  `hit_test_node`（`xun.hpp:725`）逆序遍历子节点，先撞到它，宫位点不中。
-- **旧处理**：`src/main.cpp` 的 `palace_at()` 按九宫几何把坐标映射回宫号。
-- **2026-12-21 复验**：B-703 增加 `Node::hit_transparent`；本项目给
-  `board.marks` / `board.fade` 标记后，已删除 `palace_at()` / `term_key_at()`。
-  自测的九星术语点击与 LAP 冒烟继续通过。
-
-### X-03 没有 text-align（已验证，绕路；B-706 已修，B-723 已采用）
-
-- **现象**：文字永远从内容区左上角开始画（`draw_solved_node` 用
-  `draw_text_runs(canvas, content.x, content.y, …)`，`xun.hpp:2698`）。
-- **影响**：居中标题、居中数字都要外面套一层容器用 `align_x`；宫内"左/中/右"要
-  3 个等宽 `column`。全项目因此多出约 80 个容器节点。
-- **建议**：`Style` 增加 `text_align`（start/center/end），作用于 text 节点内容盒。
-
-### X-04 没有 rich runs（已验证，绕路；B-709 颜色 span + B-717 逐 span TextRole + B-718 省略号/shrink 已修，已采用顶部四柱）
-
-- **现象**：`Node` 曾只有 `std::string text`，一个节点一种样式；盘面逐字五行色
-  只能一个字一个节点。
-- **影响**：九宫因此约 300 节点。设计草案 §6.3 里有 rich runs，早期实现没有。
-- **2026-12-21 更新**：B-709 先做颜色 span；B-717 把 `TextSpan` 扩展为
-  `text + text_color? + text_role?`，每个 span 解析独立 `TextStyle`，测量/
-  行盒/绘制/hit/caret/selection 走多 run。顶部四柱已改成 rich-runs 文本节点
-  （`top.pillar.N.chars`），宫内干仍因 `heaven.chars.<i>` / `earth.chars.<i>`
-  术语命中 id 保留逐字节点。B-718 之后省略号与 `shrink_text` 也保留 span 样式。
-
-### X-05 `grid` 的 `style.fill` 会画到 padding 上（已验证，绕路；B-724 已修）
-
-- **现象**：`grid.style.fill` 填的是整个 box（含 padding）。用 padding 给盘外带留位置
-  时，整圈带都被染色。
-- **处理**：`board.marks` leaf 先把四条带盖回窗口底色。
-- B-724 后 grid 的 `Style::fill` 只覆盖内容盒，不包含 padding；应用 marks 仍画外带。
-
-### X-06 没有 aspect-ratio（已验证，未解决；B-710 已修，B-723 已采用）
-
-- **现象**：九宫要正方形只能让 viewport 参与 Scene 构建，或整块交给 leaf 自己算。
-  现在用 `grid` fill×fill，单元格 286×226，不是正方形。
-- **建议**：`Layout` 增加 `aspect`（宽高比），在分配 Fill 时钳制。
 
 ### X-07 小窗口诊断刷屏（已验证，未解决；B-711/B-713 已提供字号能力，未采用）
 
@@ -73,42 +25,22 @@
 - **建议**：诊断分级/聚合（同码同节点折叠）；考虑"文字随容器缩放"的约束或
   `min_font_size` 钳制。
 
-### X-08 `custom_leaf_needs_size` 的数值误导（已验证；B-723 已修）
+### X-10 没有过渡 / 动画原语（已验证；部分已修）
 
-- **现象**：诊断写 `need 292, have 292`，看不出问题在哪（实际是另一个轴没定尺寸）。
-- **建议**：诊断里带上"哪个轴"。
-
-### X-09 `xun.hpp` 文件头注释与实现漂移（已验证；B-723 复核无剩余漂移）
-
-- **现象**：头注释（L37-47）仍写"没有 image 节点、没有增量布局"，实现里
-  `ImageRegistry`（L502）、`LayoutCache`（L1031）、`Kind::image`（L792）都有。
-- **影响**：只读公开材料的 Agent 会据此误判能力边界。
-
-### X-10 没有过渡 / 动画原语（已验证；B-715 公开曲线/弹簧，Scene 值通道仍未修）
-
-- 状态切换是瞬时的；hover / 选中 / 盘型切换的过渡要应用自己写帧泵。
+- 原状：状态切换是瞬时的；hover / 选中 / 盘型切换的过渡要应用自己写帧泵。
+- 现在：曲线 / 弹簧 / `AnimatedValue`、`Style` ColorMix 与 Scene 动画值通道都有
+  了（B-715 / B-719 / B-726 / B-730 / B-731），本应用已采用。仍没有的是求解器
+  自动时钟：通道值仍由宿主每帧推进（`scene.advance(dt)` + 自己算曲线）。
 
 ### X-11 未验证
 
-`LayoutCache` 的实际效果；约 300 节点全量 solve 的耗时；`xun_json.hpp` 的
-`run_tool` headless 流程（这轮直接用 C++）。
+`xun_json.hpp` 的 `run_tool` headless 流程（本应用一直直接用 C++）；触屏 / 平板
+输入；真实 IME；scale ≠ 1.5 的会话；最小化 / 拖动 / 窗口菜单。
+（`LayoutCache` 与全量 solve 的耗时已在第 19 轮补测，见 P-55。）
 
 ---
 
 ## B. libliui
-
-### L-01 Theme 不可写（已验证；B-716/B-720/B-727 已修，`--accent`/`--brand`/`--theme-file` 已采用）
-
-- 旧 API 只有 `create` / `high_contrast` / `color` / `metric`（`ui/theme.h`），
-  没有 setter；22 个语义色之外的颜色只能在 leaf 里自己画。
-- B-716 增加 `Theme::with_color` / `libliui_ui_theme_with_color`，可从内置
-  主题复制并覆盖一个基础颜色 token；派生 token 仍不可直接写。应用新增
-  `--accent #RRGGBB` 使用它；不传选项时视觉不变。
-- B-720 又把全部 22 个颜色 token 与 10 个度量 token 变成可覆盖；B-727 增加
-  命名自定义色与 `--theme-file` 逐行覆盖；B-733 增加 ThemeSet（standard：
-  contrast/dark/light），`--theme contrast` 可选；仍没有任意命名主题文件
-  section 或从空主题
-  开始的入口。
 
 ### L-02 字体族不可选（已验证；B-722/B-725 部分修，应用级五族 + 按节点 alternate）
 
@@ -240,11 +172,6 @@
 - `view.request.shanxiang_year` 默认是 0，直接显示会写成"年份 0"；标签改用
   `chart.shan_xiang->year`（后端实际采用值）。
 
-### P-11 `palace_at` 不能依赖盘外带常量（已验证；B-703 后已删除）
-
-- 历史：命中映射最初用 `grid->box` 减去 `kBoardBand` 常量；外圈一加就错位。
-  第 21 轮改用 `hit_transparent` 后，这套几何映射已删除，条目只作记录。
-
 ---
 
 ## 第 7 轮 · 布局与美工（工具栏 / 卡片化分块）
@@ -291,23 +218,6 @@
 
 ## 第 8 轮 · 术语释义弹层 / 心盘布盘编辑器
 
-### X-12 巽为风没有"不参与布局"的节点（已验证，宿主绕路；B-708 已修，第 31 轮已采用）
-
-- **现象**：把弹层 overlay 放进主 Scene 的 root，它按 `Fill` 分走了主布局的高度，
-  盘面被压扁（一次报 117 条溢出）。
-- B-708 后可用 `layout_exempt`；第 31 轮已将弹层 root 作为主 Scene 的
-  `layout_exempt` 子节点，去掉独立 `popup_scene` / `popup_cache` / `popup_plan`，
-  主 Plan 同时负责绘制、命中与 LAP 投影。
-- **建议**：这是 X-01（装饰节点）的延伸，但影响更大——浮层、抽屉、拖动中的
-  指示器都要宿主自己叠一层 Scene。建议给节点一个"脱离布局"模式，或提供
-  `solve` 的"叠加层"入口。
-
-### P-17 覆盖型 leaf 也挡住符号命中（已验证；B-703 已修，兜底已删除）
-
-- 旧现象：`board.marks` 盖住整个盘面，点击宫内符号时 `hit_test` 返回 marks，
-  术语 key 取不到字段名。应用层按宫内 3×3 槽位几何反推（`term_key_at`）。
-  第 21 轮随 X-02 一起删除，改为 `hit_transparent`。
-
 ### P-18 content 表的键是显示名（已验证）
 
 - `shen_full` / `xing_full` / `men_full` 的键是全名（"值符" / "天任" / "杜门"），
@@ -331,14 +241,6 @@
 ---
 
 ## 第 9 轮 · 玄女环 / 金口诀 / 山向副盘
-
-### X-13 leaf 返回错误会中断整棵树的绘制（已验证；B-704 已修）
-
-- **现象**：副盘缩略图第一次用了 `draw_hairline` 画零宽 / 零高的 rect（返回非 OK），
-  `draw_solved_node`（`xun.hpp:2705`）直接 `return`，结果副盘卡之后的右栏内容
-  （详情卡、图例）全部没画。
-- **建议**：leaf 失败只跳过该节点并记一条诊断，不要中断兄弟与后续子树；否则
-  一个装饰性 leaf 的小错会让整块界面消失，很难定位。
 
 ### P-22 缩略图的尺寸预算（已验证）
 
@@ -373,14 +275,15 @@
 （standard / emphasized / exit）+ 以"到达 99% 的秒数"为 response 的 `Spring` +
 `pace` 常量。本项目在 `src/motion.hpp` 里按同样的思路重新实现了一份。
 
-### X-14 巽为风没有动画原语，Style 也表达不了插值（已验证；B-715 公开曲线/弹簧、B-719 ColorMix、B-726 AnimatedValue、B-730 Scene 通道、B-731 默认响应/Scene 推进、第 40 轮 nav.select.* 持久化、第 43 轮动画帧泵；自动时钟仍未修）
+### X-14 巽为风曾经没有动画原语，Style 也表达不了插值（已验证；已修，只剩自动时钟）
 
 - **现象**：选中 / 悬停过渡要宿主自己做：按 id 存弹簧状态，每帧推进后**重建
   Scene 并重新 solve**。`Style` 的 `fill` / `text_color` 是主题色枚举，没有
   "两个颜色按 0.4 混合"的值。
 - **处理**：背景（底色 + 阴影）交给 custom leaf，leaf 捕获 `ViewState` 读弹簧值；
   文字用两层叠放（普通色 + 强调色，强调层 `opacity` = 选中进度）。
-- **成本未量**：动画期间每帧重建约 300+ 节点的 Scene 并 solve，实际耗时没有测。
+- **成本已测**：第 19 轮 P-55 量过（动画帧中位 3.1 ms）；第 43 轮改为 Scene 通道后
+  纯动画帧不重建 Scene（实测中位 1.8 ms）。
 - **B-726**：`ui::AnimatedValue` 提供 target/当前值，宿主每帧 advance；Scene/leaf 读取 `value()`；仍没有求解器自动动画时钟。
 
 ### P-25 背景 leaf 不能当 row 的子节点（已验证）
@@ -566,108 +469,6 @@
 
 ---
 
-## 第 16 轮 · 窗口四角圆角 + 外框阴影
-
-目标：主窗口四角圆角、外框带阴影。结论：**目前框架层做不到**，应用层只能做近似。
-复现工具：`./build/yinpanqimen_frame_probe [ssd|csd] [png|none] [alpha]`。
-
-### L-08 窗口 surface 无法透明（已验证，框架缺口）
-
-- **已验证可行的部分**：`set_decoration_mode(client_side)` + `set_shadow(margin,
-  resize_border)` 生效——surface 变成"内容 + 2×margin"，`Canvas::size()` 仍报
-  **内容尺寸**，画布原点在 surface 原点，所以内容盒是 `(margin, margin, w, h)`；
-  最大化 / 平铺 / 全屏时边距自动消失。
-- **卡住的地方**：未绘区域是**不透明黑**。证据：
-  1. `capture_next` 的角像素 `(0,0,0,255)`；
-  2. 整幅画 50% 黑之后捕获 alpha 仍是 255；
-  3. `spectacle` 桌面截图里 CSD 窗口的边距区与圆角外是纯黑，阴影看不见。
-- **线索**：`src/core/detail/gfx/renderer.cpp` 内部 render pass 的清屏值是
-  `{1,1,1,0}`，swapchain 在支持时用 `VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR`——
-  两者都是为透明准备的，但最终输出被强制成不透明（`Renderer::draw` 的 `clear`
-  参数 / `Kind::present` 图元）。公开 Canvas 没有 `clear(color)` 入口。
-- **需要框架做的**：让窗口可以选择"透明输出"（保留 alpha 到 present），或给公开
-  Canvas 一个 `clear(color)` / `Window::Options::transparent`。改动应集中在呈现
-  阶段；应用侧只需要"边距区不画 + 画阴影"。
-- **顺带**：CSD 下公开 API 没有移动 / 缩放 / 最小化 / 最大化入口（只有
-  `set_fullscreen`），自绘标题栏只能做关闭按钮；窗口移动要靠合成器快捷键。
-
-### L-08 补充：lyren 的做法（调研，未改代码）
-
-`~/Src/lyren`（libliui 的前身）已经完整实现了"圆角窗口 + 外框阴影"。它的窗口层
-`src/wl/window.{cpp,hpp}` 与 libliui 的 `src/core/detail/wl/window.*` 是同一份代码
-（`set_shadow` / `update_margin` / `set_window_geometry` / `set_input_region` 逐行
-一致），差别只在**应用层与帧清屏**。
-
-**lyren 怎么做的**（行号指 lyren 仓库）
-
-| 环节 | 做法 | 位置 |
-|---|---|---|
-| 边距 | `shadow_margin = 28, resize_border = 8`；CSD 下 `set_shadow(margin, resize_border)`；最大化 / 平铺 / 全屏时边距自动为 0 | `src/app/app.cpp:27,543`；`src/wl/window.cpp:212-216` |
-| 画布原点 | `p.begin(scale, m, m)`——之后所有绘制都用内容坐标，原点偏移 margin | `src/app/app.cpp:963`；`src/ui/painter.cpp:41-52` |
-| 圆角与阴影 | `floating = client_side() && m > 0`；`radius = floating ? frame_theme_.radius_window(shell_gap) : 0`；先 `p.shadow({0,0,w,h}, radius, 22, frame_theme_.shadow, true)`（`cutout=true`：只画盒外，盒内不栅格化），再 `p.rect({0,0,w,h}, bg, radius, surface_edge(1.1f), 1)` | `src/app/app.cpp:967-972`；`src/ui/painter.cpp:177-222` |
-| 圆角取值 | `radius_window(gap) = radius > 0 ? radius_sheet() + gap : 0`，`shell_gap = 8` | `src/ui/theme.hpp:149-151`；`src/app/view/draw.hpp:30` |
-| **透明输出** | `renderer_.draw(target, prims, {}, prepare)`——**清屏值是全透明 `{}`**，图元直接画进 swapchain 图像（单通道），swapchain 用 `VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR` | `src/app/app.cpp:884`；`src/gfx/renderer.cpp:459-500,319-320` |
-| 标题栏 | 自绘：最小化 / 最大化 / 关闭三个按钮；标题栏空白处左键拖动 `move()`、双击 `toggle_maximize()`、右键 `show_menu(x+m, y+m)`；`activated()` 驱动按钮明暗动画 | `src/app/app.cpp:998-1066` |
-| 窗口控制接口 | `wl::Window` 提供 `move()` / `minimize()` / `toggle_maximize()` / `show_menu()` / `client_side()` / `maximized()` / `activated()` | `src/wl/window.hpp:53-82` |
-
-**libliui 差在哪**（已验证）
-
-1. **帧清屏是不透明黑**：`src/core/window.cpp:854`
-   `const std::array<float, 4> clear{0.0f, 0.0f, 0.0f, 1.0f};` —— lyren 传的是
-   `{}`。这一行就是"边距区为什么是黑的"的直接原因。
-2. **窗口控制接口没有公开**：libliui 内部 `src/core/detail/wl/window.hpp:112-182`
-   有 `move()` / `minimize()` / `toggle_maximize()` / `show_menu()` /
-   `client_side()` / `maximized()` / `activated()`（与 lyren 同名同义），但公开
-   C API（`include/libliui/core/window.h`）只暴露 `set_title` / `set_app_id` /
-   `set_min_size` / `set_fullscreen` / `set_decoration_mode` / `set_shadow`。
-
-**读码结论（未运行验证，因为清屏常量挡着）**：libliui 的两段式呈现本身是
-alpha 安全的——
-
-- 第一段把图元画进线性工作帧（`record_pass`，用同一个 `clear`）；
-- 第二段用 `Kind::present` 图元把工作帧合成到 swapchain（`draw_pass`，同一个
-  `clear`）：`shaders/ui.frag:634-635` 是 `o = texture(...); o = encode_output(o);`，
-  `encode_output`（`shaders/ui.frag:193-228`）返回 `vec4(result * a, a)`，alpha
-  原样保留；混合状态对颜色与 alpha 都是 `ONE / ONE_MINUS_SRC_ALPHA`
-  （`src/core/detail/gfx/renderer.cpp:555-562`），即预乘 over。
-
-所以把清屏改成透明（或做成 `Window::Options::transparent` /
-`libliui_core_window_set_transparent`）之后，**现有的 present 通道不需要再改**；
-应用侧照 lyren 的四步走：边距 → 原点偏移 → `shadow(cutout)` + 圆角 `rect` →
-自绘标题栏。帧捕获读的是 swapchain 图像，alpha 也会跟着保留。
-
-### L-08 已补（2026-12-21，本轮按 lyren 的做法实现）
-
-libliui 侧（已提交 `be8f273`，2026-12-21）：
-
-| 新增公开接口 | 实现 | 位置 |
-|---|---|---|
-| `libliui_core_window_move` | `native->move()`（xdg_toplevel.move，用最近一次输入 serial） | `src/core/window.cpp` |
-| `libliui_core_window_show_menu(window, x, y)` | `native->show_menu(x + margin, y + margin)`（入参是内容坐标） | 同上 |
-| `libliui_core_window_set_transparent(window, bool)` | 帧清屏从 `{0,0,0,1}` 改成 `{0,0,0,0}`（默认仍不透明） | `src/core/window.cpp:854` 附近 |
-| C++ 封装 `move()` / `show_menu()` / `set_transparent()` | | `include/libliui/core/window.hpp` |
-
-`minimize()` / `toggle_maximize()` 公开 API 里**本来就有**（`window.h:380-381`），
-只是之前没用到。ABI 快照 `tests/core/expected_core_abi.txt` 已加 3 个符号；
-libliui 重建后导出符号可见。验证：帧探针里边距区像素 alpha 随阴影衰减
-（`-6px` 处 34、`-14px` 处 8、`-27px` 处 1），角像素 alpha 0。
-
-应用侧（默认 CSD，`--ssd` 退回服务端装饰）：
-
-- 窗口：`set_decoration_mode(client_side)` + `set_shadow(28, 8)` +
-  `set_transparent(true)`；`state` 回调同步 maximized / tiled / fullscreen /
-  activated。
-- 帧：浮动时先 `draw_shadow(内容盒, α0.5, 圆角 14, 模糊 18)`，再用**圆角**填充
-  底色，路径裁剪后画 Plan；最大化 / 全屏时直角无阴影。
-- 窗口按钮：不另起标题栏，`win.min` / `win.max` / `win.close` 直接放在工具栏
-  这一栏的最右边（用一条短竖线与功能按钮隔开；关闭键 hover 用 danger）。工具栏
-  空白处左键拖动 `move()`、双击 `toggle_maximize()`、右键 `show_menu()`。
-  第一版单独画了一条标题栏，按用户要求去掉了。
-- LAP 验证：`act win.max` → 捕获从 2244×1434 变成 2561×1371（边距消失）、图标
-  □→❐；再 `act` 还原；`act win.close` → 进程退出。最小化与拖动未自动验证。
-
----
-
 ## 第 18 轮 · 观感：色彩克制 + 通用反馈过渡
 
 目标："简单但耐看"。做了三件事：收色彩、统一圆角、给所有可交互节点加弹簧反馈，
@@ -758,17 +559,6 @@ libliui 重建后导出符号可见。验证：帧探针里边距区像素 alpha
   ack configure 并改 surface 几何，没有新帧就一直不生效——最大化后连续截图尺寸
   不变。状态回调里补了 `request_frame()`。
 
-### P-60 LAP 截图慢是客户端编码（已验证；B-712 已优化）
-
-- 旧值：`lap` 的 `capture` 一步要 3.5–3.9 s，`cProfile` 显示大头在 `write_bgra_png`
-  （纯 Python，2244×1434）与 17 MB base64 的 socket 读取；应用侧只重试了一次
-  "not ready"（50 ms）。
-- 所以自动化里判断窗口状态要用 `observe.snapshot`（0.2 s），截图只留一张做
-  "能出图"的断言。
-- **第 21 轮补充**：B-712 把透明窗口的 PNG 编码改为"整行快速交换 + 只对透明
-  边带反预乘"；合成 2244×1434 基准约 2.03 s → 0.43 s，输出语义不变。本应用
-  没有重新测绝对耗时，`observe.snapshot` 优先策略不变。
-
 ### P-61 不要让两个实例共用同一个 `--agency` socket 路径（已验证）
 
 - 调试时先后启动的实例用了同一个路径：先退出的实例在 `agency.stop()` 里把路径
@@ -804,350 +594,3 @@ libliui 重建后导出符号可见。验证：帧探针里边距区像素 alpha
   宽度差 2px（9 条）。先后收紧宫内上下 padding（不够）、信息区 / 盘型条上下
   padding 各 4px、宫内左右 padding 各 4px，才归零。这类"每加一层就重配预算"的
   老问题在衬页模式又出现一次。
-
----
-
-## 第 21 轮 · libliui B-703…B-714 复验
-
-参照 libliui 的提交范围（`8742fd9`…`b06b76a`）逐条对照本仓库的旧坑，状态表
-见 [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。本轮实际改的应用代码只有
-一处：`board.marks` / `board.fade` 设 `hit_transparent`，删除
-`palace_at()` / `term_key_at()`；业务、排盘和场景视觉逻辑没有变。
-
-复验结果：
-
-- `cmake --build build -j 4`：通过；
-- `./build/yinpanqimen --selftest --quit-after-ms 25000`：`selftest PASS`，渲染
-  70 帧；
-- `python3 scripts/lap_smoke.py`：30 项 PASS，含 2244×1434 截图。
-
-仍未接线 / 未修：字体族、Theme 写入口（后续 B-716 部分修）、rich runs（后续
-B-717/B-718 已修）、Scene 自动动画值通道、最小窗口字号自适应、LAP
-`time.control`、AT-SPI、本应用复制的 frame helper 的 `frame_generation` 回填。这些问题在复验表里保持了明确状态，不因为 libliui 提供
-了新原语就写成"已修"。
-
----
-
-## 第 22 轮 · B-715 公开动画原语
-
-libliui 在 `9766e4f` 把内部 `Bezier` / `Spring` 变成公开 header-only 的
-`libliui/ui/motion.hpp`。本项目的 `src/motion.hpp` 不再复制实现，改为转发该
-头；`pace` 常量仍属于本项目。
-
-B-715 只解决"动画数学没有公开入口"，B-719 又提供 Style ColorMix 颜色插值；
-Scene 仍没有自动动画值通道，宿主仍按帧推进弹簧值、重建 Scene 并写入
-`opacity` / `text_mix`。
-
-验证：编译通过；`--selftest` PASS（70 帧）；`scripts/lap_smoke.py` 30 项 PASS。
-详见 [`LIBLIUI-2026-12-21-MOTION.md`](LIBLIUI-2026-12-21-MOTION.md)。
-
----
-
-## 第 23 轮 · B-716 主题颜色覆盖
-
-libliui 在 `c68adcb` 增加 `libliui_ui_theme_with_color` /
-`Theme::with_color`：复制内置主题并覆盖一个基础颜色 token，源主题不变；
-派生 token（`on_accent` / `faint` / `line` / `surface_edge` / `fill`）
-写入返回 `UNSUPPORTED`。
-
-应用新增 `--accent #RRGGBB`，初始主题与主题切换都通过 `with_color` 派生
-accent；不传选项时沿用 Light / Dark。它解决了 L-01 中“主题颜色不可写”的
-最小用例，但没有主题文件、多套命名主题、新 token，也没有让派生 token 独立
-可写。
-
-验证：重建通过；普通与 `--accent '#ff7a1a'` 的 `--selftest` 均 PASS（70 帧）；
-`scripts/lap_smoke.py` 30 项 PASS；`--accent bad` 报
-`--accent expects #RRGGBB`。详见
-[`LIBLIUI-2026-12-21-THEME.md`](LIBLIUI-2026-12-21-THEME.md)。
-
-
----
-
-## 第 24 轮 · B-717 rich runs
-
-libliui 在 `8e7fe0b` 把 `TextSpan` 扩展为 `text + text_color? +
-text_role?`：每个 span 解析独立 `TextStyle`，测量、行盒、绘制、hit、caret、
-selection 使用同一组 runs；`SolvedNode::text_spans` 输出 role 与解析后的 style。
-当时省略号和 `shrink_text` 仍回退基础样式，并记为 catalog limitation
-`rich_runs_ellipsis_or_shrink_fallback`（第 25 轮 B-718 已补齐）。
-
-应用把 `scene.cpp` 的顶部四柱从每字一个节点改成 rich-runs 文本节点，保留
-五行色；字间用空格 span 近似原 3px gap。宫内天/地盘干仍保留逐字节点，因为
-`heaven.chars.<i>` / `earth.chars.<i>` 是术语命中的稳定 id。
-
-验证：重建通过；`--selftest` PASS（70 帧）；`scripts/lap_smoke.py` 30 项
-PASS；截图检查顶部四柱五行色与间距正常。详见
-[`LIBLIUI-2026-12-21-RICH.md`](LIBLIUI-2026-12-21-RICH.md)。
-
----
-
-## 第 25 轮 · B-718 rich runs 省略号 / shrink_text 边界
-
-libliui 在 `693b234` 让省略号显示生成 `text_display_spans`，绘制和
-hit/caret/selection 使用显示 span；`shrink_text` 逐 span 缩放并保留 role。
-移除 `rich_runs_ellipsis_or_shrink_fallback`，catalog limitations 恢复 2 条。
-
-本轮应用无新增代码改动；重建后 `--selftest` PASS（70 帧），
-`scripts/lap_smoke.py` 30 项 PASS。详见
-[`LIBLIUI-2026-12-21-RICH-EDGE.md`](LIBLIUI-2026-12-21-RICH-EDGE.md)。
-
-
----
-
-## 第 26 轮 · B-719 ColorMix 颜色插值
-
-libliui 在 `10da9bf` 增加 Style 的 `text_mix` / `fill_mix` / `border_mix`，
-每项是 `ColorMix{from,to,amount}`，按线性 sRGB 在两个主题 token 间插值；
-amount 越界/非有限产生 `color_mix_invalid`。应用导航文字从普通/强调两层
-overlay 改成一个 text 节点 + `text_mix`，选中进度仍由 `nav_anim.select` 弹簧
-写入。
-
-Scene 的自动动画值通道仍未实现：宿主仍逐帧重建 Scene，只是不再需要用
-opacity 叠层模拟文字颜色过渡。
-
-验证：应用重建通过；`--selftest` PASS（70 帧）；`scripts/lap_smoke.py` 30 项
-PASS；截图检查导航选中颜色正常。libliui `core.xun`/`core.xun_json`/ABI/API
-测试通过。详见 [`LIBLIUI-2026-12-21-COLORMIX.md`](LIBLIUI-2026-12-21-COLORMIX.md)。
-
----
-
-## 第 27 轮 · B-720 Theme 全 token 覆盖
-
-libliui 在 `d896be1` 让 22 个颜色 token 和 10 个度量 token 可覆盖；派生颜色
-读写按可选 override 处理，未覆盖时仍由基础 token 计算。应用暂未新增使用点，
-`--accent` 继续使用 `with_color`。Theme 文件、多套命名主题和新增 token 仍未做。
-
-验证：libliui `ui.theme_c`/`ui.theme_cpp`/ABI/API 通过；应用用最新头重建后
-`--selftest` PASS（70 帧），`scripts/lap_smoke.py` 30 项 PASS。详见
-[`LIBLIUI-2026-12-21-THEME-TOKENS.md`](LIBLIUI-2026-12-21-THEME-TOKENS.md)。
-
----
-
-## 第 28 轮 · B-721 custom leaf → ui::Canvas 桥接
-
-libliui 在 `3b7235e` 增加 `core::Canvas::from_native`；custom leaf 回调可在
-帧内把原始画布包成 `core::Canvas`，再构造 `ui::Canvas` 调用 `ui::*`。应用
-`ypq.hairline` 叶子改用 `ui::Canvas::draw_separator`，其余叶子仍直接用
-Canvas 原语。ui 控件还没有进入 Scene 节点模型，测量、命中和 World 投影仍
-不经过 ui 控件。
-
-验证：libliui `core.xun_draw` 覆盖句柄往返；应用重建通过；`--selftest`
-PASS（70 帧）；`scripts/lap_smoke.py` 30 项 PASS。详见
-[`LIBLIUI-2026-12-21-UIBRIDGE.md`](LIBLIUI-2026-12-21-UIBRIDGE.md)。
-
----
-
-## 第 29 轮 · B-722 字体族公开入口
-
-libliui 在 `4374431` 增加 `libliui_core_font_desc`、`Application::set_fonts`
-与 `Engine::create_with_fonts`；应用新增 `--font-latin/cjk/numeric/lyrics`，
-并在窗口创建前把同一 descriptor 同时交给应用和 xun Engine。设置字体会重建
-Wayland 字体状态，必须在窗口创建前调用。仍没有每节点 face，不能在同一
-Scene 中混用不同字体。
-
-验证：默认字体 `--selftest` PASS（70 帧），`scripts/lap_smoke.py` 30 项 PASS；
-`--font-cjk "Noto Serif CJK SC"` 的 `--selftest` PASS（70 帧），截图确认盘面
-文字变为衬线字体。libliui core/ABI/API 测试通过。详见
-[`LIBLIUI-2026-12-21-FONTS.md`](LIBLIUI-2026-12-21-FONTS.md)。
-
----
-
-## 第 30 轮 · B-723 text_align / aspect 采用与诊断修正
-
-libliui 在 `5da6c31` 修正 `custom_leaf_needs_size`，消息指明明宽/高/两轴
-未定界；`xun.hpp` 头注释复核无剩余漂移。应用采用已修的 X-03/X-06：
-
-- 工具按钮与窗口按钮的 label 改为 Fill 宽 + `text_align = center`；
-- 术语弹层卡片改为宽 560、Hug 高、`aspect = 1.4`（推导 400 高）。
-
-验证：应用重建通过；`--selftest` PASS（70 帧）；`lap_smoke.py` 30 项 PASS；
-普通截图与 `--term "xing:任"` 截图检查正常。libliui `core.xun` 与 Debug 8 项
-通过。详见 [`LIBLIUI-2026-12-21-ADOPTION.md`](LIBLIUI-2026-12-21-ADOPTION.md)。
-
----
-
-## 第 31 轮 · 术语弹层改用 layout_exempt 单 Scene
-
-`build_scene` 在 `view.term` 时把 `build_term_scene(view).root` 作为主 Scene
-根的最后一个 `layout_exempt` 子节点追加。删除独立的 `popup_scene` /
-`popup_cache` / `popup_plan`、二次 `draw_plan` 和二次 `hit_test`；主 Plan 同时
-负责主界面与弹层。LAP `AgencyRuntime::sync` 仍能在主 Plan 中找到
-`popup.card` / `popup.card.close` / `popup.scrim` 并保留 dialog/button 投影。
-
-验证：应用重建通过；`--selftest` PASS（70 帧，术语弹层显示/关闭断言通过）；
-`scripts/lap_smoke.py` 30 项 PASS；普通弹层截图 hash 与改动前一致；
-`--sheet --term` 截图检查正常（弹层位于衬页内）。详见
-[`LIBLIUI-2026-12-21-POPUP.md`](LIBLIUI-2026-12-21-POPUP.md)。
-
----
-
-## 第 32 轮 · B-724 grid fill 内容盒
-
-libliui 在 `cb98864` 让 `Kind::grid` 的 `Style::fill` 只覆盖内容盒，不包含
-padding；其他容器（column/overlay/card）仍覆盖整 box。应用 Scene 无需改动，
-`ypq.board.marks` 仍画外带与暗干。验证：重建通过；`--selftest` PASS（70 帧）；
-`scripts/lap_smoke.py` 30 项 PASS；截图检查盘面/九宫线/外带正常，截图 hash 因
-band 绘制来源变化而改变。详见
-[`LIBLIUI-2026-12-21-GRIDFILL.md`](LIBLIUI-2026-12-21-GRIDFILL.md)。
-
-
----
-
-## 第 33 轮 · B-725 alternate 字体族与按节点 font_family
-
-libliui 在 `2cf8802` 增加第五个 alternate 族与 `Style::font_family`；
-应用新增 `--font-alt`，并让 `ypq.palace.symbol/corner/minor/ghost/stage`
-使用 alternate，其他文本保持默认。默认视觉不变；
-`--font-alt "Noto Serif CJK SC"` 截图确认只有盘面切衬线。
-
-验证：默认字体 `--selftest` PASS（70 帧）、`lap_smoke.py` 30 项 PASS；
-`--font-alt` 的 `--selftest` PASS（70 帧）；libliui `core.xun`/`core.xun_draw`/
-`core.xun_json`、ABI 与 API 索引通过。详见
-[`LIBLIUI-2026-12-21-FONT-ALT.md`](LIBLIUI-2026-12-21-FONT-ALT.md)。
-
----
-
-## 第 34 轮 · B-726 AnimatedValue 目标/值通道
-
-libliui 在 `891c25c` 公开 `ui::AnimatedValue`：保存 Spring、target 和当前
-值，提供 `snap` / `set_target` / `advance` / `value` / `settled`。应用的
-`NavAnim` / `NodeAnim` 改用该类型，主循环先设 target 再 `advance(dt)`；
-Scene 生成器和 leaf 读取 `value()`。宿主仍拥有帧泵，Scene 仍每帧重建，
-B-730 起 `Scene::animations` 可按名提供 `opacity` 与 `ColorMix.amount` 通道，应用 board.fade 与 nav.select.* 已改用；B-731 又让 `AnimatedValue` 自带 response/bounce 并提供 `Scene::advance`，应用 `NavAnim`/`NodeAnim` 改用单参 advance；第 40 轮把 nav.select.* 持久化到 Scene 并每帧 `Scene::advance` 后回写；第 43 轮把 board.fade/fx/popup/nav/scroll 都变成 Scene 通道，纯动画帧不再调用 rebuild；但宿主仍推进弹簧/时间曲线、结构变化仍重建，没有求解器自动时钟，所以 X-14 仍是“部分修”。
-
-验证：应用重建通过；默认 `--selftest` PASS（70 帧）；`scripts/lap_smoke.py`
-30 项 PASS；libliui `ui.core_state`、`core.abi_headers` 与 API 索引通过。
-详见 [`LIBLIUI-2026-12-21-ANIMATED.md`](LIBLIUI-2026-12-21-ANIMATED.md)。
-
----
-
-## 第 35 轮 · B-727 Theme 自定义 token 与主题文件
-
-libliui 在 `98cd6e3` 增加命名自定义色（`with_custom_color` / `custom_color`
-/ `custom_color_names` / `clone`）和 `theme_file.hpp`。应用新增：
-
-```sh
---brand #RRGGBB
---theme-file PATH
-```
-
-`--brand` 设置 Theme 的 `brand` 自定义色；未传时自动跟随 accent。选中宫边框
-通过 `Style::custom_border` 使用 brand，导航指示条在 leaf 中优先读取
-`theme.custom_color("brand")`。`--theme-file` 可覆盖颜色、度量与
-`custom.<name>`，无效 key 报 `theme file error at line N`。
-
-验证：默认 `--selftest` PASS（70 帧）、`scripts/lap_smoke.py` 30 项 PASS；
-`--brand '#ff7a1a'` 的 `--selftest` PASS（70 帧）并截图确认品牌色；
-`--theme-file` 出图成功，未知 key 报行号；libliui theme/C++/xun/ABI/API 通过。
-详见 [`LIBLIUI-2026-12-21-THEME-FILE.md`](LIBLIUI-2026-12-21-THEME-FILE.md)。
-
----
-
-## 第 36 轮 · B-728 UI 控件节点
-
-libliui 在 `f30309d` 增加 `Kind::ui`、`Node::ui`、`UiRegistry` 与
-`DrawResources::ui`。应用在 `register_leaves` 中设置 theme 并注册 `"button"`
-回调（`ui::draw_button`），把工具栏历史按钮改为 UI 节点（48×28）；点击、命中、
-World 投影沿用 `ctl.action.history`。
-
-验证：应用重建通过；默认 `--selftest` PASS（70 帧，历史按钮点击断言通过）；
-`scripts/lap_smoke.py` 30 项 PASS；截图检查历史按钮位置与样式；libliui
-`core.xun`/`core.xun_draw`/`core.xun_json` 与 ABI/API 通过。UI 节点尺寸仍需
-显式给出，未接 `ui::measure_*`。详见
-[`LIBLIUI-2026-12-21-UI-NODE.md`](LIBLIUI-2026-12-21-UI-NODE.md)。
-
----
-
-## 第 37 轮 · B-729 UI button 自动测量
-
-libliui 在 `16c90c9` 公开 `libliui_core_text_context_canvas`；`Kind::ui` 的
-`ui="button"` 在宽/高未定时用临时 `ui::Canvas` 调 `ui::measure_button`，
-未定轴吸收测量值。应用历史按钮宽度改为 Hug、高度 28，位置仍与其他 chip 对齐；
-其他 UI 控件仍需显式尺寸。
-
-验证：应用重建通过；默认 `--selftest` PASS（70 帧，历史按钮点击通过）；
-`scripts/lap_smoke.py` 30 项 PASS；截图确认历史按钮宽度由 UI 测量得出；
-libliui `core.xun`、ABI/API 测试通过。详见
-[`LIBLIUI-2026-12-21-UI-MEASURE.md`](LIBLIUI-2026-12-21-UI-MEASURE.md)。
-
----
-
-## 第 38 轮 · B-730 Scene 动画值通道
-
-libliui 在 `3252d67` 增加 `Scene::animations`，以及
-`Style::opacity_channel` / `ColorMix::amount_channel`。应用在 `build_scene`
-末尾把 board.fade 与 nav.select.* snap 进 Scene，盘面淡入层和主导航文字
-改为按通道名取值；字面量保留为回退。求解仍为 0 diagnostics。
-
-验证：应用重建通过；默认 `--selftest` PASS（70 帧）；`scripts/lap_smoke.py`
-30 项 PASS；截图正常；libliui `core.xun`/`core.xun_json`、ABI/API 通过。
-宿主仍推进通道值并重建 Scene，没有求解器自动时钟，X-14 仍为部分修。详见
-[`LIBLIUI-2026-12-21-SCENE-CHANNEL.md`](LIBLIUI-2026-12-21-SCENE-CHANNEL.md)。
-
----
-
-## 第 39 轮 · B-731 AnimatedValue 默认响应与 Scene 推进
-
-libliui 在 `a2b5cf6` 让 `AnimatedValue` 保存 `response`/`bounce`，增加单参
-`advance(dt)`；`Scene::advance(dt)` 统一推进全部通道。应用 `NavAnim`/`NodeAnim`
-改为先写参数再单参 advance；`animate == false` 时 response 置 0 保持立即落位。
-Scene 通道仍由 `build_scene` snap，应用未持久化 Scene 通道，也没有自动时钟。
-
-验证：应用重建通过；默认 `--selftest` PASS（70 帧）；`scripts/lap_smoke.py`
-30 项 PASS；libliui `core.xun`/`core.xun_json`/`core.xun_draw` 与 ABI/API
-通过。详见
-[`LIBLIUI-2026-12-21-MOTION-DEFAULTS.md`](LIBLIUI-2026-12-21-MOTION-DEFAULTS.md)。
-
----
-
-## 第 40 轮 · Scene 导航通道持久化与选中宫位 ID 修正
-
-应用 `rebuild()` 保存并合并旧 `scene.animations`，`nav.select.*` 现在跨
-Scene 重建保留；帧循环设置目标后调用 `scene.advance(dt)`，再把通道值回写
-`view.nav_anim[index].select`，供导航指示条/背景 leaf 读取。`board.fade` 仍由
-宿主时间曲线 snap。另修正选中宫关系 holder 与 `row1.r` 槽重名的问题，holder
-改为 `row1.extra`。
-
-验证：默认 `--selftest` PASS（70 帧，0 diagnostics）；`--pan 1 --select 4`
-截图 0 diagnostics；`scripts/lap_smoke.py` 30 项 PASS。详见
-[`LIBLIUI-2026-12-21-PERSISTENT-CHANNELS.md`](LIBLIUI-2026-12-21-PERSISTENT-CHANNELS.md)。
-
----
-
-## 第 41 轮 · B-732 UI chip 自动测量
-
-libliui 在 `e0135a0` 让 `Kind::ui` 的 `ui="chip"` 调用 `ui::measure_chip`，
-未定轴吸收测量值；应用注册 `"chip"` 回调（`ui::draw_chip`），存盘按钮改为
-UI chip，宽度 Hug、高度 28，id 仍为 `ctl.action.save`。
-
-验证：默认 `--selftest` PASS（70 帧，0 diagnostics）；`scripts/lap_smoke.py`
-30 项 PASS；截图确认存盘按钮对齐；libliui `core.xun`、ABI/API 通过。详见
-[`LIBLIUI-2026-12-21-UI-CHIP.md`](LIBLIUI-2026-12-21-UI-CHIP.md)。
-
----
-
-## 第 42 轮 · B-733 ThemeSet 多套命名主题
-
-libliui 在 `8773f99` 增加 `ThemeSet`，`standard()` 提供 contrast/dark/light。
-应用 `--theme` 增加 `contrast`；`make_theme` 从标准 ThemeSet 按名 clone 基础
-主题，再叠加 theme file/accent/brand；运行时主题按钮切回 light/dark。
-
-验证：默认 `--selftest` PASS（70 帧，0 diagnostics）；`--theme contrast --selftest`
-PASS（70 帧，0 diagnostics）；contrast 截图成功；`scripts/lap_smoke.py` 30 项
-PASS；libliui `ui.theme_cpp` 通过。详见
-[`LIBLIUI-2026-12-21-THEME-SET.md`](LIBLIUI-2026-12-21-THEME-SET.md)。
-
----
-
-## 第 43 轮 · 动画帧泵 P0 与诊断不变量 P1
-
-P0：board.fade、fx hover/press/select、弹层渐隐、导航指示条和侧栏滚动改成
-Scene 通道；主循环用独立的 `needs_rebuild`，纯动画帧只 `scene.advance` +
-重新 solve。libliui 侧新增 B-734 `Layout::scroll_y_channel`（`2f21423`）。
-验证：无交互启动 12 帧 `rebuilds 1/0 needs`；`--selftest --stats` 70 帧
-`rebuilds 65/7 needs`；默认 selftest PASS（0 diagnostics）；lap_smoke 30 项
-PASS。
-
-P1：`--selftest` 启动时构造选中宫 0..9 与术语弹层的纯 Scene 诊断矩阵，
-要求 solve 为 0 diagnostics；11 项全部通过。详见
-[`LIBLIUI-2026-12-21-ANIMATION-PUMP.md`](LIBLIUI-2026-12-21-ANIMATION-PUMP.md)。
