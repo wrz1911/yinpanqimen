@@ -446,32 +446,7 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
     const float cell_w = (grid_w - gap * 2.0f) / 3.0f;
     const float cell_h = (grid_h - gap * 2.0f) / 3.0f;
 
-    // 盘外带盖回"窗口底色与卡片底色的中间色"：grid 的底色只该出现在宫格线上；
-    // 比窗口底色淡一点，让九宫更浮起来。
-    if (const auto background = theme.color(ui::ThemeColor::bg)) {
-        libliui_color fill = to_c(*background);
-        if (const auto surface = theme.color(ui::ThemeColor::surface)) {
-            fill = libliui_color{background->r + (surface->r - background->r) * 0.5f,
-                                 background->g + (surface->g - background->g) * 0.5f,
-                                 background->b + (surface->b - background->b) * 0.5f,
-                                 1.0f};
-        }
-        const std::array<libliui_rect, 4> bands{{
-            {node.box.x, node.box.y, node.box.width, band},
-            {node.box.x, node.box.y + node.box.height - band, node.box.width,
-             band},
-            {node.box.x, node.box.y + band, band, grid_h},
-            {node.box.x + node.box.width - band, node.box.y + band, band,
-             grid_h},
-        }};
-        for (const libliui_rect &rect : bands) {
-            const libliui_result result =
-                libliui_core_canvas_fill_rect(canvas, rect, fill, 0.0f);
-            if (result != LIBLIUI_RESULT_OK) {
-                return result;
-            }
-        }
-    }
+    // 暗干 / 驿马带不再单独铺底色；透明露出中心卡片/窗口底色。
 
     const auto dim_style =
         ui::text_style(theme, ui::TextRole::caption, ui::ThemeColor::text_dim);

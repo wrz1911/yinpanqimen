@@ -874,16 +874,27 @@ Node make_tool_button(const ViewState &view, const std::string &id,
 Node make_tool_column(const ViewState &view, const qimen::ChartData &chart) {
     Node tools = make_node("tools", Kind::column);
     tools.layout.width =
-        SizeSpec::fixed(Length::px(view.mini ? 90.0f : 100.0f));
+        SizeSpec::fixed(Length::px(view.mini ? 134.0f : 100.0f));
     tools.layout.height = SizeSpec::fill();
     tools.layout.align_y = Align::center;
     gap_px(tools, 5.0f);
     pad(tools, 4.0f, 8.0f, 4.0f, 8.0f);
     if (view.mini) {
-        // Mini 只保留长生状态；外圈六模式与神将 / 八神 / 地八神 / 人八神
-        // 控件和它们的分组标题全部移除。
-        push(tools, make_tool_button(view, "ctl.tool.life", "长生状态",
-                                     view.show_life_stage, 78.0f));
+        // Mini 只保留长生状态；盘型名（原在中心左上角的红字）挪到按钮右边，
+        // 不再单独占一行。外圈六模式与神将 / 八神 / 地八神 / 人八神全部移除。
+        Node row = make_node("tools.mini.row", Kind::row);
+        hug_size(row);
+        row.layout.align_y = Align::center;
+        gap_px(row, 4.0f);
+        push(row, make_tool_button(view, "ctl.tool.life", "长生状态",
+                                   view.show_life_stage, 74.0f));
+        Node pan = make_text("tools.mini.pan",
+                             std::string(qimen::pan_type_full_name(chart.pan_type)),
+                             "ypq.value.accent");
+        single_line(pan);
+        pan.style.text_scale = 0.8f;
+        push(row, std::move(pan));
+        push(tools, std::move(row));
         return tools;
     }
 
@@ -1269,10 +1280,15 @@ void mark_hit_transparent(Node &node) {
 Node make_center(const ViewState &view, const qimen::ChartData &chart) {
     Node center = make_node("center", Kind::column);
     fill_size(center);
-    const float pad_y =
-        view.sheet_inset > 0.0f ? kCenterPadY - 4.0f : kCenterPadY;
-    pad(center, kCenterPadX, pad_y, kCenterPadX, pad_y);
-    push(center, make_center_header(view, chart));
+    const float pad_y = view.mini
+                            ? 4.0f
+                            : (view.sheet_inset > 0.0f ? kCenterPadY - 4.0f
+                                                       : kCenterPadY);
+    const float pad_x = view.mini ? 6.0f : kCenterPadX;
+    pad(center, pad_x, pad_y, pad_x, pad_y);
+    if (!view.mini) {
+        push(center, make_center_header(view, chart));
+    }
 
     // overlay：九宫 grid 与盘外标记（暗干、驿马）共享同一块区域，
     // 标记由 custom leaf 画在 grid 之上。
@@ -3549,7 +3565,8 @@ xun::Scene build_scene(const ViewState &view, const qimen::ChartData &chart) {
 
     Node body = make_node("body", Kind::row);
     fill_size(body);
-    pad(body, 12.0f, 2.0f, 12.0f, 8.0f);
+    pad(body, view.mini ? 6.0f : 12.0f, view.mini ? 0.0f : 2.0f,
+        view.mini ? 6.0f : 12.0f, view.mini ? 4.0f : 8.0f);
     gap_px(body, 12.0f);
     // Mini 模式按 mini_mode.hpp 的契约隐藏左栏与右栏（工具列在 center 里）。
     const MiniModeContract contract = mini_mode_contract(view.mini);

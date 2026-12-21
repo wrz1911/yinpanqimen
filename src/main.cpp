@@ -4412,6 +4412,11 @@ int main(int argc, char **argv) {
                     xun::find_node(plan->root, "top.left.jieqi") == nullptr,
                     "Mini 隐藏最长节气行");
                 selftest.expect(
+                    xun::find_node(plan->root, "tools.mini.pan") != nullptr &&
+                        xun::find_node(plan->root, "center.header.pan") ==
+                            nullptr,
+                    "Mini 盘型红字移到长生按钮右侧");
+                selftest.expect(
                     xun::find_node(plan->root, "ctl.theme") == nullptr &&
                         xun::find_node(plan->root, "ctl.action.export") ==
                             nullptr &&
