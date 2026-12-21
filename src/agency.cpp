@@ -309,7 +309,8 @@ void AgencyRuntime::set_node(const std::string &id, const char *parent,
 }
 
 void AgencyRuntime::sync(const xun::Plan &plan, const ViewState &view,
-                         const qimen::ChartData &chart) {
+                         const qimen::ChartData &chart,
+                         const xun::Plan *popup) {
     if (world_ == nullptr) {
         return;
     }
@@ -381,6 +382,38 @@ void AgencyRuntime::sync(const xun::Plan &plan, const ViewState &view,
         }
     };
     walk(walk, plan.root);
+
+    // 术语弹层是独立的 Scene：把遮罩、关闭按钮与卡片投影出来，Agent 才能用
+    // act 关掉它，而不是注入坐标。
+    if (popup != nullptr) {
+        if (const xun::SolvedNode *card =
+                xun::find_node(popup->root, "popup.card")) {
+            set_node("popup.card", "yinpanqimen", "dialog",
+                     popup->root.text_content.empty() ? "术语释义"
+                                                       : popup->root.text_content,
+                     "术语释义弹层", "", card->box,
+                     LIBLIUI_AGENCY_NODE_ACTIVE, {});
+            seen.insert("popup.card");
+        }
+        if (const xun::SolvedNode *close =
+                xun::find_node(popup->root, "popup.card.close")) {
+            set_node("popup.card.close", "popup.card", "button", "关闭",
+                     "关闭术语释义", "", close->box,
+                     LIBLIUI_AGENCY_NODE_ACTIVE |
+                         LIBLIUI_AGENCY_NODE_FOCUSABLE,
+                     {"invoke"});
+            seen.insert("popup.card.close");
+        }
+        if (const xun::SolvedNode *scrim =
+                xun::find_node(popup->root, "popup.scrim")) {
+            set_node("popup.scrim", "popup.card", "button", "点击空白处关闭",
+                     "术语释义遮罩", "", scrim->box,
+                     LIBLIUI_AGENCY_NODE_ACTIVE |
+                         LIBLIUI_AGENCY_NODE_FOCUSABLE,
+                     {"invoke"});
+            seen.insert("popup.scrim");
+        }
+    }
 
     for (const std::string &id : projected_) {
         if (seen.find(id) == seen.end()) {

@@ -33,6 +33,7 @@
 | 11 | LAP 接入：World 节点、action、8 个 command、input、render | `scripts/lap` probe / run / session | 4 段 id 被截断（快照暴露）；`command` 参数是 `args` |
 | 12 | 盘面工具列（天门地户 / 长生 / 神将 / 玄女 / 八神） | LAP 逐个 act + 快照 | `render.snapshot` 滞后一拍；开关状态要投影到 World |
 | 13 | 三宫通气、命理右栏、穿壬右栏 | 截图 + 自测 | 角标不能单独占一行 |
+| 14 | 详情词释义、宫位详解入口、主题切换；弹层投影到 World | LAP act + 快照 | 动作后要同步刷新 World，否则快照滞后 |
 
 ## 现在的规模
 

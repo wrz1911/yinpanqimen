@@ -140,6 +140,8 @@ struct Intent {
 | `ctl.jinkou.<0..11>` | 金口诀十二课 |
 | `ctl.sub.<0..12>` | 山向副盘缩略图 |
 | `popup.scrim` / `popup.card.close` | 术语弹层遮罩与关闭 |
+| `ctl.detail.gong` | 宫位详解（弹该宫释义） |
+| `ctl.theme` | 主题 浅色 / 深色 |
 | `ctl.tool.<tianmen\|life\|clear\|general_year\|general_month\|general_day\|general_hour\|xuannv\|earth\|human>` | 盘面工具列（外圈六种互锁 + 三个显示开关） |
 | `board.palace.<1..9>` | 九宫（宫内符号是它的子节点） |
 | `board.grid` / `board.marks` | 九宫网格 / 盘外标记（覆盖盘面，命中时由应用映射回宫号） |

@@ -232,22 +232,41 @@ int palace_at(const xun::Plan &plan, float x, float y) {
     return palette::palace_grid[static_cast<std::size_t>(row * 3 + column)];
 }
 
-// 宫内符号 → 术语 key。宫本身（没有字段段）返回空。
-std::string term_key_of(std::string_view node, const qimen::ChartData &chart) {
-    constexpr std::size_t kPalacePrefix = 13; // "board.palace."
-    if (node.size() <= kPalacePrefix ||
-        node.substr(0, kPalacePrefix) != "board.palace.") {
+// 宫内符号 / 详情里的值 → 术语 key。宫本身（没有字段段）返回空。
+std::string term_key_of(std::string_view node, const qimen::ChartData &chart,
+                        const ViewState &view) {
+    constexpr std::size_t kPalacePrefix = 13;  // "board.palace."
+    constexpr std::size_t kDetailPrefix = 12;  // "side.detail."
+    int palace = 0;
+    std::string_view field;
+    if (node.size() > kPalacePrefix &&
+        node.substr(0, kPalacePrefix) == "board.palace.") {
+        palace = std::atoi(std::string(node.substr(kPalacePrefix, 1)).c_str());
+        const std::size_t dot = node.find('.', kPalacePrefix);
+        if (dot == std::string_view::npos) {
+            return {};
+        }
+        field = node.substr(dot + 1);
+    } else if (node.size() > kDetailPrefix &&
+               node.substr(0, kDetailPrefix) == "side.detail.") {
+        // 详情卡的值：side.detail.<deity|star|gate|heaven|earth>.value
+        palace = view.selected_palace;
+        const std::size_t dot = node.find('.', kDetailPrefix);
+        if (dot == std::string_view::npos) {
+            return {};
+        }
+        const std::string_view name =
+            node.substr(kDetailPrefix, dot - kDetailPrefix);
+        field = name == "deity"    ? std::string_view("deity")
+                : name == "star"   ? std::string_view("star")
+                : name == "gate"   ? std::string_view("gate")
+                : name == "heaven" ? std::string_view("heaven.chars.0")
+                : name == "earth"  ? std::string_view("earth.chars.0")
+                                   : std::string_view();
+    }
+    if (palace < 1 || palace > 9 || field.empty()) {
         return {};
     }
-    const int palace = std::atoi(std::string(node.substr(kPalacePrefix, 1)).c_str());
-    if (palace < 1 || palace > 9) {
-        return {};
-    }
-    const std::size_t dot = node.find('.', kPalacePrefix);
-    if (dot == std::string_view::npos) {
-        return {};
-    }
-    const std::string_view field = node.substr(dot + 1);
 
     const qimen::PalaceData &live = chart[palace];
     const bool ghost =
@@ -296,7 +315,7 @@ std::string term_key_of(std::string_view node, const qimen::ChartData &chart) {
 // 命中落在 board.marks（覆盖盘面的 leaf）时，按九宫几何与宫内 3×3 槽位反推
 // 点的是哪个符号。
 std::string term_key_at(const xun::Plan &plan, float x, float y,
-                        const qimen::ChartData &chart) {
+                        const qimen::ChartData &chart, const ViewState &view) {
     const int palace = palace_at(plan, x, y);
     if (palace == 0) {
         return {};
@@ -319,7 +338,7 @@ std::string term_key_at(const xun::Plan &plan, float x, float y,
         {"earth.chars.0", "earth_deity", "gate"}};
     return term_key_of("board.palace." + std::to_string(palace) + "." +
                            fields[row][column],
-                       chart);
+                       chart, view);
 }
 
 // 前端自测：通过公开的 inject_pointer / inject_key 把输入送回同一个窗口回调，
@@ -352,12 +371,14 @@ int main(int argc, char **argv) {
         std::fprintf(stderr, "application creation failed\n");
         return 1;
     }
-    auto theme = ui::Theme::create(options.dark ? ui::ThemeKind::dark
-                                                : ui::ThemeKind::light);
-    if (!theme) {
+    auto theme_created = ui::Theme::create(options.dark ? ui::ThemeKind::dark
+                                                         : ui::ThemeKind::light);
+    if (!theme_created) {
         std::fprintf(stderr, "theme creation failed\n");
         return 1;
     }
+    std::optional<ui::Theme> theme = std::move(*theme_created);
+    bool theme_dirty = false;
     auto engine = xun::Engine::create();
     if (!engine) {
         std::fprintf(stderr, "xun engine creation failed\n");
@@ -715,6 +736,9 @@ int main(int argc, char **argv) {
                 view.show_earth_deity = !view.show_earth_deity;
             } else if (target == "ctl.tool.human") {
                 view.show_human_deity = !view.show_human_deity;
+            } else if (target == "ctl.theme") {
+                view.dark = !view.dark;
+                theme_dirty = true;
             } else if (target == "ctl.tool.clear") {
                 if (const auto fresh =
                         source.fetch(view.request, view.jinkou_difen)) {
@@ -750,7 +774,9 @@ int main(int argc, char **argv) {
 
     // 节点 id → 意图。鼠标点击与 LAP 的 invoke 共用这一条分发。
     const auto dispatch_target = [&](const std::string &target) {
-        if (target.starts_with("nav.pan.")) {
+        if (target == "popup.scrim" || target == "popup.card.close") {
+            sink(Intent{.kind = Intent::Kind::dismiss_term, .target = target});
+        } else if (target.starts_with("nav.pan.")) {
             const qimen::PanType pan = qimen::pan_type_from_save_mode(
                 std::string_view(target).substr(8));
             sink(Intent{.kind = Intent::Kind::switch_pan,
@@ -785,6 +811,16 @@ int main(int argc, char **argv) {
             sink(Intent{.kind = Intent::Kind::select_subchart,
                         .target = target,
                         .value = std::atoi(target.substr(dot + 1).c_str())});
+        } else if (target.starts_with("ctl.detail.")) {
+            if (view.selected_palace != 0) {
+                sink(Intent{.kind = Intent::Kind::show_term,
+                            .target = "gong:" +
+                                      std::to_string(view.selected_palace)});
+            }
+        } else if (target == "ctl.theme") {
+            view.dark = !view.dark;
+            theme_dirty = true;
+            rebuild();
         } else if (target.starts_with("ctl.tool.")) {
             sink(Intent{.kind = Intent::Kind::toggle_display,
                         .target = target});
@@ -806,6 +842,26 @@ int main(int argc, char **argv) {
 
     // LAP：World 节点投影 + action / command / input + render.snapshot。
     AgencyRuntime agency;
+    xun::Viewport last_viewport{1440.0f, 900.0f};
+
+    // action / command 之后立即把新状态投影进 World，不等下一帧——
+    // 否则 Agent 紧跟着取的 observe.snapshot 看不到刚才的变化。
+    const auto refresh_world = [&]() {
+        if (!agency.active() || !chart) {
+            return;
+        }
+        auto solved = engine->solve(*theme, scene, last_viewport);
+        if (!solved) {
+            return;
+        }
+        std::optional<xun::Plan> overlay;
+        if (view.term) {
+            if (auto popup = engine->solve(*theme, popup_scene, last_viewport)) {
+                overlay = std::move(*popup);
+            }
+        }
+        agency.sync(*solved, view, *chart, overlay ? &*overlay : nullptr);
+    };
     std::optional<std::jthread> agency_pump;
     const auto agency_tick = [](void *userdata) {
         static_cast<AgencyRuntime *>(userdata)->tick();
@@ -834,6 +890,19 @@ int main(int argc, char **argv) {
             return;
         }
         ++frame_count;
+
+        if (theme_dirty) {
+            // 主题切换：重建 Theme 与依赖它的 leaf。
+            theme_dirty = false;
+            if (auto fresh = ui::Theme::create(view.dark ? ui::ThemeKind::dark
+                                                         : ui::ThemeKind::light)) {
+                theme = std::move(*fresh);
+                if (chart) {
+                    register_leaves(resources, *theme, *chart, view);
+                }
+                rebuild();
+            }
+        }
 
         const double now = seconds();
         const double dt =
@@ -877,6 +946,7 @@ int main(int argc, char **argv) {
             }
         }
 
+        last_viewport = xun::Viewport{size->width, size->height};
         if (const auto background = theme->color(ui::ThemeColor::bg)) {
             (void)canvas.fill_rect({0.0f, 0.0f, size->width, size->height},
                                    *background, 0.0f);
@@ -901,8 +971,22 @@ int main(int argc, char **argv) {
             }
         }
         (void)xun::draw_plan(canvas.native_handle(), *solved, resources);
+
+        // 浮层是独立的 Scene：单独 solve，叠加绘制在主场景之上。
+        std::optional<xun::Plan> overlay_plan;
+        if (view.term) {
+            auto overlay = engine->solve(*theme, popup_scene,
+                                         {size->width, size->height});
+            if (overlay) {
+                (void)xun::draw_plan(canvas.native_handle(), *overlay,
+                                     resources);
+                overlay_plan = std::move(*overlay);
+            }
+        }
+
         if (agency.active()) {
-            agency.sync(*solved, view, *chart);
+            agency.sync(*solved, view, *chart,
+                        overlay_plan ? &*overlay_plan : nullptr);
             if (agency.take_want() && window) {
                 const auto requested = window->capture_next(
                     [&agency](std::uint32_t width, std::uint32_t height,
@@ -915,18 +999,7 @@ int main(int argc, char **argv) {
             }
         }
         plan = std::move(*solved);
-        if (view.term) {
-            // 浮层是独立的 Scene：单独 solve，叠加绘制在主场景之上。
-            auto overlay = engine->solve(*theme, popup_scene,
-                                         {size->width, size->height});
-            if (overlay) {
-                (void)xun::draw_plan(canvas.native_handle(), *overlay,
-                                     resources);
-                popup_plan = std::move(*overlay);
-            }
-        } else {
-            popup_plan.reset();
-        }
+        popup_plan = std::move(overlay_plan);
 
         if (selftest.enabled && window) {
             ++selftest.frame;
@@ -1182,8 +1255,8 @@ int main(int argc, char **argv) {
             const std::string term_key =
                 hit.hit && (hit.node == "board.marks" ||
                             hit.node == "board.fade")
-                    ? term_key_at(*plan, event.x, event.y, *chart)
-                    : term_key_of(hit.hit ? hit.node : "", *chart);
+                    ? term_key_at(*plan, event.x, event.y, *chart, view)
+                    : term_key_of(hit.hit ? hit.node : "", *chart, view);
             if (std::getenv("YPQ_DEBUG") != nullptr) {
                 std::fprintf(stderr, "dbg press node=%s term_key=%s\n",
                              hit.node.c_str(), term_key.c_str());
@@ -1250,9 +1323,14 @@ int main(int argc, char **argv) {
     (void)window->set_min_size(1024, 680);
     if (!options.agency.empty()) {
         AgencyHooks hooks;
-        hooks.intent = sink;
+        hooks.intent = [&](const Intent &intent) {
+            sink(intent);
+            refresh_world();
+            (void)window->request_frame();
+        };
         hooks.invoke = [&](const std::string &target) {
             dispatch_target(target);
+            refresh_world();
             (void)window->request_frame();
         };
         hooks.pointer = [&](const libliui::core::PointerEvent &event) {

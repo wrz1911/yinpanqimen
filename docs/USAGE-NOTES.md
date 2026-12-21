@@ -483,3 +483,29 @@
 - 右栏 2 列 grid 的右列放不下"十神 藏干 纳音 地势 自坐 空亡"，`single_line`
   会截成省略号；右栏本来就能滚动，去掉单行限制即可。
 
+---
+
+## 第 14 轮 · 详情词释义 / 宫位详解 / 主题切换
+
+### P-40 浮层节点要在 action 之后同步进 World（已验证）
+
+- **现象**：`act` 打开弹层后立刻 `observe.snapshot`，弹层节点还不存在——因为
+  投影只在下一帧做；`command` 更糟，handler 之后连帧都没请求。
+- **处理**：action / command / intent 之后同步 `solve` 一次并 `sync`（`refresh_world`），
+  不等帧。现在 `act` → `observe.snapshot` 能立刻看到 `popup.card` /
+  `popup.card.close` / `popup.scrim`，再 `act` 关闭后立刻消失。
+- **建议（对 LAP 宿主侧）**：把"动作后刷新 World"作为协议约定写进文档——
+  语义动作的响应应当已经反映在同一个 `seq` 之后的快照里。
+
+### P-41 浮层也要投影（已验证）
+
+- 弹层是独立 Scene，最初只有 `popup.scrim` / `popup.card.close` 的 id 规则，
+  节点没有进 World，Agent 只能靠坐标注入去关。现在投影成
+  `popup.card`（dialog）+ `popup.scrim`（button）+ `popup.card.close`（button），
+  都支持 `invoke`。
+
+### P-42 主题切换要重建 Theme 与 leaf（已验证）
+
+- `Theme` 是不可变句柄；切换时新建 `Theme` 并重新注册 leaf（leaf 捕获了
+  `const Theme&`），再重建 Scene。
+

@@ -852,6 +852,7 @@ Node make_toolbar(const ViewState &view, const qimen::ChartData &chart) {
     spacer.layout.height = SizeSpec::hug();
     push(row, std::move(spacer));
 
+    chip("ctl.theme", view.dark ? "主题 深色" : "主题 浅色");
     chip("ctl.action.save", "存盘");
     chip("ctl.action.export", "导出");
     chip("ctl.action.history", "历史");
@@ -1017,6 +1018,11 @@ Node make_detail_card(const ViewState &view, const qimen::ChartData &chart) {
                 info_row(id + ".marks", "标记", marks, "ypq.value.accent"));
         }
     }
+    // 宫位详解入口：点开显示该宫的完整释义。
+    Node actions = make_node("detail.actions.row", Kind::row);
+    hug_size(actions);
+    push(actions, make_chip(view, "ctl.detail.gong", "宫位详解"));
+    content.push_back(std::move(actions));
     return make_card(id, std::move(content));
 }
 

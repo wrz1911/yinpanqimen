@@ -51,7 +51,8 @@ public:
 
     // 把当前 Plan / 视图状态投影成 World 节点；消失的节点会被移除。
     void sync(const libliui::xun::Plan &plan, const ViewState &view,
-              const qimen::ChartData &chart);
+              const qimen::ChartData &chart,
+              const libliui::xun::Plan *popup = nullptr);
 
     // UI 线程 tick：推进 World 时间、轮询 server。
     void tick();
