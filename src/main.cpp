@@ -41,6 +41,7 @@
 #include "backend.hpp"
 #include "history.hpp"
 #include "history_http.hpp"
+#include "instance.hpp"
 #include "intent.hpp"
 #include "leaves.hpp"
 #include "mini_mode.hpp"
@@ -637,6 +638,20 @@ int main(int argc, char **argv) {
         options.state_dir.empty()
             ? default_state_dir()
             : std::filesystem::path(options.state_dir);
+    std::optional<InstanceService> instance;
+    if (!options.selftest && options.screenshot.empty()) {
+        instance.emplace(std::filesystem::absolute(state_dir) /
+                         "instance.sock");
+        auto started = instance->start();
+        if (!started) {
+            std::fprintf(stderr, "instance setup failed: %s\n",
+                         started.error().c_str());
+            return 1;
+        }
+        if (!*started) {
+            return 0; // 已通知现有实例并请求激活
+        }
+    }
     // 窗口尺寸恢复：显式 --size / 自测 / 截图时不覆盖（后两者要确定性尺寸）。
     if (!options.explicit_size && !options.selftest &&
         options.screenshot.empty()) {
@@ -3497,6 +3512,10 @@ int main(int argc, char **argv) {
             return;
         }
         ++frame_count;
+        if (window && instance && instance->take_activation()) {
+            (void)window->request_activation();
+            std::fprintf(stderr, "instance: activation requested\n");
+        }
 
         if (theme_dirty) {
             // 主题切换：重建 Theme 与依赖它的 leaf。
@@ -4690,6 +4709,19 @@ int main(int argc, char **argv) {
             (void)window->request_frame();
         }
     };
+    if (instance) {
+        instance->set_wake([&] {
+            auto *task = new std::function<void()>([&] {
+                if (window) {
+                    (void)window->request_frame();
+                }
+            });
+            if (!application->post(&run_main_task, task)) {
+                delete task;
+            }
+        });
+        (void)window->request_frame();
+    }
     // Mini 窗口尺寸切换（同步做；animate 为 false 时（自测 / 截图）不动窗口）。
     sync_mini_window = [&]() {
         if (!window || !animate) {

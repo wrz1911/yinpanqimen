@@ -177,6 +177,17 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   `probe mingli` 检查表格列数/流年数/十神/选中态。
 - 前端尚未改成列式表格；C1/C2/C3 未动。
 
+## 第 69 轮（C1 单实例 + C2 日期过滤 + C3 内容对齐）
+
+- C1：`src/instance.{hpp,cpp}`，`state_dir/instance.sock` 单实例；第二实例发送
+  `activate` 后退出，主实例用 `window->request_activation()`；`--selftest` /
+  `--screenshot` 不参与；新增 `scripts/single_instance_smoke.py`。
+- C2：`HistoryListQuery::from/to`（YYYY-MM-DD，含首尾）；本地 `list_page` 与
+  HTTP `?from=&to=` / SQLite `substr(saved_at,1,10)` 同步。离线队列、冲突合并、
+  增量同步、本地并发容错仍待做。
+- C3：`xuannv.txt` 与 Qt 版仅注释不同，`jinkou.txt` 已在资源；按用户决定采用 Qt
+  原文，`help:` 两键均可读。
+
 ## 本项目踩过的坑
 
 1. ~~**`board.marks` 挡住命中**~~（已修，B-703）：盘外暗干 / 驿马 leaf 覆盖整个
@@ -219,7 +230,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 （64 项 LAP 断言）、`python3 scripts/persistence_smoke.py`、
 `python3 scripts/font_history_smoke.py`、`python3 scripts/remote_history_smoke.py`、
 `python3 scripts/async_history_smoke.py`、`python3 scripts/settings_smoke.py`、
-`python3 scripts/last_state_smoke.py`、`python3 scripts/auth_history_smoke.py`、`python3 scripts/xinpan_persist_smoke.py`、
+`python3 scripts/last_state_smoke.py`、`python3 scripts/auth_history_smoke.py`、`python3 scripts/xinpan_persist_smoke.py`、`python3 scripts/single_instance_smoke.py`、
 `./build/yinpanqimen_probe [fill|align|app|terms|mingli|xinpan|history|popups|bench]`、`./build/yinpanqimen --stats`。
 
 开发过程（每轮做了什么、怎么验证、关键发现）见

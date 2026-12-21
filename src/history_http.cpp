@@ -238,6 +238,12 @@ std::expected<HistoryListPage, std::string> HttpHistorySource::list_page(
         url += "&pan_type=" +
                std::to_string(static_cast<int>(*query.pan_type));
     }
+    if (!query.from.empty()) {
+        url += "&from=" + url_encode(query.from);
+    }
+    if (!query.to.empty()) {
+        url += "&to=" + url_encode(query.to);
+    }
     const auto response = request("GET", url, "", token_);
     if (!response) {
         return std::unexpected(response.error());

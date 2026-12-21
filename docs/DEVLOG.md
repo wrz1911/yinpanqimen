@@ -88,6 +88,7 @@
 | 66 | A 组前端剩余项：命理十神/纳音/神煞术语点击（A10）、快捷键（A13：方向键步进/Ctrl+S/Ctrl+H/Esc 退出 Mini 与关弹层）、关于弹层 + 配置/历史路径（A14）、窗口尺寸跨启动 window.json（A15）、流月列表节气名+日期（A16）；根因修复 agency 泵饿死主循环（tick 单飞 pending） | selftest 72 行（27 项诊断）；lap_smoke 64 项；probe golden 18 cases / popups；10 个 smoke；窗口尺寸 LAP 手测 | 窗口尺寸文件是前端自有 window.json（不改后端快照）；Ctrl 组合键只由 LAP 注入验证，真实合成器按键未手测 |
 | 67 | 新增 `docs/BACKEND-HANDOFF.md` 后端交接书（状态基线、按优先级的后端待办 B3/C1/C2/C3、接口约定、验证命令、明确不做、已知限制与坑）；README / HANDOVER §0 §8 / AGENTS 文档地图挂链 | 文档核对 + 链接检查（无代码改动） | 交接书是当前快照；后端待办的细节以 HANDOVER §4 与 QT-PARITY-AUDIT 为准 |
 | 68 | B3 后端：libqimen `MingLiTable` 列式模型（列 = 小运+大运，列内流年/年龄/十神/神煞/选中态）+ `build_mingli_table`；`LiuNianItem` / `BaZiLiuNianEntry` 补十神；`MingLiSource::table`；probe mingli 输出表格统计 | libqimen ctest 3 项；app 构建 + probe mingli；B3 相关单测 | 前端尚未按 `MingLiTable` 改列式展示；C1/C2/C3 未动 |
+| 69 | C1 单实例激活（state_dir/instance.sock，第二实例退出，主实例 request_activation）；C2 历史日期范围过滤 from/to（本地 + HTTP）；C3 核对 Qt 玄女/金口诀帮助内容并标记为按用户决定采用 | app 构建 / selftest / 新 single_instance_smoke / auth_history_smoke / probe mingli/history/xinpan/golden；libqimen ctest | 单实例不转发第二实例参数；C2 离线队列/冲突合并/增量/本地并发容错未做；C3 不再重写文案 |
 
 ## 现在的规模
 

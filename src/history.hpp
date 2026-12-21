@@ -78,6 +78,8 @@ struct HistoryListQuery {
     int limit = 0;
     int offset = 0;
     std::optional<qimen::PanType> pan_type;
+    std::string from;  // 含首日，YYYY-MM-DD；空表示不限
+    std::string to;    // 含末日，YYYY-MM-DD；空表示不限
 };
 
 struct HistoryListPage {

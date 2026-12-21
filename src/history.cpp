@@ -692,6 +692,15 @@ std::expected<HistoryListPage, std::string> HistorySource::list_page(
         if (query.pan_type && entry.pan_type != *query.pan_type) {
             continue;
         }
+        const std::string date =
+            entry.saved_at.size() >= 10 ? entry.saved_at.substr(0, 10)
+                                        : entry.saved_at;
+        if (!query.from.empty() && date < query.from) {
+            continue;
+        }
+        if (!query.to.empty() && date > query.to) {
+            continue;
+        }
         if (needle.empty() ||
             lower(entry.title).find(needle) != std::string::npos) {
             filtered.push_back(entry);

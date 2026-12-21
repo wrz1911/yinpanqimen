@@ -17,7 +17,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零）；HTTP 历史操作异步化；Mini 可双击中宫或点工具栏按钮切换 |
 | 验证 | `--selftest` 72 行 ok（含 27 项场景诊断）、`scripts/lap_smoke.py` 64 项、`persistence/font/remote/async/settings/last_state/xinpan_persist/auth/atspi/lap_events smoke`、`probe mingli|xinpan|terms|history|popups|golden`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；存盘 / 历史有本地 `HistoryStore` 与 HTTP + SQLite 实现 |
-| 后端待办 | 完整交接清单见 [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md)（第 67 轮）：B3 命理列式表格（`MingLiTable`）、C1 单实例 / 桌面激活、C2 历史服务生产化（离线队列 / 冲突合并 / 增量同步 / 日期范围过滤）、C3 玄女说明重写与释义；多用户隔离不做（单人排盘应用） |
+| 后端待办 | 完整交接清单见 [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md)（第 67 轮；第 69 轮进展：B3 已做、C1 单实例已做、C2 日期过滤已做、C3 按用户决定采用 Qt 原文）。仍待：C2 离线队列 / 冲突合并 / 增量同步 / 本地并发容错；C1 参数转发与真实合成器手测 |
 | libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–56 轮采用 libliui B-703…B-737，逐轮记录在 [history/](history/README.md)（总表 [LIBLIUI-2026-12-21.md](history/LIBLIUI-2026-12-21.md)） |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径；LAP 开启后动画时钟是 World 时间 |
 
@@ -105,13 +105,15 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
    `from/to`）与本地目录并发 / 损坏容忍度。前端历史 UI 尚未接这些接口（第 64 轮起
    已接元数据/筛选/清空/导出导入/存档）。**多用户隔离 / 多租户不做**：用户明确这是
    单用户排盘程序。
-2. **释义/详解前端展示**。第 62 轮已扩展 `TermSource`（geju / wu_cheng / shi_shen /
-   na_yin / shen_sha / blocks / help:jinkou）；前端尚未用这些键重画完整详解与十神/纳音/
-   神煞点击。玄女说明仍抄自 Qt 项目，待重写。
+2. **释义/详解**。第 62 轮已扩展 `TermSource`（geju / wu_cheng / shi_shen /
+   na_yin / shen_sha / blocks / help:jinkou）；前端第 64 / 66 轮已接完整详解、十神/纳音/
+   神煞点击。`xuannv.txt` / `jinkou.txt` 按用户 2026-12-21 决定使用 Qt 原文，视为完成。
 3. **Mini 模式**。契约 `src/mini_mode.hpp` + 前端界面（第 58 轮）都已就位；双击中宫 /
    工具栏按钮切换已用 LAP 注入验证（第 59 轮）；用户已手测双击。剩下的是真实合成器 /
    鼠标手测与取舍。
-4. **桌面服务**：单实例激活、窗口尺寸恢复；不是奇门领域，优先级低于上面。
+4. **桌面服务**：第 69 轮已加单实例激活（`state_dir/instance.sock` + 窗口
+   `request_activation()`）；窗口尺寸恢复已有前端 `window.json`；剩余为真实合成器手测
+   与激活参数转发。
 5. **时间口径**：用户明确**不做真太阳时 / 时区换算**，直接用输入的时辰 / 本地时间；
    不要再排进待办。
 6. **命理「大运 · 流年」列式表格（B3，2026-12-21 用户决定交后端）**。**第 68 轮
@@ -392,3 +394,19 @@ A16）：
 - 验证：libqimen 3 项 ctest；app `probe mingli`（table_columns=10、table_years=96、
   ten_god=1）；现有 app 构建通过。
 - 前端尚未改成列式表格（按交接约定）；C1/C2/C3 未动。
+
+
+## 16. 第 69 轮完成（2026-12-21，C1 + C2 日期过滤 + C3 内容对齐）
+
+- **C1 单实例**：`src/instance.{hpp,cpp}`；`state_dir/instance.sock` 首实例监听，
+  后续实例发送 `activate` 后退出；主实例在帧回调取走请求并调用
+  `window->request_activation()`。`--selftest` / `--screenshot` 不参与单实例。
+  新增 `scripts/single_instance_smoke.py`。未转发第二个实例的命令行参数。
+- **C2 日期过滤**：`HistoryListQuery.from/to`（含首尾日期，YYYY-MM-DD）；
+  `HistorySource::list_page` 本地过滤；HTTP `GET /v1/history?from=&to=`；服务端
+  `substr(saved_at,1,10)` 比较；`auth_history_smoke` 覆盖空范围。离线队列 / 冲突合并 /
+  增量和本地并发容错仍未做。
+- **C3 内容**：`assets/help/xuannv.txt` 与 Qt 版仅来源注释差异；`jinkou.txt` 第 62 轮
+  已复制；`TermSource::help:` 两键均可读。按用户决定以 Qt 原文为准，不再标记为待重写。
+- 验证：app 构建、selftest、single_instance_smoke、auth_history_smoke、probe mingli/
+  history/xinpan/golden；libqimen 3 项 ctest。

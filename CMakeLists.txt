@@ -97,6 +97,7 @@ add_executable(yinpanqimen
     src/agency.cpp
     src/history.cpp
     src/history_http.cpp
+    src/instance.cpp
 )
 yinpanqimen_target(yinpanqimen)
 target_compile_definitions(yinpanqimen PRIVATE

@@ -342,3 +342,10 @@ C3 玄女文案、B3 后端 MingLiTable、D 组 libliui 4 项。
 
 `MingLiTable` 列式模型与 `MingLiSource::table` 已落地；前端仍可继续使用现有网格 +
 下钻列表，后续按交接书改成列式表格。C1/C2/C3 未动。
+
+
+## 12. 第 69 轮：C1/C2 日期/C3 进展
+
+- C1 单实例服务与窗口激活请求已接；
+- C2 历史日期过滤 `from/to` 已接；离线队列 / 冲突合并 / 增量同步 / 本地并发容错未动；
+- C3 `xuannv.txt` / `jinkou.txt` 按用户决定采用 Qt 原文。

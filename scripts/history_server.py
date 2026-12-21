@@ -3,7 +3,7 @@
 
 协议（v1）：
   GET    /v1/history          -> {"entries": [...], "total", "limit", "offset"}
-                               支持 ?limit=&offset=&q=&pan_type=；标题搜索与盘型过滤
+                               支持 ?limit=&offset=&q=&pan_type=&from=&to=；标题搜索、盘型与日期过滤
   POST   /v1/history          -> 请求 {"snapshot": {...}}；返回 {"entry": {...}}
   GET    /v1/history/<id>     -> {"entry": {...}, "snapshot": {...}}
   PATCH  /v1/history/<id>     -> 修改 title / note / favorite
@@ -151,6 +151,8 @@ class HistoryHandler(BaseHTTPRequestHandler):
             limit = max(1, min(limit, 500))
             offset = max(0, offset)
             search = params.get("q", [""])[0][:200]
+            date_from = params.get("from", [""])[0][:10]
+            date_to = params.get("to", [""])[0][:10]
             clauses = []
             args: list[object] = []
             if search:
@@ -159,6 +161,12 @@ class HistoryHandler(BaseHTTPRequestHandler):
             if pan_type is not None:
                 clauses.append("pan_type = ?")
                 args.append(pan_type)
+            if date_from:
+                clauses.append("substr(saved_at, 1, 10) >= ?")
+                args.append(date_from)
+            if date_to:
+                clauses.append("substr(saved_at, 1, 10) <= ?")
+                args.append(date_to)
             where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
             with self._connect() as connection:
                 total = connection.execute(

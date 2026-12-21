@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面与后端接口均已补齐（2026-12，第 68 轮：后端 B3 命理列式表格 `MingLiTable`；前端第 66 轮收口 A 组）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [后端交接书](docs/BACKEND-HANDOFF.md)（背景见 [交接心得](docs/HANDOVER.md)）。
+**阶段：** 界面与后端接口均已补齐（2026-12，第 69 轮：单实例激活、历史日期过滤、Qt 帮助内容对齐；前端第 66 轮收口 A 组）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [后端交接书](docs/BACKEND-HANDOFF.md)（背景见 [交接心得](docs/HANDOVER.md)）。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -18,7 +18,7 @@ yinpanqimen 是一个阴盘奇门的**前端**。它用 libliui 的巽为风（`
 > 验证入口：`--selftest`、`scripts/lap_smoke.py`、`scripts/persistence_smoke.py`、
 > `scripts/font_history_smoke.py`、`scripts/remote_history_smoke.py`、
 > `scripts/async_history_smoke.py`、`scripts/settings_smoke.py`、`scripts/last_state_smoke.py`、
-> `scripts/auth_history_smoke.py`、`scripts/xinpan_persist_smoke.py`、`yinpanqimen_probe mingli|xinpan|terms|history|popups|golden|bench`、`--stats`。改完先跑前两个与 persistence smoke。
+> `scripts/auth_history_smoke.py`、`scripts/xinpan_persist_smoke.py`、`scripts/single_instance_smoke.py`、`yinpanqimen_probe mingli|xinpan|terms|history|popups|golden|bench`、`--stats`。改完先跑前两个与 persistence smoke。
 
 ## 界面结构
 
@@ -86,6 +86,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `scripts/settings_smoke.py` | 设置面板、主题与运行时字体选择器冒烟 |
 | `scripts/last_state_smoke.py` | 跨启动恢复 last.json 与设置持久化冒烟 |
 | `scripts/xinpan_persist_smoke.py` | 心盘 overlay 写入 last.json 并跨启动恢复冒烟 |
+| `scripts/single_instance_smoke.py` | 单实例注册、第二实例激活并退出的冒烟 |
 | `--stats` | 逐帧打印 solve / draw / scroll 耗时与 rebuild 次数，退出时汇总 |
 | `--term "xing:任"` | 启动时直接打开一条术语释义（演示用） |
 | `--ring none\|tianmen\|xuannv\|year\|month\|day\|hour` | 外圈模式 |

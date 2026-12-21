@@ -165,6 +165,10 @@ def main(argv: list[str] | None = None) -> int:
             base_url + "/v1/history?pan_type=2", token=token)
         if status != 200 or filtered.get("total") != 1:
             raise RuntimeError(f"pan filter failed: {status} {filtered}")
+        status, empty_range = request_json(
+            base_url + "/v1/history?from=2099-01-01", token=token)
+        if status != 200 or empty_range.get("total") != 0:
+            raise RuntimeError(f"date range filter failed: {status} {empty_range}")
         status, patched = request_json(
             base_url + f"/v1/history/{alpha['id']}", "PATCH",
             {"title": "patched", "note": "updated", "favorite": False},

@@ -25,7 +25,12 @@ B1/B2/B4/B5 已对齐、B6 保留我们的、B3 交后端）。剩下的待办�
 > **第 68 轮后端进展**：P0 B3 已完成。libqimen 新增
 > `include/qimen/analysis/mingli_table.h` / `build_mingli_table`；`MingLiSource::table`
 > 已暴露；`LiuNianItem` / `BaZiLiuNianEntry` 补流年十神。前端后续按模型改列式表格即可。
-> 其余 C1/C2/C3 仍未做。
+>
+> **第 69 轮后端进展**：C1 单实例已加（`state_dir/instance.sock`，第二实例发送
+> activate 后退出，主实例调用窗口 `request_activation()`）；C2 日期范围过滤已加
+> （`HistoryListQuery.from/to` 与 HTTP `?from=&to=`）；C3 的 `xuannv.txt` / `jinkou.txt`
+> 已确认与 Qt 版内容一致并接入 `help:`。离线队列 / 冲突合并 / 增量同步 / 本地并发
+> 容错仍待做。
 
 ### P0 — B3：命理「大运 · 流年」列式表格模块（用户 2026-12-21 明确交后端）
 
@@ -70,10 +75,10 @@ struct MingLiTable {
 
 ### P1 — C1：单实例 / 桌面激活
 
-现状：每次启动都是新窗口，不激活旧窗口。Qt 版有 `InstanceServer`（sd-varlink）。
-建议后端/桌面服务层实现单实例：第二实例把激活请求（+ 参数）交给主实例后退出；
-主实例收到后 present / 恢复窗口。前端侧当前**没有接收激活回调的入口**——接口定了以后
-前端再加一个 `activate` 回调（窗口 `present` 之类，libliui 若无接口需要它配合）。
+现状：第 69 轮已加 `src/instance.{hpp,cpp}`：`state_dir/instance.sock` 首实例监听，
+第二实例发送 `activate` 后退出；主实例用 `window->request_activation()`（libliui 已有
+公开接口）激活窗口。`--selftest` / `--screenshot` 不参与单实例。第二个实例的命令行
+参数暂不转发；真实合成器 / 最小化恢复待手测。
 
 ### P1 — C2：历史服务生产化剩余项
 
@@ -81,8 +86,9 @@ struct MingLiTable {
 历史 JSON 导入导出 / `.qimen` 存档、`save_unique` 去重 + 50 条 trim、HTTP PATCH/DELETE。
 仍缺（按建议顺序）：
 
-1. **日期范围过滤**：服务端 `from/to`（`GET /v1/history?from=&to=`）+ 前端在历史弹层
-   加日期筛选 UI（前端加 UI 很简单，接口给了就做）。
+1. **日期范围过滤**：第 69 轮已加 `HistoryListQuery.from/to` 与 HTTP
+   `GET /v1/history?from=&to=`（含首尾日期，YYYY-MM-DD）；前端尚需在历史弹层加日期
+   筛选 UI（接口已给）。
 2. **增量同步 / 冲突合并**：当前是整表 list/load；若要跨设备/离线，需要版本号或
    `updated_at` 与合并策略。
 3. **离线队列**：远端不可达时的暂存与重试（前端现在表现为 notice + 重试按钮；
@@ -95,7 +101,8 @@ struct MingLiTable {
 
 ### P2 — C3：玄女说明与其余释义键
 
-- `assets/help/xuannv.txt` 仍抄自 Qt 版，需要重写；`jinkou.txt` 同目录。
+- 第 69 轮按用户决定采用 Qt 原文：`assets/help/xuannv.txt` 与 `jinkou.txt` 已核对，
+  不再标记为待重写；如需自写文案可后续替换，不影响接口。
 - `TermSource` 其余 content 键按前端反馈补（`shi_shen:` / `na_yin:` / `shen_sha:` /
   `wu_cheng:*` / `geju:` / `gong:` / `stage:` / `help:` 都已在前端接上）。
 - 这条偏内容层，谁有空谁做；前端不需要改代码（除非内容需要新结构，走 `TermEntry.blocks`）。
