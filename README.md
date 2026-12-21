@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，业务待后端（2026-12，第 51 轮：HTTP 历史异步化与设置面板）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [交接心得](docs/HANDOVER.md)。
+**阶段：** 界面完成，业务待后端（2026-12，第 52 轮：公共字体枚举 API）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [交接心得](docs/HANDOVER.md)。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -322,6 +322,6 @@ MIT，见 [LICENSE](LICENSE)。
 |---|---|
 | [docs/HANDOVER.md](docs/HANDOVER.md) | 交接心得：边界、后端待办、libliui 三个新接口、最容易踩的坑 |
 | [docs/USAGE-NOTES.md](docs/USAGE-NOTES.md) | 仍然有效的问题与结论（按轮次） |
-| [docs/history/README.md](docs/history/README.md) | 历史归档：已修条目、libliui B-703…B-736 采用记录、第 21–43 轮记录 |
+| [docs/history/README.md](docs/history/README.md) | 历史归档：已修条目、libliui B-703…B-737 采用记录、第 21–43 轮记录 |
 | [docs/DEVLOG.md](docs/DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [docs/FRAMEWORK-NOTES.md](docs/FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |

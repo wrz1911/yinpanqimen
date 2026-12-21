@@ -8,7 +8,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -28,6 +27,7 @@
 
 #include "libliui/core/application.hpp"
 #include "libliui/core/canvas.hpp"
+#include "libliui/core/font.hpp"
 #include "libliui/core/path.hpp"
 #include "libliui/core/window.hpp"
 #include "libliui/ui/theme.hpp"
@@ -144,34 +144,21 @@ bool parse_time(std::string_view text, qimen::CivilTime &time) {
     return true;
 }
 
-std::vector<std::string> system_font_families(std::string_view language = {}) {
+std::vector<std::string> system_font_families(bool cjk_only = false) {
     std::vector<std::string> families;
-    const std::string command =
-        language.empty()
-            ? "fc-list --format '%{family[0]}\\n' 2>/dev/null"
-            : "fc-list :lang=" + std::string(language) +
-                  " --format '%{family[0]}\\n' 2>/dev/null";
-    std::FILE *pipe = popen(command.c_str(), "r");
-    if (pipe == nullptr) {
+    auto listed = libliui::core::list_system_fonts();
+    if (!listed) {
+        std::fprintf(stderr, "font enumeration failed: %.*s\n",
+                     static_cast<int>(listed.error().message.size()),
+                     listed.error().message.data());
         return families;
     }
     std::set<std::string> unique;
-    char line[1024];
-    while (std::fgets(line, sizeof(line), pipe) != nullptr) {
-        std::string name(line);
-        while (!name.empty() &&
-               std::isspace(static_cast<unsigned char>(name.front()))) {
-            name.erase(name.begin());
-        }
-        while (!name.empty() &&
-               std::isspace(static_cast<unsigned char>(name.back()))) {
-            name.pop_back();
-        }
-        if (!name.empty()) {
-            unique.insert(name);
+    for (const libliui::core::FontFamilyInfo &family : *listed) {
+        if ((!cjk_only || family.cjk) && !family.family.empty()) {
+            unique.insert(family.family);
         }
     }
-    pclose(pipe);
     families.assign(unique.begin(), unique.end());
     return families;
 }
@@ -644,7 +631,7 @@ int main(int argc, char **argv) {
     view.theme_name = options.theme_name;
     view.fonts = initial_fonts;
     view.font_families = system_font_families();
-    view.cjk_font_families = system_font_families("zh-cn");
+    view.cjk_font_families = system_font_families(true);
     view.ring_mode = options.ring_mode;
     view.sheet_inset = options.sheet ? 14.0f : 0.0f;
     view.csd = options.csd;
@@ -1061,7 +1048,7 @@ int main(int argc, char **argv) {
             view.font_families = system_font_families();
         }
         if (view.cjk_font_families.empty()) {
-            view.cjk_font_families = system_font_families("zh-cn");
+            view.cjk_font_families = system_font_families(true);
         }
         view.term.reset();
         view.term_closing = false;

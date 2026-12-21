@@ -70,7 +70,8 @@
 | 48 | HistorySource 接口与导出目录选项 | persistence smoke（自定义 --export-dir）+ selftest/lap smoke | save/list/load/remove 可替换；历史目录与导出目录分离 |
 | 49 | libliui 运行时字体切换；应用字体快照/历史恢复 | libliui core.cpp_application/core.text_layout/core.xun*/abi/API + 应用 font_history_smoke/selftest/lap | Fonts 原位重建；Engine 测量上下文必须同步；LayoutCache 丢弃；旧快照缺字体字段按默认 |
 | 50 | HTTP + SQLite 服务端历史（HttpHistorySource + 参考服务） | remote_history_smoke + persistence smoke + selftest/lap | 服务端权威、条目不可变、写穿；第 51 轮改为异步，无认证/TLS/离线合并 |
-| 51 | HTTP 历史异步化 + 设置面板/字体选择器 | async_history_smoke + settings_smoke + probe popups + 原冒烟 | 单 worker + Application::post；history_activity/generation/重试；设置面板用 fc-list 字体列表，live set_fonts |
+| 51 | HTTP 历史异步化 + 设置面板/字体选择器 | async_history_smoke + settings_smoke + probe popups + 原冒烟 | 单 worker + Application::post；history_activity/generation/重试；设置面板初版用 fc-list 字体列表，live set_fonts |
+| 52 | 公共字体族枚举 API（B-737）并替换应用 fc-list | libliui 字体/ABI/API 索引 + 应用 settings/font smoke | 回调借用字符串；CJK/MONO/SERIF flags；应用不再依赖外部命令 |
 
 ## 现在的规模
 

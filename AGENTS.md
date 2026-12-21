@@ -21,7 +21,7 @@
 | 验证 | 在用户当前 Wayland 会话里跑并截图 |
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
-| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出、第 48 轮 HistorySource 接口与导出目录、第 49 轮运行时字体切换、第 50 轮 HTTP + SQLite 服务端历史、第 51 轮异步历史与设置面板；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出、第 48 轮 HistorySource 接口与导出目录、第 49 轮运行时字体切换、第 50 轮 HTTP + SQLite 服务端历史、第 51 轮异步历史与设置面板、第 52 轮公共字体枚举 API；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -155,14 +155,22 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 - 验证：libliui `core.cpp_application`、`core.text_layout`、`core.xun*`、`core.abi_*`、
   `core.llm_api_index`；应用 font smoke、selftest、lap smoke。
 
+## 第 52 轮（公共字体枚举 API）
+
+- libliui B-737：`libliui_core_list_system_fonts` 回调式枚举 + `core::list_system_fonts`
+  C++ 包装；返回 family/path/index 与 CJK/MONO/SERIF flags。
+- 应用删除 `popen("fc-list ...")`，设置面板直接使用公共 API；中文字体列表按
+  `family.cjk` 过滤。
+- 验证：libliui `core.text_layout` 字体枚举断言、ABI/API 索引；应用设置/字体冒烟。
+
 ## 第 51 轮（HTTP 异步化与设置面板）
 
 - HTTP 历史 `list/save/load/remove` 放进单个 `std::jthread`，结果通过
   `Application::post` 回主线程；`history_activity` 驱动工具栏与弹层状态，
   失败显示重试按钮与 notice；每次请求带 generation。
-- 新增设置弹层 `ctl.action.settings`：主题循环、五族字体系统列表选择（中文/歌词按
-  `fc-list :lang=zh-cn` 过滤）、恢复默认字体、历史后端显示；字体立即走 live
-  `set_fonts` 并记录进快照。
+- 新增设置弹层 `ctl.action.settings`：主题循环、五族字体系统列表选择（初版用
+  `fc-list`，第 52 轮改由 libliui 公共枚举 API 提供）、恢复默认字体、历史后端显示；
+  字体立即走 live `set_fonts` 并记录进快照。
 - `FontSelection` 移入 `ViewState::fonts`；`view.theme_name` 同步主题选择。
 - 新增 `async_history_smoke.py`、`settings_smoke.py` 与 `probe popups`。
 
@@ -207,7 +215,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 
 对 libliui / LAP / 巽为风的看法与"前端还缺什么"的清单见
 [`docs/FRAMEWORK-NOTES.md`](docs/FRAMEWORK-NOTES.md)（含已验证 / 推测 / 未验证标
-注）。libliui 更新（B-703…B-736）的复验总表、采用记录与已修条目都在
+注）。libliui 更新（B-703…B-737）的复验总表、采用记录与已修条目都在
 [`docs/history/`](docs/history/README.md)。
 
 逐轮遇到的问题（现象 / 复现 / 定位 / 建议 / 本项目处理）见

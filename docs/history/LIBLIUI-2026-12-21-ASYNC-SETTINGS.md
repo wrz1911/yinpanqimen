@@ -25,7 +25,7 @@
   - 主题：浅色 / 深色 / 高对比循环，切换时清 `theme_text` 并重建 Theme；
   - 五族字体（拉丁 / 中文 / 数字 / 歌词 / 备用）用 `‹ ›` 在系统字体族中循环，
     空值表示默认；
-  - 中文 / 歌词使用 `fc-list :lang=zh-cn` 过滤后的字体族；
+  - 中文 / 歌词使用 `core::list_system_fonts()` 的 CJK 标记过滤；
   - 历史后端标签显示 `本地 JSON` 或 `--history-url`；
   - “恢复默认字体”按钮。
 - 字体修改立即调用 `apply_fonts`：`Application::set_fonts`（next frame）+
@@ -49,7 +49,7 @@
 ## 4. 边界
 
 - HTTP 请求仍由单 worker 串行化；没有取消网络请求，关闭弹层只阻止结果写回。
-- 生成字体列表依赖系统 `fc-list` 命令；libliui 还没有公开系统字体枚举 API。
+- 字体列表在第 52 轮前由宿主 `fc-list` 命令生成；第 52 轮改用 libliui 公共字体枚举 API。
 - 设置面板不修改 `--state-dir` / `--export-dir`，也不切换本地/HTTP 后端；
   这些仍由启动参数决定。
 - 无认证 / TLS / 离线队列 / 冲突合并。

@@ -171,8 +171,8 @@
   worker，`Application::post` 回主线程，Scene 仍是纯值重建。
 - 这套接法把“网络等待”隔离在宿主的 worker 层，`ViewState` 只保存接口状态
   （activity/message/notice）；`ctl.history.retry` 走同一条动作分发。
-- 设置面板的五族字体来自宿主调用 `fc-list`；libliui 内部已有
-  `text::list_system_fonts()`，但没有公开 API。下一轮若要让应用完全摆脱外部命令，
-  应先公开字体枚举（C API 或 C++ API）并把 host helper 收进框架。
+- 设置面板的五族字体在第 52 轮前来自宿主 `fc-list`；B-737 已公开
+  `libliui_core_list_system_fonts` / `core::list_system_fonts`，应用改为直接调用，
+  不再依赖外部命令。
 - 运行时字体 + 即时设置已验证 B-736 的下一帧语义：窗口/GPU 表面不重建，Engine 与
   LayoutCache 由宿主同步刷新；这是后续设置面板、Mini 模式继续扩展的基础。
