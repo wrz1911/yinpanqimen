@@ -208,6 +208,66 @@ int main(int argc, char **argv) {
                }, 200));
         return 0;
     }
+    if (std::strcmp(mode, "popups") == 0) {
+        yinpanqimen::ViewState view;
+        view.request.time = {2026, 9, 23, 14, 0, 0};
+        view.request.pan_type = qimen::PanType::Shi;
+        yinpanqimen::QimenChartSource source;
+        const auto chart = source.fetch(view.request);
+        if (!chart) {
+            return 1;
+        }
+        view.settings = yinpanqimen::SettingsPopup{.font_note = "可选 2 个系统字体族"};
+        view.font_families = {"Noto Sans", "Noto Serif CJK SC"};
+        view.cjk_font_families = {"Noto Serif CJK SC"};
+        view.fonts.cjk = "Noto Serif CJK SC";
+        view.theme_name = "dark";
+        view.history_backend_label = "http://127.0.0.1:8787";
+        view.history = std::vector<yinpanqimen::HistoryEntry>{
+            {"20261221-000000-000", "2026-09-23 14:00:00 时盘",
+             "2026-12-21T00:00:00Z"}};
+        view.history_activity = yinpanqimen::HistoryActivity::listing;
+        view.notice = yinpanqimen::Notice{"保存失败：HTTP status 500", true};
+        if (const auto accent = theme->color(ui::ThemeColor::accent)) {
+            if (auto branded =
+                    theme->with_custom_color("brand", *accent)) {
+                theme = std::move(*branded);
+            }
+        }
+        bool failed = false;
+        for (const auto &[width, height] :
+             {std::pair{1440.0f, 900.0f}, std::pair{1024.0f, 680.0f}}) {
+            yinpanqimen::ViewState sized = view;
+            sized.viewport_width = width;
+            xun::Scene scene = yinpanqimen::build_scene(sized, *chart);
+            yinpanqimen::seed_scene_channels(scene);
+            const auto solved =
+                engine->solve(*theme, scene, xun::Viewport{width, height});
+            if (!solved) {
+                std::printf("popups %gx%g: solve failed\n", width, height);
+                failed = true;
+                continue;
+            }
+            std::printf("popups %gx%g: %zu diagnostics\n", width, height,
+                        solved->diagnostics.size());
+            for (const xun::Diagnostic &diagnostic : solved->diagnostics) {
+                std::printf("  [%s] %s: %s (need %.0f, have %.0f)\n",
+                            diagnostic.severity == xun::Severity::error
+                                ? "error"
+                                : "warning",
+                            diagnostic.node.c_str(),
+                            diagnostic.message.c_str(), diagnostic.required,
+                            diagnostic.available);
+                failed = true;
+            }
+        }
+        if (failed) {
+            std::fprintf(stderr, "popup layout probe failed\n");
+            return 1;
+        }
+        std::printf("popup layout probe passed\n");
+        return 0;
+    }
     if (std::strcmp(mode, "terms") == 0) {
         yinpanqimen::QimenTermSource terms;
         for (const char *key : {"xing:任", "xing:蓬", "shen:符", "shen:蛇",

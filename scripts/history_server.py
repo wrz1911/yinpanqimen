@@ -53,6 +53,11 @@ def valid_id(value: str) -> bool:
 class HistoryHandler(BaseHTTPRequestHandler):
     server_version = "yinpanqimen-history/1"
     db_path: str = "history.sqlite3"
+    delay_ms: int = 0
+
+    def _delay(self) -> None:
+        if self.delay_ms > 0:
+            time.sleep(self.delay_ms / 1000.0)
 
     def log_message(self, fmt: str, *args) -> None:
         print(f"[history] {self.address_string()} {fmt % args}", file=sys.stderr)
@@ -98,6 +103,7 @@ class HistoryHandler(BaseHTTPRequestHandler):
         if path == "/health":
             self._send(200, {"status": "ok"})
             return
+        self._delay()
         if path == "/v1/history":
             with self._connect() as connection:
                 rows = connection.execute(
@@ -135,6 +141,7 @@ class HistoryHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
+        self._delay()
         if path != "/v1/history":
             self._send(404, {"error": "not found"})
             return
@@ -170,6 +177,7 @@ class HistoryHandler(BaseHTTPRequestHandler):
 
     def do_DELETE(self) -> None:
         path = urlparse(self.path).path
+        self._delay()
         prefix = "/v1/history/"
         if not path.startswith(prefix):
             self._send(404, {"error": "not found"})
@@ -194,6 +202,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8787)
     parser.add_argument("--db", default="history.sqlite3")
+    parser.add_argument("--delay-ms", type=int, default=0)
     args = parser.parse_args(argv)
 
     db_path = Path(args.db).resolve()
@@ -201,6 +210,7 @@ def main(argv: list[str] | None = None) -> int:
     with sqlite3.connect(db_path) as connection:
         connection.execute(SCHEMA)
     HistoryHandler.db_path = str(db_path)
+    HistoryHandler.delay_ms = max(0, args.delay_ms)
 
     server = ThreadingHTTPServer((args.host, args.port), HistoryHandler)
     print(f"history server listening on http://{args.host}:{args.port} "

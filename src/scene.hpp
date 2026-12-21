@@ -28,6 +28,7 @@ libliui::xun::Scene build_scene(const ViewState &view,
 // 追加到主 Scene，交给同一个 Plan 求解、绘制与命中。
 libliui::xun::Scene build_term_scene(const ViewState &view);
 libliui::xun::Scene build_history_scene(const ViewState &view);
+libliui::xun::Scene build_settings_scene(const ViewState &view);
 
 // 为 Scene 中引用了动画通道但没有现值的节点补 0/字面量值。
 // 只在调用方决定不重建时用于补齐；已存在的通道不会覆盖。

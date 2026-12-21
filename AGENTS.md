@@ -21,7 +21,7 @@
 | 验证 | 在用户当前 Wayland 会话里跑并截图 |
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
-| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出、第 48 轮 HistorySource 接口与导出目录、第 49 轮运行时字体切换、第 50 轮 HTTP + SQLite 服务端历史；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出、第 48 轮 HistorySource 接口与导出目录、第 49 轮运行时字体切换、第 50 轮 HTTP + SQLite 服务端历史、第 51 轮异步历史与设置面板；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -155,6 +155,17 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 - 验证：libliui `core.cpp_application`、`core.text_layout`、`core.xun*`、`core.abi_*`、
   `core.llm_api_index`；应用 font smoke、selftest、lap smoke。
 
+## 第 51 轮（HTTP 异步化与设置面板）
+
+- HTTP 历史 `list/save/load/remove` 放进单个 `std::jthread`，结果通过
+  `Application::post` 回主线程；`history_activity` 驱动工具栏与弹层状态，
+  失败显示重试按钮与 notice；每次请求带 generation。
+- 新增设置弹层 `ctl.action.settings`：主题循环、五族字体系统列表选择（中文/歌词按
+  `fc-list :lang=zh-cn` 过滤）、恢复默认字体、历史后端显示；字体立即走 live
+  `set_fonts` 并记录进快照。
+- `FontSelection` 移入 `ViewState::fonts`；`view.theme_name` 同步主题选择。
+- 新增 `async_history_smoke.py`、`settings_smoke.py` 与 `probe popups`。
+
 ## 第 50 轮（HTTP + SQLite 服务端历史）
 
 - `HttpHistorySource`（libcurl）实现 `HistorySource`；`--history-url URL` 切换后端；
@@ -162,7 +173,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 - `scripts/history_server.py`：`GET/POST /v1/history`、`GET/DELETE /v1/history/<id>`；
   服务端权威、条目不可变、保存新建、删除硬删；客户端写穿，列表刷新可见。
 - `scripts/remote_history_smoke.py` 覆盖保存两条 → 恢复 → 删除 → 服务端核对。
-- 边界：UI 线程同步请求、无认证 / TLS / 离线队列 / 冲突合并。
+- 边界（第 51 轮起异步）：第 50 轮时 UI 线程同步请求；无认证 / TLS / 离线队列 / 冲突合并。
 
 ## 本项目踩过的坑
 
@@ -205,7 +216,8 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 `./build/yinpanqimen --selftest`（36 行 ok，含 13 项场景诊断）、`python3 scripts/lap_smoke.py`
 （30 项 LAP 断言）、`python3 scripts/persistence_smoke.py`、
 `python3 scripts/font_history_smoke.py`、`python3 scripts/remote_history_smoke.py`、
-`./build/yinpanqimen_probe [fill|align|app|terms|history|bench]`、`./build/yinpanqimen --stats`。
+`python3 scripts/async_history_smoke.py`、`python3 scripts/settings_smoke.py`、
+`./build/yinpanqimen_probe [fill|align|app|terms|history|popups|bench]`、`./build/yinpanqimen --stats`。
 
 开发过程（每轮做了什么、怎么验证、关键发现）见
 [`docs/DEVLOG.md`](docs/DEVLOG.md)。

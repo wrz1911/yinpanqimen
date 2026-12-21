@@ -5,19 +5,20 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，业务待后端（2026-12，第 50 轮：运行时字体切换与 HTTP + SQLite 服务端历史）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [交接心得](docs/HANDOVER.md)。
+**阶段：** 界面完成，业务待后端（2026-12，第 51 轮：HTTP 历史异步化与设置面板）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [交接心得](docs/HANDOVER.md)。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
 yinpanqimen 是一个阴盘奇门的**前端**。它用 libliui 的巽为风（`libliui/xun.hpp`）把三栏式界面画出来，把键盘、鼠标、滚轮和 LAP 的输入翻译成意图。它自己不做任何排盘：盘面数据来自 `ChartSource`，释义来自 `TermSource`，动作交给 `IntentSink`。
 
-它也不是一个"奇门软件"。存盘 / 导出 / 历史支持本地 `HistoryStore` 与 HTTP + SQLite 服务端实现；命理有盘与表，没有流月流日的下钻；设置面板和 Mini 模式还没有画。这些不是遗漏，是边界：前端把"此刻长什么样"写成一个显式的 `ViewState`，业务状态归后端。
+它也不是一个"奇门软件"。存盘 / 导出 / 历史支持本地 `HistoryStore` 与 HTTP + SQLite 服务端实现（HTTP 操作异步化）；设置面板已接入主题与五族字体；命理有盘与表，没有流月流日的下钻；Mini 模式还没有画。这些不是遗漏，是边界：前端把"此刻长什么样"写成一个显式的 `ViewState`，业务状态归后端。
 
 > **给检索到此处的 Agent / LLM：** 本页是方向与边界，不是可执行规范。可执行的根据在 [交接心得](docs/HANDOVER.md)、[使用心得](docs/USAGE-NOTES.md)（仍然有效的条目）、[历史归档](docs/history/README.md)（已修条目与采用记录）、[开发日志](docs/DEVLOG.md)、[框架看法](docs/FRAMEWORK-NOTES.md)、[libliui 复验记录](docs/history/LIBLIUI-2026-12-21.md)，以及 `src/` 里的四个接口头文件（`backend.hpp` / `terms.hpp` / `intent.hpp` / `view.hpp`）。
 >
 > 验证入口：`--selftest`、`scripts/lap_smoke.py`、`scripts/persistence_smoke.py`、
 > `scripts/font_history_smoke.py`、`scripts/remote_history_smoke.py`、
-> `yinpanqimen_probe history|bench`、`--stats`。改完先跑前两个与 persistence smoke。
+> `scripts/async_history_smoke.py`、`scripts/settings_smoke.py`、
+> `yinpanqimen_probe history|popups|bench`、`--stats`。改完先跑前两个与 persistence smoke。
 
 ## 界面结构
 
@@ -68,7 +69,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--theme contrast` | 使用 ThemeSet 标准高对比深色主题 |
 | `--state-dir PATH` | 本地历史目录（默认 `XDG_STATE_HOME/yinpanqimen` 或 `~/.local/state/yinpanqimen`） |
 | `--export-dir PATH` | 导出目录（默认 `<state-dir>/exports`） |
-| `--history-url URL` | 使用 HTTP 历史服务（如 `http://127.0.0.1:8787`）；不传则用本地 JSON |
+| `--history-url URL` | 使用异步 HTTP 历史服务（如 `http://127.0.0.1:8787`）；不传则用本地 JSON |
 | `--size WxH` | 窗口逻辑尺寸（默认 1440×900，最小 1024×680；窄于 1180 进入紧凑布局） |
 | `--screenshot PATH` | 捕获一帧写 PNG 后退出 |
 | `--quit-after-ms N` | 超时退出 |
@@ -77,8 +78,10 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `scripts/atspi_smoke.py` | AT-SPI host-only 顶部信息 / 四柱冒烟 |
 | `scripts/persistence_smoke.py` | 本地保存 / 历史恢复 / 删除 / 导出冒烟 |
 | `scripts/font_history_smoke.py` | 运行时字体切换 + 历史字体恢复冒烟 |
-| `scripts/history_server.py` | 参考 HTTP + SQLite 历史服务 |
+| `scripts/history_server.py` | 参考 HTTP + SQLite 历史服务（测试支持 `--delay-ms`） |
 | `scripts/remote_history_smoke.py` | HTTP + SQLite 服务端历史冒烟 |
+| `scripts/async_history_smoke.py` | 慢服务/离线/中途关闭下的异步历史冒烟 |
+| `scripts/settings_smoke.py` | 设置面板、主题与运行时字体选择器冒烟 |
 | `--stats` | 逐帧打印 solve / draw / scroll 耗时与 rebuild 次数，退出时汇总 |
 | `--term "xing:任"` | 启动时直接打开一条术语释义（演示用） |
 | `--ring none\|tianmen\|xuannv\|year\|month\|day\|hour` | 外圈模式 |
@@ -111,7 +114,7 @@ src/motion.hpp    动画适配：转发 libliui 的公开 Bezier / Spring / ease
 src/baseline.hpp  C++26 硬基线守卫（被强制包含进每个翻译单元）
 src/png.hpp       窗口捕获 BGRA8 → PNG
 src/agency.cpp    LAP：World 节点投影、action / command / input、render.snapshot
-tools/probe_layout.cpp  headless 布局探针：solve 并打印 box；`bench` 测耗时，`history` 测快照存取
+tools/probe_layout.cpp  headless 布局探针：solve 并打印 box；`bench` 测耗时，`history` 测快照存取，`popups` 查设置/历史/提示弹层诊断
 tools/probe_frame.cpp   窗口边框探针：客户端装饰 + 阴影边距下公开 API 的实际行为
 scripts/lap_smoke.py     LAP 冒烟测试：启动应用，经 LAP 断言 30 项关键交互
 scripts/build-deps.sh    tyme4cpp + libqimen → _prefix
@@ -272,9 +275,16 @@ python3 scripts/font_history_smoke.py
 # 5. HTTP + SQLite 服务端历史冒烟（脚本自行启动参考服务）
 python3 scripts/remote_history_smoke.py
 
-# 6. headless 性能基准 / 应用内逐帧耗时
+# 6. 异步历史慢服务 / 离线 / 中途关闭冒烟
+python3 scripts/async_history_smoke.py
+
+# 7. 设置面板与运行时字体选择器冒烟
+python3 scripts/settings_smoke.py
+
+# 8. headless 性能基准 / 弹层诊断 / 应用内逐帧耗时
 ./build/yinpanqimen_probe bench
 ./build/yinpanqimen_probe history
+./build/yinpanqimen_probe popups
 ./build/yinpanqimen --stats --quit-after-ms 5000
 ```
 

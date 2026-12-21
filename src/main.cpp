@@ -8,12 +8,14 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <set>
@@ -96,13 +98,21 @@ struct Options {
     float height = 900.0f;
 };
 
-bool has_font_options(const Options &options) {
-    return !options.font_latin.empty() || !options.font_cjk.empty() ||
-           !options.font_numeric.empty() || !options.font_lyrics.empty() ||
-           !options.font_alt.empty();
+FontSelection font_selection_from_options(const Options &options) {
+    return FontSelection{.latin = options.font_latin,
+                         .cjk = options.font_cjk,
+                         .numeric = options.font_numeric,
+                         .lyrics = options.font_lyrics,
+                         .alt = options.font_alt};
 }
 
-libliui_core_font_desc font_desc_for(const Options &options) {
+bool has_font_options(const FontSelection &fonts) {
+    return !fonts.latin.empty() || !fonts.cjk.empty() ||
+           !fonts.numeric.empty() || !fonts.lyrics.empty() ||
+           !fonts.alt.empty();
+}
+
+libliui_core_font_desc font_desc_for(const FontSelection &fonts) {
     libliui_core_font_desc desc{};
     desc.struct_size = sizeof(desc);
     const auto set = [](const std::string &text, const char *&data,
@@ -110,12 +120,18 @@ libliui_core_font_desc font_desc_for(const Options &options) {
         data = text.empty() ? nullptr : text.c_str();
         length = static_cast<std::uint32_t>(text.size());
     };
-    set(options.font_latin, desc.latin, desc.latin_length);
-    set(options.font_cjk, desc.cjk, desc.cjk_length);
-    set(options.font_numeric, desc.numeric, desc.numeric_length);
-    set(options.font_lyrics, desc.lyrics, desc.lyrics_length);
-    set(options.font_alt, desc.alternate, desc.alternate_length);
+    set(fonts.latin, desc.latin, desc.latin_length);
+    set(fonts.cjk, desc.cjk, desc.cjk_length);
+    set(fonts.numeric, desc.numeric, desc.numeric_length);
+    set(fonts.lyrics, desc.lyrics, desc.lyrics_length);
+    set(fonts.alt, desc.alternate, desc.alternate_length);
     return desc;
+}
+
+void run_main_task(void *userdata) {
+    auto *task = static_cast<std::function<void()> *>(userdata);
+    (*task)();
+    delete task;
 }
 
 bool parse_time(std::string_view text, qimen::CivilTime &time) {
@@ -126,6 +142,38 @@ bool parse_time(std::string_view text, qimen::CivilTime &time) {
     }
     time = qimen::CivilTime{year, month, day, hour, minute, 0};
     return true;
+}
+
+std::vector<std::string> system_font_families(std::string_view language = {}) {
+    std::vector<std::string> families;
+    const std::string command =
+        language.empty()
+            ? "fc-list --format '%{family[0]}\\n' 2>/dev/null"
+            : "fc-list :lang=" + std::string(language) +
+                  " --format '%{family[0]}\\n' 2>/dev/null";
+    std::FILE *pipe = popen(command.c_str(), "r");
+    if (pipe == nullptr) {
+        return families;
+    }
+    std::set<std::string> unique;
+    char line[1024];
+    while (std::fgets(line, sizeof(line), pipe) != nullptr) {
+        std::string name(line);
+        while (!name.empty() &&
+               std::isspace(static_cast<unsigned char>(name.front()))) {
+            name.erase(name.begin());
+        }
+        while (!name.empty() &&
+               std::isspace(static_cast<unsigned char>(name.back()))) {
+            name.pop_back();
+        }
+        if (!name.empty()) {
+            unique.insert(name);
+        }
+    }
+    pclose(pipe);
+    families.assign(unique.begin(), unique.end());
+    return families;
 }
 
 std::optional<libliui::core::Color> parse_hex_color(std::string_view text) {
@@ -490,10 +538,11 @@ int main(int argc, char **argv) {
         std::fprintf(stderr, "application creation failed\n");
         return 1;
     }
-    const bool custom_fonts = has_font_options(options);
+    const FontSelection initial_fonts = font_selection_from_options(options);
+    const bool custom_fonts = has_font_options(initial_fonts);
     libliui_core_font_desc font_desc{};
     if (custom_fonts) {
-        font_desc = font_desc_for(options);
+        font_desc = font_desc_for(initial_fonts);
         auto applied = application->set_fonts(font_desc);
         if (!applied) {
             std::fprintf(stderr, "font setup failed\n");
@@ -592,6 +641,10 @@ int main(int argc, char **argv) {
     view.request.now_year = options.time.year;
     view.selected_palace = options.selected_palace;
     view.dark = options.dark;
+    view.theme_name = options.theme_name;
+    view.fonts = initial_fonts;
+    view.font_families = system_font_families();
+    view.cjk_font_families = system_font_families("zh-cn");
     view.ring_mode = options.ring_mode;
     view.sheet_inset = options.sheet ? 14.0f : 0.0f;
     view.csd = options.csd;
@@ -615,6 +668,12 @@ int main(int argc, char **argv) {
             std::make_unique<HttpHistorySource>(options.history_url);
     }
     HistorySource &history_store = *history_backend;
+    const bool remote_history = !options.history_url.empty();
+    view.history_backend_label =
+        remote_history ? options.history_url : "本地 JSON";
+    std::function<void()> request_frame_cb;
+    std::optional<std::jthread> history_worker;
+    std::uint64_t history_generation = 0;
     std::optional<std::string> pending_export;
     std::uint64_t rebuild_count = 0;
     std::uint64_t needs_rebuild_count = 0;
@@ -787,7 +846,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    const auto apply_fonts = [&](const Options &desired) {
+    const auto apply_fonts = [&](const FontSelection &desired) {
         const bool custom = has_font_options(desired);
         libliui_core_font_desc desc{};
         desc.struct_size = sizeof(desc);
@@ -808,10 +867,9 @@ int main(int argc, char **argv) {
         std::fprintf(stderr,
                      "fonts: latin='%s' cjk='%s' numeric='%s' lyrics='%s' "
                      "alt='%s'\n",
-                     desired.font_latin.c_str(), desired.font_cjk.c_str(),
-                     desired.font_numeric.c_str(),
-                     desired.font_lyrics.c_str(),
-                     desired.font_alt.c_str());
+                     desired.latin.c_str(), desired.cjk.c_str(),
+                     desired.numeric.c_str(), desired.lyrics.c_str(),
+                     desired.alt.c_str());
         return true;
     };
     const auto snapshot_now = [&]() {
@@ -825,16 +883,16 @@ int main(int argc, char **argv) {
         snapshot.show_human_deity = view.show_human_deity;
         snapshot.selected_palace = view.selected_palace;
         snapshot.side_scroll = view.side_scroll;
-        snapshot.theme_name = options.theme_name;
+        snapshot.theme_name = view.theme_name;
         snapshot.dark = view.dark;
         if (theme) {
             snapshot.theme_text = ui::theme_to_text(*theme);
         }
-        snapshot.font_latin = options.font_latin;
-        snapshot.font_cjk = options.font_cjk;
-        snapshot.font_numeric = options.font_numeric;
-        snapshot.font_lyrics = options.font_lyrics;
-        snapshot.font_alt = options.font_alt;
+        snapshot.font_latin = view.fonts.latin;
+        snapshot.font_cjk = view.fonts.cjk;
+        snapshot.font_numeric = view.fonts.numeric;
+        snapshot.font_lyrics = view.fonts.lyrics;
+        snapshot.font_alt = view.fonts.alt;
         snapshot.title =
             chart
                 ? chart->solar_text + " " +
@@ -869,28 +927,30 @@ int main(int argc, char **argv) {
         view.term_fade = 1.0f;
         view.xinpan.reset();
         view.history.reset();
+        view.settings.reset();
+        view.notice.reset();
+        view.history_activity = HistoryActivity::idle;
+        view.history_message.clear();
         view.name_editing = false;
         view.name_buffer.clear();
         view.board_fade = 1.0f;
         view.crossfade = 0.0f;
         view.previous_display.reset();
         view.dark = snapshot.dark;
-        const bool fonts_changed =
-            options.font_latin != snapshot.font_latin ||
-            options.font_cjk != snapshot.font_cjk ||
-            options.font_numeric != snapshot.font_numeric ||
-            options.font_lyrics != snapshot.font_lyrics ||
-            options.font_alt != snapshot.font_alt;
-        options.font_latin = snapshot.font_latin;
-        options.font_cjk = snapshot.font_cjk;
-        options.font_numeric = snapshot.font_numeric;
-        options.font_lyrics = snapshot.font_lyrics;
-        options.font_alt = snapshot.font_alt;
-        if (fonts_changed && !apply_fonts(options)) {
+        const FontSelection restored_fonts{
+            .latin = snapshot.font_latin,
+            .cjk = snapshot.font_cjk,
+            .numeric = snapshot.font_numeric,
+            .lyrics = snapshot.font_lyrics,
+            .alt = snapshot.font_alt};
+        const bool fonts_changed = view.fonts != restored_fonts;
+        view.fonts = restored_fonts;
+        if (fonts_changed && !apply_fonts(view.fonts)) {
             return false;
         }
         options.dark = snapshot.dark;
         options.theme_name = snapshot.theme_name;
+        view.theme_name = snapshot.theme_name;
         options.theme_text = snapshot.theme_text;
         options.accent.reset();
         options.brand.reset();
@@ -899,18 +959,91 @@ int main(int argc, char **argv) {
         rebuild();
         return true;
     };
-    const auto show_history = [&]() {
-        auto entries = history_store.list();
-        if (!entries) {
-            std::fprintf(stderr, "history list failed: %s\n",
-                         entries.error().c_str());
+    const auto post_main = [&](std::function<void()> task) {
+        auto *heap = new std::function<void()>(std::move(task));
+        const auto posted = application->post(&run_main_task, heap);
+        if (!posted) {
+            delete heap;
+        }
+    };
+    const auto start_history_job = [&](HistoryActivity activity,
+                                       std::function<void()> job) {
+        view.history_activity = activity;
+        view.history_message.clear();
+        rebuild();
+        if (request_frame_cb) {
+            request_frame_cb();
+        }
+        history_worker.emplace(std::move(job));
+    };
+    const auto open_history = [&]() {
+        if (!remote_history) {
+            auto entries = history_store.list();
+            if (!entries) {
+                view.history_message = entries.error();
+                view.notice =
+                    Notice{"历史加载失败：" + entries.error(), true};
+                std::fprintf(stderr, "history list failed: %s\n",
+                             entries.error().c_str());
+            } else {
+                view.history = *entries;
+                view.history_message.clear();
+                view.history_activity = HistoryActivity::idle;
+                view.notice.reset();
+            }
+            view.term.reset();
+            view.term_closing = false;
+            view.term_fade = 1.0f;
+            view.settings.reset();
+            rebuild();
             return;
         }
         view.term.reset();
         view.term_closing = false;
         view.term_fade = 1.0f;
-        view.history = *entries;
-        rebuild();
+        view.settings.reset();
+        if (view.history_activity != HistoryActivity::idle) {
+            // 后台任务仍在跑：只重新打开弹层，不并发第二个请求。
+            if (!view.history) {
+                view.history = std::vector<HistoryEntry>{};
+            }
+            rebuild();
+            if (request_frame_cb) {
+                request_frame_cb();
+            }
+            return;
+        }
+        const auto generation = ++history_generation;
+        view.history = std::vector<HistoryEntry>{};
+        view.notice.reset();
+        start_history_job(
+            HistoryActivity::listing, [&, generation] {
+                auto entries = history_store.list();
+                post_main([&, generation,
+                           entries = std::move(entries)]() mutable {
+                    if (generation != history_generation) {
+                        return;
+                    }
+                    view.history_activity = HistoryActivity::idle;
+                    if (!entries) {
+                        view.history_message = entries.error();
+                        view.notice = Notice{
+                            "历史加载失败：" + entries.error(), true};
+                        std::fprintf(stderr, "history list failed: %s\n",
+                                     entries.error().c_str());
+                    } else {
+                        view.history_message.clear();
+                        view.notice.reset();
+                        if (view.history) {
+                            view.history = *entries;
+                        }
+                    }
+                    rebuild();
+                    if (request_frame_cb) {
+                        request_frame_cb();
+                    }
+                });
+            });
     };
     const auto refresh_history = [&]() {
         auto entries = history_store.list();
@@ -920,8 +1053,129 @@ int main(int argc, char **argv) {
             return;
         }
         view.history = *entries;
+        view.history_message.clear();
         rebuild();
     };
+    const auto open_settings = [&]() {
+        if (view.font_families.empty()) {
+            view.font_families = system_font_families();
+        }
+        if (view.cjk_font_families.empty()) {
+            view.cjk_font_families = system_font_families("zh-cn");
+        }
+        view.term.reset();
+        view.term_closing = false;
+        view.term_fade = 1.0f;
+        view.history.reset();
+        view.notice.reset();
+        view.history_message.clear();
+        SettingsPopup popup;
+        popup.font_note =
+            view.font_families.empty()
+                ? "未找到系统字体族；仍可使用默认字体"
+                : "可选 " + std::to_string(view.font_families.size()) +
+                      " 个系统字体族";
+        view.settings = std::move(popup);
+        rebuild();
+    };
+    const auto cycle_theme = [&]() {
+        const std::string next =
+            view.theme_name == "light"
+                ? "dark"
+                : (view.theme_name == "dark" ? "contrast" : "light");
+        view.theme_name = next;
+        view.dark = next != "light";
+        options.theme_name = next;
+        options.dark = view.dark;
+        options.theme_text.reset();
+        view.notice.reset();
+        theme_dirty = true;
+        rebuild();
+    };
+    const auto cycle_font = [&](const std::string &key, int direction) {
+        std::string *value = nullptr;
+        if (key == "latin") {
+            value = &view.fonts.latin;
+        } else if (key == "cjk") {
+            value = &view.fonts.cjk;
+        } else if (key == "numeric") {
+            value = &view.fonts.numeric;
+        } else if (key == "lyrics") {
+            value = &view.fonts.lyrics;
+        } else if (key == "alt") {
+            value = &view.fonts.alt;
+        }
+        if (value == nullptr) {
+            return;
+        }
+        const std::vector<std::string> &families =
+            (key == "cjk" || key == "lyrics") &&
+                    !view.cjk_font_families.empty()
+                ? view.cjk_font_families
+                : view.font_families;
+        if (families.empty()) {
+            if (view.settings) {
+                view.settings->font_note = "未找到系统字体族";
+            }
+            rebuild();
+            return;
+        }
+        const std::string previous = *value;
+        if (value->empty()) {
+            *value = direction > 0 ? families.front() : families.back();
+        } else {
+            const auto found =
+                std::find(families.begin(), families.end(), *value);
+            if (found == families.end()) {
+                value->clear();
+            } else {
+                const auto index = static_cast<std::size_t>(
+                    found - families.begin());
+                if (direction > 0) {
+                    *value = index + 1 < families.size()
+                                 ? families[index + 1]
+                                 : std::string{};
+                } else {
+                    *value = index > 0 ? families[index - 1]
+                                       : std::string{};
+                }
+            }
+        }
+        if (!apply_fonts(view.fonts)) {
+            *value = previous;
+            view.notice = Notice{"字体切换失败", true};
+        } else {
+            view.notice.reset();
+            if (view.settings) {
+                view.settings->font_note =
+                    value->empty() ? "使用内置默认字体"
+                                   : "当前 " + *value;
+            }
+        }
+        rebuild();
+        if (request_frame_cb) {
+            request_frame_cb();
+        }
+    };
+    const auto reset_fonts = [&]() {
+        if (!has_font_options(view.fonts)) {
+            return;
+        }
+        view.fonts = FontSelection{};
+        if (!apply_fonts(view.fonts)) {
+            view.notice = Notice{"字体恢复默认失败", true};
+        } else {
+            view.notice.reset();
+            if (view.settings) {
+                view.settings->font_note = "已恢复内置默认字体";
+            }
+        }
+        rebuild();
+        if (request_frame_cb) {
+            request_frame_cb();
+        }
+    };
+
     const auto export_path = [&]() {
         std::error_code error;
         const std::filesystem::path export_root =
@@ -981,48 +1235,244 @@ int main(int argc, char **argv) {
             rebuild();
             break;
         case Intent::Kind::activate:
-            if (!intent.target.starts_with("ctl.history.")) {
+            if (!intent.target.starts_with("ctl.history.") &&
+                !intent.target.starts_with("ctl.settings.")) {
                 selftest.last_activate = intent.target;
             }
             if (intent.target == "ctl.action.save") {
-                auto saved = history_store.save(snapshot_now());
-                if (!saved) {
-                    std::fprintf(stderr, "save failed: %s\n",
-                                 saved.error().c_str());
-                } else {
-                    std::fprintf(stderr, "saved %s\n", saved->id.c_str());
+                if (view.history_activity != HistoryActivity::idle) {
+                    view.notice = Notice{"正在处理历史请求，请稍候"};
+                    rebuild();
+                    break;
                 }
-                if (view.history) {
-                    refresh_history();
+                if (!remote_history) {
+                    auto saved = history_store.save(snapshot_now());
+                    if (!saved) {
+                        view.history_message = saved.error();
+                        view.notice =
+                            Notice{"保存失败：" + saved.error(), true};
+                        std::fprintf(stderr, "save failed: %s\n",
+                                     saved.error().c_str());
+                    } else {
+                        view.history_message.clear();
+                        view.notice = Notice{"已保存"};
+                        std::fprintf(stderr, "saved %s\n",
+                                     saved->id.c_str());
+                        if (view.history) {
+                            refresh_history();
+                        } else {
+                            rebuild();
+                        }
+                    }
+                } else {
+                    const auto generation = ++history_generation;
+                    view.notice = Notice{"正在保存…"};
+                    start_history_job(
+                        HistoryActivity::saving,
+                        [&, generation, snapshot = snapshot_now()]() mutable {
+                            auto saved = history_store.save(snapshot);
+                            post_main([&, generation,
+                                       saved = std::move(saved)]() mutable {
+                                if (generation != history_generation) {
+                                    return;
+                                }
+                                view.history_activity = HistoryActivity::idle;
+                                if (!saved) {
+                                    view.history_message = saved.error();
+                                    view.notice = Notice{
+                                        "保存失败：" + saved.error(), true};
+                                    std::fprintf(
+                                        stderr, "save failed: %s\n",
+                                        saved.error().c_str());
+                                } else {
+                                    view.history_message.clear();
+                                    view.notice = Notice{"已保存"};
+                                    if (view.history) {
+                                        view.history->insert(
+                                            view.history->begin(), *saved);
+                                    }
+                                    std::fprintf(stderr, "saved %s\n",
+                                                 saved->id.c_str());
+                                }
+                                rebuild();
+                                if (request_frame_cb) {
+                                    request_frame_cb();
+                                }
+                            });
+                        });
                 }
             } else if (intent.target == "ctl.action.export") {
                 pending_export = export_path();
             } else if (intent.target == "ctl.action.history") {
-                show_history();
+                open_history();
+            } else if (intent.target == "ctl.action.settings") {
+                open_settings();
+            } else if (intent.target == "ctl.settings.close" ||
+                       intent.target == "ctl.settings.scrim" ||
+                       intent.target == "ctl.settings.center") {
+                view.settings.reset();
+                rebuild();
+            } else if (intent.target == "ctl.settings.theme") {
+                cycle_theme();
+                if (request_frame_cb) {
+                    request_frame_cb();
+                }
+            } else if (intent.target == "ctl.settings.reset") {
+                reset_fonts();
+            } else if (intent.target.starts_with("ctl.settings.font.")) {
+                std::string rest = intent.target.substr(
+                    std::string_view("ctl.settings.font.").size());
+                int direction = 1;
+                if (rest.ends_with(".prev")) {
+                    direction = -1;
+                    rest.resize(rest.size() - 5);
+                } else if (rest.ends_with(".next")) {
+                    rest.resize(rest.size() - 5);
+                }
+                cycle_font(rest, direction);
             } else if (intent.target == "ctl.history.close" ||
                        intent.target == "ctl.history.scrim" ||
                        intent.target == "ctl.history.center") {
                 view.history.reset();
+                view.history_message.clear();
                 rebuild();
+            } else if (intent.target == "ctl.history.retry") {
+                if (view.history_activity == HistoryActivity::idle) {
+                    open_history();
+                }
             } else if (intent.target.starts_with("ctl.history.delete.")) {
+                if (view.history_activity != HistoryActivity::idle) {
+                    break;
+                }
                 const std::string_view prefix = "ctl.history.delete.";
                 const std::string id = intent.target.substr(prefix.size());
-                auto removed = history_store.remove(id);
-                if (!removed) {
-                    std::fprintf(stderr, "history delete failed: %s\n",
-                                 removed.error().c_str());
+                if (!remote_history) {
+                    auto removed = history_store.remove(id);
+                    if (!removed) {
+                        view.history_message = removed.error();
+                        view.notice =
+                            Notice{"删除失败：" + removed.error(), true};
+                        std::fprintf(stderr, "history delete failed: %s\n",
+                                     removed.error().c_str());
+                        rebuild();
+                    } else {
+                        view.history_message.clear();
+                        view.notice = Notice{"已删除"};
+                        if (view.history) {
+                            refresh_history();
+                        } else {
+                            rebuild();
+                        }
+                    }
                 } else {
-                    refresh_history();
+                    const auto generation = ++history_generation;
+                    start_history_job(
+                        HistoryActivity::deleting, [&, generation, id] {
+                            auto removed = history_store.remove(id);
+                            post_main(
+                                [&, generation, id,
+                                 removed = std::move(removed)]() mutable {
+                                    if (generation != history_generation) {
+                                        return;
+                                    }
+                                    view.history_activity =
+                                        HistoryActivity::idle;
+                                    if (!removed) {
+                                        view.history_message =
+                                            removed.error();
+                                        view.notice = Notice{
+                                            "删除失败：" + removed.error(),
+                                            true};
+                                        std::fprintf(
+                                            stderr,
+                                            "history delete failed: %s\n",
+                                            removed.error().c_str());
+                                    } else {
+                                        view.history_message.clear();
+                                        view.notice = Notice{"已删除"};
+                                        if (view.history) {
+                                            std::erase_if(
+                                                *view.history,
+                                                [&](const HistoryEntry &e) {
+                                                    return e.id == id;
+                                                });
+                                        }
+                                    }
+                                    rebuild();
+                                    if (request_frame_cb) {
+                                        request_frame_cb();
+                                    }
+                                });
+                        });
                 }
             } else if (intent.target.starts_with("ctl.history.item.")) {
+                if (view.history_activity != HistoryActivity::idle) {
+                    break;
+                }
                 const std::string_view prefix = "ctl.history.item.";
                 const std::string id = intent.target.substr(prefix.size());
-                auto loaded = history_store.load(id);
-                if (!loaded) {
-                    std::fprintf(stderr, "history load failed: %s\n",
-                                 loaded.error().c_str());
-                } else if (!apply_snapshot(*loaded)) {
-                    std::fprintf(stderr, "history snapshot is invalid\n");
+                if (!remote_history) {
+                    auto loaded = history_store.load(id);
+                    if (!loaded) {
+                        view.history_message = loaded.error();
+                        view.notice =
+                            Notice{"恢复失败：" + loaded.error(), true};
+                        std::fprintf(stderr, "history load failed: %s\n",
+                                     loaded.error().c_str());
+                        rebuild();
+                    } else if (!apply_snapshot(*loaded)) {
+                        view.history_message = "invalid snapshot";
+                        view.notice =
+                            Notice{"历史快照无效", true};
+                        std::fprintf(stderr,
+                                     "history snapshot is invalid\n");
+                        rebuild();
+                    } else {
+                        view.notice = Notice{"已恢复"};
+                        rebuild();
+                    }
+                } else {
+                    const auto generation = ++history_generation;
+                    start_history_job(
+                        HistoryActivity::loading, [&, generation, id] {
+                            auto loaded = history_store.load(id);
+                            post_main(
+                                [&, generation,
+                                 loaded = std::move(loaded)]() mutable {
+                                    if (generation != history_generation) {
+                                        return;
+                                    }
+                                    view.history_activity =
+                                        HistoryActivity::idle;
+                                    if (!loaded) {
+                                        view.history_message =
+                                            loaded.error();
+                                        view.notice = Notice{
+                                            "恢复失败：" + loaded.error(),
+                                            true};
+                                        std::fprintf(
+                                            stderr,
+                                            "history load failed: %s\n",
+                                            loaded.error().c_str());
+                                    } else if (!view.history) {
+                                        // 弹层已关闭：不恢复，也不占用更久。
+                                    } else if (!apply_snapshot(*loaded)) {
+                                        view.history_message =
+                                            "invalid snapshot";
+                                        view.notice =
+                                            Notice{"历史快照无效", true};
+                                        std::fprintf(
+                                            stderr,
+                                            "history snapshot is invalid\n");
+                                    } else {
+                                        view.notice = Notice{"已恢复"};
+                                    }
+                                    rebuild();
+                                    if (request_frame_cb) {
+                                        request_frame_cb();
+                                    }
+                                });
+                        });
                 }
             } else {
                 std::fprintf(stderr, "intent: activate %s（后端未接）\n",
@@ -1230,6 +1680,8 @@ int main(int argc, char **argv) {
                 popup.paragraphs.push_back("暂无释义");
             }
             view.term = std::move(popup);
+            view.settings.reset();
+            view.history.reset();
             view.term_closing = false;
             view.term_fade = 1.0f;
             if (animate) {
@@ -1351,6 +1803,7 @@ int main(int argc, char **argv) {
             } else if (target == "ctl.theme") {
                 view.dark = !view.dark;
                 options.theme_name = view.dark ? "dark" : "light";
+                view.theme_name = options.theme_name;
                 options.theme_text.reset();
                 theme_dirty = true;
             } else if (target == "ctl.tool.clear") {
@@ -1417,6 +1870,8 @@ int main(int argc, char **argv) {
             sink(Intent{.kind = Intent::Kind::activate, .target = target});
         } else if (target.starts_with("ctl.history.")) {
             sink(Intent{.kind = Intent::Kind::activate, .target = target});
+        } else if (target.starts_with("ctl.settings.")) {
+            sink(Intent{.kind = Intent::Kind::activate, .target = target});
         } else if (target.starts_with("ctl.jinkou.")) {
             const std::size_t dot = target.rfind('.');
             sink(Intent{.kind = Intent::Kind::set_jinkou,
@@ -1436,6 +1891,7 @@ int main(int argc, char **argv) {
         } else if (target == "ctl.theme") {
             view.dark = !view.dark;
             options.theme_name = view.dark ? "dark" : "light";
+            view.theme_name = options.theme_name;
             options.theme_text.reset();
             theme_dirty = true;
             rebuild();
@@ -2345,6 +2801,11 @@ int main(int argc, char **argv) {
         return 1;
     }
     window = std::move(*created);
+    request_frame_cb = [&] {
+        if (window) {
+            (void)window->request_frame();
+        }
+    };
     // 盘面符号字号固定，窗口太矮时宫内文字会溢出；给一个下限。
     (void)window->set_min_size(1024, 680);
     window_control = [&](const std::string &action, float x, float y) {

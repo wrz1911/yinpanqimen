@@ -1010,9 +1010,16 @@ Node make_toolbar(const ViewState &view, const qimen::ChartData &chart) {
         return node;
     };
     push(row, ui_chip("ctl.theme", view.dark ? "主题 深色" : "主题 浅色"));
-    push(row, ui_chip("ctl.action.save", "存盘"));
+    const bool history_busy =
+        view.history_activity != HistoryActivity::idle;
+    push(row, ui_chip("ctl.action.save",
+                      view.history_activity == HistoryActivity::saving
+                          ? "存盘中"
+                          : "存盘"));
     push(row, ui_chip("ctl.action.export", "导出"));
-    push(row, ui_chip("ctl.action.history", "历史"));
+    push(row, ui_chip("ctl.action.history",
+                      history_busy ? "历史…" : "历史"));
+    push(row, ui_chip("ctl.action.settings", "设置"));
 
     if (view.csd) {
         // 三大金刚并在这一栏的最右边，用一条短竖线隔开。
@@ -1896,6 +1903,22 @@ Node make_term_popup(const ViewState &view) {
     return popup;
 }
 
+std::string history_activity_text(HistoryActivity activity) {
+    switch (activity) {
+    case HistoryActivity::listing:
+        return "正在加载历史…";
+    case HistoryActivity::loading:
+        return "正在读取存盘…";
+    case HistoryActivity::saving:
+        return "正在保存…";
+    case HistoryActivity::deleting:
+        return "正在删除…";
+    case HistoryActivity::idle:
+        break;
+    }
+    return {};
+}
+
 // 本地历史弹层：最近存盘列表；点击条目恢复，点击删除只移除该条。
 Node make_history_popup(const ViewState &view) {
     const std::vector<HistoryEntry> &entries = *view.history;
@@ -1927,7 +1950,10 @@ Node make_history_popup(const ViewState &view) {
     head.layout.align_y = Align::center;
     gap_px(head, 10.0f);
     Node title = make_text("history.title",
-                           "历史 · " + std::to_string(entries.size()),
+                           entries.empty() && view.history_activity !=
+                                                        HistoryActivity::idle
+                               ? "历史"
+                               : "历史 · " + std::to_string(entries.size()),
                            "ypq.pillar.char");
     fill_width(title);
     single_line(title);
@@ -1935,10 +1961,36 @@ Node make_history_popup(const ViewState &view) {
     push(head, make_chip(view, "ctl.history.close", "关闭"));
     push(card, std::move(head));
 
+    const std::string activity_text =
+        history_activity_text(view.history_activity);
+    if (!activity_text.empty() || !view.history_message.empty()) {
+        Node status = make_text(
+            "history.status",
+            !activity_text.empty() ? activity_text : view.history_message,
+            "ypq.value");
+        fill_width(status);
+        status.style.text_color = view.history_message.empty()
+                                 ? ui::ThemeColor::text_dim
+                                 : ui::ThemeColor::danger;
+        push(card, std::move(status));
+        if (view.history_activity == HistoryActivity::idle &&
+            !view.history_message.empty()) {
+            Node actions = make_node("history.status.actions", Kind::row);
+            fill_width(actions);
+            actions.layout.height = SizeSpec::hug();
+            gap_px(actions, 8.0f);
+            push(actions, make_chip(view, "ctl.history.retry", "重试"));
+            push(card, std::move(actions));
+        }
+    }
+
     if (entries.empty()) {
+        if (view.history_activity == HistoryActivity::idle &&
+            view.history_message.empty()) {
         Node empty = make_text("history.empty", "暂无存盘", "ypq.label");
         fill_width(empty);
         push(card, std::move(empty));
+        }
     } else {
         Node list = make_node("history.list", Kind::scroll);
         fill_width(list);
@@ -1978,6 +2030,201 @@ Node make_history_popup(const ViewState &view) {
 
     push(center, std::move(card));
     push(popup, std::move(center));
+    return popup;
+}
+
+std::string theme_display_name(std::string_view name) {
+    if (name == "dark") {
+        return "深色";
+    }
+    if (name == "contrast") {
+        return "高对比";
+    }
+    return "浅色";
+}
+
+const std::string &font_family_value(const ViewState &view,
+                                     std::string_view key) {
+    if (key == "latin") {
+        return view.fonts.latin;
+    }
+    if (key == "cjk") {
+        return view.fonts.cjk;
+    }
+    if (key == "numeric") {
+        return view.fonts.numeric;
+    }
+    if (key == "lyrics") {
+        return view.fonts.lyrics;
+    }
+    return view.fonts.alt;
+}
+
+Node make_setting_font_row(const ViewState &view, const std::string &key,
+                           const std::string &label) {
+    Node row = make_node("settings.font." + key + ".row", Kind::row);
+    fill_width(row);
+    row.layout.height = SizeSpec::hug();
+    row.layout.align_y = Align::center;
+    gap_px(row, 8.0f);
+    Node caption = make_text("settings.font." + key + ".label", label,
+                             "ypq.label");
+    caption.layout.width = SizeSpec::fixed(Length::px(62.0f));
+    single_line(caption);
+    push(row, std::move(caption));
+    push(row, make_chip(view, "ctl.settings.font." + key + ".prev", "‹",
+                        7.0f));
+    const std::string &current = font_family_value(view, key);
+    Node value = make_text("settings.font." + key + ".value",
+                           current.empty() ? "默认" : current, "ypq.value");
+    fill_width(value);
+    single_line(value);
+    push(row, std::move(value));
+    push(row, make_chip(view, "ctl.settings.font." + key + ".next", "›",
+                        7.0f));
+    return row;
+}
+
+Node make_settings_popup(const ViewState &view) {
+    Node popup = make_node("settings", Kind::overlay);
+    fill_size(popup);
+    Node scrim = make_leaf("ctl.settings.scrim", "ypq.scrim");
+    fill_size(scrim);
+    push(popup, std::move(scrim));
+
+    Node center = make_node("ctl.settings.center", Kind::column);
+    fill_size(center);
+    center.layout.align_x = Align::center;
+    center.layout.align_y = Align::center;
+
+    Node card = make_node("settings.card", Kind::column);
+    card.layout.width = SizeSpec::fixed(Length::px(620.0f));
+    card.layout.height = SizeSpec::hug();
+    pad(card, 22.0f, 18.0f, 22.0f, 18.0f);
+    gap_px(card, 10.0f);
+    card.style.fill = ui::ThemeColor::elevated;
+    card.style.border = ui::ThemeColor::border;
+    card.style.border_width = 1.0f;
+    card.style.radius = 12.0f;
+
+    Node head = make_node("settings.head", Kind::row);
+    fill_width(head);
+    head.layout.height = SizeSpec::hug();
+    head.layout.align_y = Align::center;
+    gap_px(head, 10.0f);
+    Node title = make_text("settings.title", "设置", "ypq.pillar.char");
+    fill_width(title);
+    push(head, std::move(title));
+    push(head, make_chip(view, "ctl.settings.close", "关闭"));
+    push(card, std::move(head));
+
+    Node theme_row = make_node("settings.theme.row", Kind::row);
+    fill_width(theme_row);
+    theme_row.layout.height = SizeSpec::hug();
+    theme_row.layout.align_y = Align::center;
+    gap_px(theme_row, 10.0f);
+    Node theme_caption =
+        make_text("settings.theme.label", "主题", "ypq.label");
+    theme_caption.layout.width = SizeSpec::fixed(Length::px(62.0f));
+    push(theme_row, std::move(theme_caption));
+    Node theme_value = make_text(
+        "settings.theme.value", theme_display_name(view.theme_name),
+        "ypq.value");
+    fill_width(theme_value);
+    push(theme_row, std::move(theme_value));
+    push(theme_row, make_chip(view, "ctl.settings.theme", "切换"));
+    push(card, std::move(theme_row));
+
+    Node font_rule = make_leaf("settings.font.rule", "ypq.hairline");
+    fill_width(font_rule);
+    font_rule.layout.height = SizeSpec::fixed(Length::px(1.0f));
+    push(card, std::move(font_rule));
+
+    Node font_head = make_node("settings.font.head", Kind::row);
+    fill_width(font_head);
+    font_head.layout.height = SizeSpec::hug();
+    font_head.layout.align_y = Align::center;
+    Node font_title =
+        make_text("settings.font.title", "字体族（立即生效）", "ypq.label");
+    fill_width(font_title);
+    push(font_head, std::move(font_title));
+    push(card, std::move(font_head));
+
+    push(card, make_setting_font_row(view, "latin", "拉丁"));
+    push(card, make_setting_font_row(view, "cjk", "中文"));
+    push(card, make_setting_font_row(view, "numeric", "数字"));
+    push(card, make_setting_font_row(view, "lyrics", "歌词"));
+    push(card, make_setting_font_row(view, "alt", "备用"));
+
+    Node backend_row = make_node("settings.backend.row", Kind::row);
+    fill_width(backend_row);
+    backend_row.layout.height = SizeSpec::hug();
+    backend_row.layout.align_y = Align::center;
+    gap_px(backend_row, 10.0f);
+    Node backend_caption =
+        make_text("settings.backend.label", "历史", "ypq.label");
+    backend_caption.layout.width = SizeSpec::fixed(Length::px(62.0f));
+    push(backend_row, std::move(backend_caption));
+    Node backend_value =
+        make_text("settings.backend.value",
+                  view.history_backend_label.empty()
+                      ? "本地 JSON"
+                      : view.history_backend_label,
+                  "ypq.value");
+    fill_width(backend_value);
+    single_line(backend_value);
+    push(backend_row, std::move(backend_value));
+    push(card, std::move(backend_row));
+
+    Node footer = make_node("settings.footer", Kind::row);
+    fill_width(footer);
+    footer.layout.height = SizeSpec::hug();
+    footer.layout.align_y = Align::center;
+    gap_px(footer, 8.0f);
+    Node note = make_text(
+        "settings.font.note",
+        view.settings && !view.settings->font_note.empty()
+            ? view.settings->font_note
+            : "可选 " + std::to_string(view.font_families.size()) +
+                  " 个系统字体族",
+        "ypq.label");
+    fill_width(note);
+    single_line(note);
+    push(footer, std::move(note));
+    push(footer, make_chip(view, "ctl.settings.reset", "恢复默认字体"));
+    push(card, std::move(footer));
+
+    push(center, std::move(card));
+    push(popup, std::move(center));
+    return popup;
+}
+
+Node make_notice_popup(const ViewState &view) {
+    Node popup = make_node("notice", Kind::overlay);
+    fill_size(popup);
+    Node center = make_node("notice.center", Kind::column);
+    fill_size(center);
+    center.layout.align_x = Align::center;
+    center.layout.align_y = Align::start;
+    pad(center, 0.0f, 84.0f, 0.0f, 0.0f);
+    Node card = make_node("notice.card", Kind::column);
+    card.layout.width = SizeSpec::fixed(Length::px(520.0f));
+    card.layout.height = SizeSpec::hug();
+    pad(card, 14.0f, 10.0f, 14.0f, 10.0f);
+    gap_px(card, 4.0f);
+    card.style.fill = ui::ThemeColor::elevated;
+    card.style.border = ui::ThemeColor::border;
+    card.style.border_width = 1.0f;
+    card.style.radius = 10.0f;
+    Node text = make_text("notice.text", view.notice->text, "ypq.value");
+    fill_width(text);
+    if (view.notice->error) {
+        text.style.text_color = ui::ThemeColor::danger;
+    }
+    push(card, std::move(text));
+    push(center, std::move(card));
+    push(popup, std::move(center));
+    mark_hit_transparent(popup);
     return popup;
 }
 
@@ -2051,6 +2298,15 @@ xun::Scene build_scene(const ViewState &view, const qimen::ChartData &chart) {
         push(scene.root, std::move(popup.root));
         scene.root.children.back().layout_exempt = true;
     }
+    if (view.settings) {
+        xun::Scene popup = build_settings_scene(view);
+        push(scene.root, std::move(popup.root));
+        scene.root.children.back().layout_exempt = true;
+    }
+    if (view.notice) {
+        push(scene.root, make_notice_popup(view));
+        scene.root.children.back().layout_exempt = true;
+    }
     scene.animations["board.fade"].snap(
         1.0 - std::clamp(view.board_fade, 0.0f, 1.0f));
     return scene;
@@ -2067,6 +2323,13 @@ xun::Scene build_history_scene(const ViewState &view) {
     xun::Scene scene;
     scene.roles = make_roles();
     scene.root = make_history_popup(view);
+    return scene;
+}
+
+xun::Scene build_settings_scene(const ViewState &view) {
+    xun::Scene scene;
+    scene.roles = make_roles();
+    scene.root = make_settings_popup(view);
     return scene;
 }
 

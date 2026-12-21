@@ -163,3 +163,16 @@
 - 依据：egui 运行时刷新字体图集会替换 `/Fonts` 图像与纹理；HarfBuzz/FreeType 场景下
   换 face 后必须清 shaping/raster 缓存，否则会复用旧 glyph/atlas。libliui 的
   `Fonts::reconfigure` + `Shaper::clear_cache` + `Atlas` 重置对应这三层缓存。
+
+
+## 异步历史与设置面板（第 51 轮）
+
+- `HistorySource` 的抽象让本地 JSON / HTTP 后端共用同一套历史 UI；HTTP 请求放到单个
+  worker，`Application::post` 回主线程，Scene 仍是纯值重建。
+- 这套接法把“网络等待”隔离在宿主的 worker 层，`ViewState` 只保存接口状态
+  （activity/message/notice）；`ctl.history.retry` 走同一条动作分发。
+- 设置面板的五族字体来自宿主调用 `fc-list`；libliui 内部已有
+  `text::list_system_fonts()`，但没有公开 API。下一轮若要让应用完全摆脱外部命令，
+  应先公开字体枚举（C API 或 C++ API）并把 host helper 收进框架。
+- 运行时字体 + 即时设置已验证 B-736 的下一帧语义：窗口/GPU 表面不重建，Engine 与
+  LayoutCache 由宿主同步刷新；这是后续设置面板、Mini 模式继续扩展的基础。

@@ -14,12 +14,12 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 
 | 项 | 现状 |
 |---|---|
-| 界面 | 六种盘型、顶部信息区、九宫、盘外带、工具列、右栏卡片、术语弹层、心盘布盘编辑器、移星换斗、命理与穿壬参数、主题切换、圆角窗口与外框阴影——都画完了；工具栏四个功能按钮统一为 ui chip |
-| 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零） |
-| 验证 | `--selftest` 36 行 ok（含 13 项场景诊断）、`scripts/lap_smoke.py` 30 项、`persistence_smoke.py`、`font_history_smoke.py`、`remote_history_smoke.py`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
+| 界面 | 六种盘型、顶部信息区、九宫、盘外带、工具列、右栏卡片、术语弹层、心盘布盘编辑器、移星换斗、命理与穿壬参数、主题切换、圆角窗口与外框阴影——都画完了；工具栏功能按钮统一为 ui chip；新增设置弹层 |
+| 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零）；HTTP 历史操作异步化 |
+| 验证 | `--selftest` 36 行 ok（含 13 项场景诊断）、`scripts/lap_smoke.py` 30 项、`persistence/font/remote/async/settings smoke`、`probe history|popups`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；存盘 / 历史有本地 `HistoryStore` 与 HTTP + SQLite 实现 |
 | 后端待办 | 认证 / 多用户 / TLS、跨设备增量与冲突合并、命理流月流日下钻、（需要先画界面的）Mini 模式与设置面板、释义补全 |
-| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–43 轮采用 B-703…B-734，逐轮记录在 [history/](history/README.md)；第 44 轮因能力补齐解锁的项见 §9；第 45 轮节点级缩放见 §10；第 46 轮 LAP host-only / 事件订阅见 §11；第 47 轮本地存盘 / 历史 / 导出见 §12；第 48 轮 HistorySource / 导出目录见 §13；第 49 轮运行时字体见 §14；第 50 轮 HTTP + SQLite 服务端历史见 §15 |
+| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–43 轮采用 B-703…B-734，逐轮记录在 [history/](history/README.md)；第 44 轮因能力补齐解锁的项见 §9；第 45 轮节点级缩放见 §10；第 46 轮 LAP host-only / 事件订阅见 §11；第 47 轮本地存盘 / 历史 / 导出见 §12；第 48 轮 HistorySource / 导出目录见 §13；第 49 轮运行时字体见 §14；第 50 轮 HTTP + SQLite 服务端历史见 §15；第 51 轮异步历史与设置面板见 §16 |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径；LAP 开启后动画时钟是 World 时间 |
 
 ## 1. 先跑通（十分钟）
@@ -172,7 +172,7 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 |---|---|
 | [README.md](../README.md) | 界面结构、构建、接口、稳定节点 id、LAP、验证 |
 | [USAGE-NOTES.md](USAGE-NOTES.md) | 仍然有效的问题与结论（按轮次；已修条目在 history/） |
-| [history/README.md](history/README.md) | 已修条目、libliui B-703…B-736 采用记录（27 篇 + 总表 + 逐轮追加）、第 21–43 轮记录 |
+| [history/README.md](history/README.md) | 已修条目、libliui B-703…B-736 采用记录（28 篇 + 总表 + 逐轮追加）、第 21–43 轮记录 |
 | [DEVLOG.md](DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [FRAMEWORK-NOTES.md](FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
 | [AGENTS.md](../AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |
@@ -267,4 +267,20 @@ backdrop 模糊）、求解器自动动画时钟、任意字体家族 / 每 glyp
   `GET/POST /v1/history`、`GET/DELETE /v1/history/<id>`；条目不可变、保存新建、
   删除硬删，服务端权威，客户端写穿、列表刷新即可见。
 - `scripts/remote_history_smoke.py` 覆盖保存两条 → 恢复 → 删除 → 服务端核对。
-- 边界：同步请求在 UI 线程、无认证 / TLS / 离线队列 / 冲突合并。
+- 边界（第 51 轮起异步）：第 50 轮时同步请求在 UI 线程；无认证 / TLS / 离线队列 / 冲突合并。
+
+
+## 16. 第 51 轮交接（2026-12-21，HTTP 历史异步化与设置面板）
+
+- HTTP 历史操作进入单 `std::jthread` worker，完成通过 `Application::post` 回主线程；
+  本地 JSON 路径保持同步。`history_activity` 驱动工具栏标签、弹层状态、重试按钮和
+  notice；每次请求带 generation 校验。
+- 设置弹层：主题循环；五族字体从系统 `fc-list` 列表选择（中文/歌词按
+  `fc-list :lang=zh-cn`）；恢复默认字体；历史后端只读显示。字体立即 live 生效，
+  快照继续记录五族字体。
+- `FontSelection` 现在在 `ViewState::fonts`，`view.theme_name` 与 `options` 同步；
+  字体切换需要请求一帧并重建 `LayoutCache`。
+- 新增测试：`async_history_smoke.py`（慢服务/离线/中途关闭）、`settings_smoke.py`、
+  `probe popups`（设置/历史/notice 双尺寸零诊断）。
+- 边界：系统字体列表依赖 `fc-list` 命令；没有取消正在进行的网络请求；设置面板不改变
+  启动参数中的目录或历史后端。

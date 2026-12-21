@@ -31,6 +31,37 @@ struct XinPanDraft {
     qimen::XinPanCell cell;
 };
 
+// 五族字体选择；空字符串表示内置默认。
+struct FontSelection {
+    std::string latin;
+    std::string cjk;
+    std::string numeric;
+    std::string lyrics;
+    std::string alt;
+
+    bool operator==(const FontSelection &) const = default;
+};
+
+// 历史后台操作状态；本地同步路径始终是 idle。
+enum class HistoryActivity {
+    idle,
+    listing,
+    loading,
+    saving,
+    deleting,
+};
+
+// 非阻塞提示：保存结果、后台历史错误等。
+struct Notice {
+    std::string text;
+    bool error = false;
+};
+
+// 设置弹层（字体族列表放在 ViewState::font_families 中）。
+struct SettingsPopup {
+    std::string font_note;
+};
+
 // 外圈模式（同一时刻只有一种；与 Qt 版工具列一致）。
 enum class RingMode {
     none,
@@ -86,6 +117,24 @@ struct ViewState {
     std::optional<TermPopup> term;
     // 历史弹层：非空时显示本地存盘列表。
     std::optional<std::vector<HistoryEntry>> history;
+    // 设置弹层。
+    std::optional<SettingsPopup> settings;
+
+    // 历史后台状态：界面只读，由宿主在完成后清回 idle。
+    HistoryActivity history_activity = HistoryActivity::idle;
+    std::string history_message;
+    std::string history_backend_label;
+
+    // 顶部浮动提示（不参与布局/命中）。
+    std::optional<Notice> notice;
+
+    // 系统字体族列表（设置弹层的字体选择器）；中文字体单独过滤。
+    std::vector<std::string> font_families;
+    std::vector<std::string> cjk_font_families;
+
+    // 当前五族字体与主题名；字体恢复走运行时 set_fonts。
+    FontSelection fonts;
+    std::string theme_name = "light";
 
     // 心盘布盘草稿（非空时右栏显示编辑器）。
     std::optional<XinPanDraft> xinpan;

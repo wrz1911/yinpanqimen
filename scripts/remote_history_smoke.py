@@ -132,6 +132,10 @@ def main(argv: list[str] | None = None) -> int:
         entries_a = wait_server(lambda entries: len(entries) == 1,
                                 "first save")
         id_a = entries_a[0]["id"]
+        wait_for(client,
+                 lambda nodes: nodes.get("ctl.action.save", {}).get("name") ==
+                 "存盘",
+                 "first async save completes")
 
         client.act("nav.pan.shi")
         wait_for(client,
@@ -142,6 +146,10 @@ def main(argv: list[str] | None = None) -> int:
         entries_b = wait_server(lambda entries: len(entries) == 2,
                                 "second save")
         id_b = next(entry["id"] for entry in entries_b if entry["id"] != id_a)
+        wait_for(client,
+                 lambda nodes: nodes.get("ctl.action.save", {}).get("name") ==
+                 "存盘",
+                 "second async save completes")
 
         client.act("ctl.action.history")
         wait_for(
