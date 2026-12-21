@@ -398,6 +398,9 @@ Node make_nav(const ViewState &view) {
                 .from = ui::ThemeColor::text,
                 .to = ui::ThemeColor::accent,
                 .amount = select,
+                .amount_channel =
+                    "nav.select." +
+                    std::string(qimen::pan_type_save_mode(pan)),
             };
             push(content, std::move(label));
         }
@@ -1070,6 +1073,7 @@ Node make_center(const ViewState &view, const qimen::ChartData &chart) {
     Node fade = make_leaf("board.fade", "ypq.board.fade");
     fill_size(fade);
     fade.style.opacity = 1.0f - std::clamp(view.board_fade, 0.0f, 1.0f);
+    fade.style.opacity_channel = "board.fade";
     fade.hit_transparent = true;
     push(board, std::move(fade));
 
@@ -1886,6 +1890,14 @@ xun::Scene build_scene(const ViewState &view, const qimen::ChartData &chart) {
         xun::Scene popup = build_term_scene(view);
         push(scene.root, std::move(popup.root));
         scene.root.children.back().layout_exempt = true;
+    }
+    scene.animations["board.fade"].snap(
+        1.0 - std::clamp(view.board_fade, 0.0f, 1.0f));
+    for (std::size_t index = 0; index < palette::pan_types.size(); ++index) {
+        scene.animations["nav.select." +
+                         std::string(qimen::pan_type_save_mode(
+                             palette::pan_types[index]))]
+            .snap(view.nav_anim[index].select.value());
     }
     return scene;
 }

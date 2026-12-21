@@ -57,6 +57,7 @@
 | 35 | 采用 libliui B-727 Theme 自定义 token 与主题文件 | libliui theme C/C++/xun + 应用 --brand/--theme-file selftest/lap smoke/截图 | 命名自定义色与主题文件可用；多套命名主题仍不做 |
 | 36 | 采用 libliui B-728 UI 控件节点：历史按钮改 Kind::ui + UiRegistry | libliui xun/xun_draw/xun_json + 应用 selftest/lap smoke/截图 | ui 控件进入 Scene/World；尺寸显式，UI 自动测量未接；X-14 自动时钟仍待 |
 | 37 | 采用 libliui B-729：UI button 自动测量 | libliui xun/ABI/API + 应用 selftest/lap smoke/截图 | 历史按钮 Hug 宽由 ui::measure_button 得出；其他 UI 控件仍显式 |
+| 38 | 采用 libliui B-730 Scene 动画值通道 | libliui xun/xun_json + 应用 selftest/lap smoke/截图 | board.fade、nav.select.* 走 Scene 通道；宿主仍推进/重建，无自动时钟 |
 
 ## 现在的规模
 

@@ -172,13 +172,13 @@
 | 巽为风：装饰节点（不参与布局 / 命中）（B-708 已修，未采用） | 卡片背景、盘外标记、氛围层 |
 | 巽为风：浮层 / 叠加层入口（B-708 已修，弹层未采用） | 弹层、抽屉、拖动指示器现在要宿主自己叠一层 Scene（X-12） |
 | 巽为风：leaf 失败不要中断整棵树（B-704 已修） | 一个装饰 leaf 的小错会让后续子树全部不画（X-13） |
-| 巽为风：动画 / 插值原语（B-715 公开 Bezier/Spring/ease；B-719 支持 Style ColorMix；Scene 自动值通道仍未修） | 过渡仍由宿主每帧重建 Scene；颜色插值已可声明为 text/fill/border mix；hug 宽度的节点仍做不了（Fill 需要有界父轴） |
+| 巽为风：动画 / 插值原语（B-715 公开 Bezier/Spring/ease；B-719 支持 Style ColorMix；B-730 有 Scene 通道） | 宿主仍推进通道并重建 Scene；颜色插值可声明 mix，opacity/amount 可按通道名取值；hug 宽度仍受父轴限制 |
 | ~~libliui：透明窗口输出~~ | 已补 `set_transparent`（L-08）；圆角窗口 + 外框阴影已实现 |
 | ~~libliui：`scripts/lap` 的截图编码~~ | B-712 优化透明窗口边带反预乘；自动化里仍优先 `observe.snapshot`，截图只留一张 |
 | ~~libliui：CSD 的移动 / 窗口菜单入口~~ | 已补 `move()` / `show_menu()`；`minimize()` / `toggle_maximize()` 本来就有。缩放（resize）仍只有边距自带的 resize_border |
 | 巽为风：aspect-ratio（B-710 已修，未采用） | 九宫正方形、缩略图 |
 | 巽为风：leaf 与 `ui::*` 控件互通（B-721/B-728 部分修） | leaf 内可调 `ui::*`；`Kind::ui` 已进入 Scene/World；button 自动测量已接，其他控件仍显式 |
-| 巽为风：过渡 / 动画原语（B-715 公开曲线/弹簧；B-719 支持 ColorMix；自动节点动画仍未修） | hover、选中、切换 |
+| 巽为风：过渡 / 动画原语（B-715 公开曲线/弹簧；B-719 支持 ColorMix；B-726/B-730 值通道；自动节点动画/时钟仍未修） | hover、选中、切换 |
 | ~~LAP 接入~~ | 已做：稳定 id → World 节点（约 67 个）、`invoke` action、8 个 command、`input.inject`、`render.snapshot`；`time.control` / AT-SPI 未接 |
 | headless 布局回归 | golden JSON（固定 Scene + viewport → box/诊断），不开窗口就能回归 |
 
