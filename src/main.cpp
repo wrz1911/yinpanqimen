@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -424,6 +425,11 @@ int main(int argc, char **argv) {
     };
     double last_frame_time = 0.0;
     double board_fade_start = -1.0;
+    double term_fade_start = -1.0;
+    // 截图 / 自测不做过渡：弹簧直接到位。
+    const bool animate = options.screenshot.empty() && !options.selftest;
+    std::set<std::string> anim_ids;
+    int last_selected_palace = view.selected_palace;
     const auto nav_id = [](qimen::PanType pan) {
         return "nav.pan." + std::string(qimen::pan_type_save_mode(pan));
     };
@@ -742,11 +748,22 @@ int main(int argc, char **argv) {
                 popup.paragraphs.push_back("暂无释义");
             }
             view.term = std::move(popup);
+            view.term_closing = false;
+            view.term_fade = 1.0f;
+            if (animate) {
+                view.term_fade = 0.0f;
+                term_fade_start = seconds();
+            }
             rebuild();
             break;
         }
         case Intent::Kind::dismiss_term:
-            view.term.reset();
+            if (view.term && animate) {
+                view.term_closing = true;
+                term_fade_start = seconds();
+            } else {
+                view.term.reset();
+            }
             rebuild();
             break;
         case Intent::Kind::edit_xinpan: {
@@ -1045,6 +1062,75 @@ int main(int argc, char **argv) {
             if (!anim.select.settled(select_target) ||
                 !anim.hover.settled(hover_target)) {
                 animating = true;
+            }
+        }
+        // 节点反馈（悬停 / 按下 / 选中）与弹层进出场。
+        if (!view.hovered_id.empty()) {
+            anim_ids.insert(view.hovered_id);
+        }
+        if (!view.pressed_id.empty()) {
+            anim_ids.insert(view.pressed_id);
+        }
+        for (const int palace : {view.selected_palace, last_selected_palace}) {
+            if (palace != 0) {
+                anim_ids.insert("board.palace." + std::to_string(palace));
+            }
+        }
+        last_selected_palace = view.selected_palace;
+        for (auto it = anim_ids.begin(); it != anim_ids.end();) {
+            NodeAnim &anim = view.anims[*it];
+            const double hover_target = *it == view.hovered_id ? 1.0 : 0.0;
+            const double press_target = *it == view.pressed_id ? 1.0 : 0.0;
+            const double select_target =
+                *it == "board.palace." + std::to_string(view.selected_palace)
+                    ? 1.0
+                    : 0.0;
+            anim.hover.advance(hover_target, dt,
+                               animate ? motion::pace::quick : 0.0);
+            anim.press.advance(press_target, dt,
+                               animate ? motion::pace::snap : 0.0);
+            anim.select.advance(select_target, dt, animate ? 0.18 : 0.0);
+            const bool settled = anim.hover.settled(hover_target) &&
+                                 anim.press.settled(press_target) &&
+                                 anim.select.settled(select_target);
+            const bool active = hover_target != 0.0 || press_target != 0.0 ||
+                                select_target != 0.0;
+            if (settled && !active) {
+                // 目标全为 0 且已收敛：条目可以丢。
+                view.anims.erase(*it);
+                it = anim_ids.erase(it);
+            } else {
+                // 目标非 0 的条目要留着（Scene 读它的值），只是不再推进。
+                if (!settled) {
+                    animating = true;
+                } else {
+                    anim_ids.erase(it++);
+                    continue;
+                }
+                ++it;
+            }
+        }
+        if (view.term) {
+            if (view.term_closing) {
+                const double t = (now - term_fade_start) / motion::pace::quick;
+                view.term_fade = 1.0f - motion::ease::exit(static_cast<float>(t));
+                if (t >= 1.0) {
+                    view.term.reset();
+                    view.term_closing = false;
+                    term_fade_start = -1.0;
+                    animating = true;
+                } else {
+                    animating = true;
+                }
+            } else if (term_fade_start >= 0.0) {
+                const double t = (now - term_fade_start) / motion::pace::glide;
+                view.term_fade = motion::ease::emphasized(static_cast<float>(t));
+                if (t >= 1.0) {
+                    view.term_fade = 1.0f;
+                    term_fade_start = -1.0;
+                } else {
+                    animating = true;
+                }
             }
         }
         if (board_fade_start >= 0.0) {
@@ -1431,9 +1517,17 @@ int main(int argc, char **argv) {
             break;
         }
         case PointerEventType::leave:
-            if (!view.hovered_id.empty() || view.hovered_palace != 0) {
+            if (!view.hovered_id.empty() || view.hovered_palace != 0 ||
+                !view.pressed_id.empty()) {
                 view.hovered_id.clear();
                 view.hovered_palace = 0;
+                view.pressed_id.clear();
+                rebuild();
+            }
+            break;
+        case PointerEventType::release:
+            if (!view.pressed_id.empty()) {
+                view.pressed_id.clear();
                 rebuild();
             }
             break;
@@ -1459,6 +1553,10 @@ int main(int argc, char **argv) {
             if (target.starts_with("win.") && window_control) {
                 window_control(target, event.x, event.y);
                 break;
+            }
+            if (event.button == PointerButton::left && !target.empty()) {
+                view.pressed_id = target;
+                rebuild();
             }
             if (event.button == PointerButton::right) {
                 // 玄女十六诀：右键看说明。

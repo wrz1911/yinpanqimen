@@ -20,6 +20,7 @@ namespace yinpanqimen {
 //   ypq.mini_board     山向副盘缩略图（节点 id 末尾是副盘索引）
 //   ypq.mini_chart     移星换斗缩略图（节点 id 末尾是 rotation）
 //   ypq.nav.bg         左栏项背景：阴影 + 底色，强度跟随选中 / 悬停弹簧
+//   ypq.fx             通用反馈层：按节点 Style 画填充 / 描边，透明度取 style.opacity
 //   ypq.board.fade     盘面淡入遮罩（按节点 opacity）
 //   ypq.board.marks    盘外标记：四边暗干 + 四角驿马（按盘面几何自己定位）
 //

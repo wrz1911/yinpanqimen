@@ -111,6 +111,64 @@ void push(Node &parent, Node child) {
     parent.children.push_back(std::move(child));
 }
 
+// ---- 反馈层 ---------------------------------------------------------------
+//
+// 悬停 / 按下 / 选中的背景与描边各是一层 leaf，透明度取 ViewState 里的弹簧值，
+// 由宿主每帧推进。按钮因此变成 overlay：反馈层在下，内容在上。
+
+float spring_of(const ViewState &view, const std::string &id,
+                const motion::Spring NodeAnim::*member) {
+    const auto found = view.anims.find(id);
+    if (found == view.anims.end()) {
+        return 0.0f;
+    }
+    return std::clamp(static_cast<float>((found->second.*member).value), 0.0f,
+                      1.0f);
+}
+
+float hover_of(const ViewState &view, const std::string &id) {
+    return spring_of(view, id, &NodeAnim::hover);
+}
+
+float press_of(const ViewState &view, const std::string &id) {
+    return spring_of(view, id, &NodeAnim::press);
+}
+
+float select_of(const ViewState &view, const std::string &id) {
+    return spring_of(view, id, &NodeAnim::select);
+}
+
+Node fx_layer(const std::string &id, const char *suffix, float radius) {
+    Node layer = make_leaf(id + suffix, "ypq.fx");
+    fill_size(layer);
+    layer.style.radius = radius;
+    return layer;
+}
+
+Node fx_base(const std::string &id, float radius, ui::ThemeColor fill,
+             ui::ThemeColor border, float border_width) {
+    Node layer = fx_layer(id, ".base", radius);
+    layer.style.fill = fill;
+    layer.style.border = border;
+    layer.style.border_width = border_width;
+    return layer;
+}
+
+Node fx_hover(const ViewState &view, const std::string &id, float radius,
+              ui::ThemeColor fill) {
+    Node layer = fx_layer(id, ".fx.hover", radius);
+    layer.style.fill = fill;
+    layer.style.opacity = hover_of(view, id);
+    return layer;
+}
+
+Node fx_press(const ViewState &view, const std::string &id, float radius) {
+    Node layer = fx_layer(id, ".fx.press", radius);
+    layer.style.fill = ui::ThemeColor::press;
+    layer.style.opacity = press_of(view, id);
+    return layer;
+}
+
 // ---- role recipe ----------------------------------------------------------
 //
 // 巽为风没有全局 role registry，role recipe 是 Scene 的值。名字用 ypq. 前缀，
@@ -160,9 +218,10 @@ std::vector<xun::RoleRecipe> make_roles() {
         recipe("ypq.window",
                text(ui::TextRole::label, ui::ThemeColor::text_dim)),
         recipe("ypq.control",
-               text(ui::TextRole::caption, ui::ThemeColor::text),
-               xun::StateStyle{
-                   .hover = Style{.text_color = ui::ThemeColor::accent}}),
+               text(ui::TextRole::caption, ui::ThemeColor::text)),
+        // 开关的"开"态：浅底 + 强调色文字（不用实心强调色）。
+        recipe("ypq.control.on",
+               text(ui::TextRole::caption, ui::ThemeColor::accent)),
     };
 }
 
@@ -303,7 +362,7 @@ Node make_nav(const ViewState &view) {
 
         Node background = make_leaf(id + ".bg", "ypq.nav.bg");
         fill_size(background);
-        background.style.radius = 10.0f;
+        background.style.radius = 8.0f;
         push(item, std::move(background));
 
         Node content = make_node(id + ".content", Kind::row);
@@ -464,32 +523,39 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
         }
     }
 
-    Node cell = make_node(id, Kind::column);
+    // overlay：底色 / 关系边框 / 悬停 / 选中边框在下，宫内文字在上。
+    Node cell = make_node(id, Kind::overlay);
     fill_size(cell);
+    push(cell, fx_base(id, 0.0f, ui::ThemeColor::surface,
+                       ui::ThemeColor::surface, 0.0f));
+    if (!relation.empty() && relation != "本") {
+        // 先天 / 后天宫：各自的边框色。
+        Node border = fx_layer(id, ".relation.border", 0.0f);
+        border.style.border = relation_color;
+        border.style.border_width = 1.5f;
+        push(cell, std::move(border));
+    }
+    push(cell, fx_hover(view, id, 0.0f, ui::ThemeColor::elevated));
+    {
+        Node selected = fx_layer(id, ".fx.sel", 0.0f);
+        selected.style.border = ui::ThemeColor::accent;
+        selected.style.border_width = 2.0f;
+        selected.style.opacity = select_of(view, id);
+        push(cell, std::move(selected));
+    }
+
+    Node inner = make_node(id + ".inner", Kind::column);
+    fill_size(inner);
     // 衬页模式内容区更矮：宫内上下 padding 再收 2px。
     const float pad_y =
         view.sheet_inset > 0.0f ? kPalacePadY - 2.0f : kPalacePadY;
     const float pad_x = view.sheet_inset > 0.0f ? kPalacePadX - 4.0f
                                                  : kPalacePadX;
-    pad(cell, pad_x, pad_y, pad_x, pad_y);
-    cell.style.fill = ui::ThemeColor::surface;
-    cell.state_style.hover = Style{.fill = ui::ThemeColor::elevated};
-    cell.state_style.selected = Style{.fill = ui::ThemeColor::hover,
-                                      .border = ui::ThemeColor::accent,
-                                      .border_width = 2.0f};
-    if (view.selected_palace == number) {
-        cell.state = State::selected;
-    } else if (view.hovered_palace == number) {
-        cell.state = State::hover;
-    }
-    if (!relation.empty() && relation != "本") {
-        // 先天 / 后天宫：换成各自的边框色。
-        cell.style.border = relation_color;
-        cell.style.border_width = 1.5f;
-    }
+    pad(inner, pad_x, pad_y, pad_x, pad_y);
 
     // 阴盘：中宫不写符号。
     if (palace.is_center()) {
+        push(cell, std::move(inner));
         return cell;
     }
 
@@ -522,7 +588,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
         kong = std::move(holder);
     }
 
-    push(cell,
+    push(inner,
          palace_line(id + ".row1",
                      symbol(id + ".deity", palace.deity.value_or(""),
                             symbol_role),
@@ -532,7 +598,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                                 : std::string(),
                             "ypq.palace.corner"),
                      std::move(kong)));
-    push(cell,
+    push(inner,
          palace_line(id + ".row2",
                      stem_symbols(id + ".heaven",
                                   number, palace.heaven_stem.value_or(""),
@@ -547,7 +613,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                             "ypq.palace.minor"),
                      symbol(id + ".star", palace.star.value_or(""),
                             symbol_role)));
-    push(cell,
+    push(inner,
          palace_line(id + ".row3",
                      stem_symbols(id + ".earth",
                                   number, palace.earth_stem.value_or(""),
@@ -566,6 +632,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                                 ? std::optional<ui::ThemeColor>(
                                       ui::ThemeColor::danger)
                                 : std::nullopt)));
+    push(cell, std::move(inner));
     return cell;
 }
 
@@ -631,27 +698,19 @@ std::string pan_summary(const ViewState &view, const qimen::ChartData &chart) {
 // 工具列的胶囊按钮（开关态）。
 Node make_tool_button(const ViewState &view, const std::string &id,
                       const std::string &label, bool selected, float width) {
-    Node button = make_node(id, Kind::column);
+    Node button = make_node(id, Kind::overlay);
     button.layout.width = SizeSpec::fixed(Length::px(width));
     button.layout.height = SizeSpec::fixed(Length::px(30.0f));
     button.layout.align_x = Align::center;
     button.layout.align_y = Align::center;
-    button.style.radius = 15.0f;
-    button.style.fill =
-        selected ? ui::ThemeColor::accent : ui::ThemeColor::elevated;
-    button.style.border =
-        selected ? ui::ThemeColor::accent : ui::ThemeColor::surface_edge;
-    button.style.border_width = 1.0f;
-    button.state_style.hover =
-        Style{.fill = selected ? ui::ThemeColor::accent : ui::ThemeColor::faint};
-    if (view.hovered_id == id) {
-        button.state = State::hover;
-    }
-    Node text = make_text(id + ".label", label, "ypq.control");
-    if (selected) {
-        text.style.text_color = ui::ThemeColor::on_accent;
-    }
-    push(button, std::move(text));
+    push(button, fx_base(id, 6.0f,
+                         selected ? ui::ThemeColor::hover
+                                  : ui::ThemeColor::elevated,
+                         ui::ThemeColor::surface_edge, 1.0f));
+    push(button, fx_hover(view, id, 6.0f, ui::ThemeColor::press));
+    push(button, fx_press(view, id, 6.0f));
+    push(button, make_text(id + ".label", label,
+                           selected ? "ypq.control.on" : "ypq.control"));
     return button;
 }
 
@@ -734,17 +793,12 @@ Node make_chip(const ViewState &view, const std::string &id,
     chip.style.fill = ui::ThemeColor::elevated;
     chip.style.border = ui::ThemeColor::surface_edge;
     chip.style.border_width = 1.0f;
-    chip.style.radius = 8.0f;
-    chip.state_style.hover =
-        Style{.fill = ui::ThemeColor::faint, .border = ui::ThemeColor::accent};
+    chip.style.radius = 6.0f;
+    chip.state_style.hover = Style{.fill = ui::ThemeColor::hover};
     if (view.hovered_id == id) {
         chip.state = State::hover;
     }
-    Node text = make_text(id + ".label", label, "ypq.control");
-    if (view.hovered_id == id) {
-        text.state = State::hover;
-    }
-    push(chip, std::move(text));
+    push(chip, make_text(id + ".label", label, "ypq.control"));
     return chip;
 }
 
@@ -797,20 +851,17 @@ Node make_separator(const std::string &id, const char *text) {
 // 标题栏的窗口按钮（参考 lyren 的 window_button：hover 底色，关闭用 danger）。
 Node make_window_button(const ViewState &view, const std::string &id,
                         const std::string &glyph, bool danger) {
-    Node button = make_node(id, Kind::column);
+    Node button = make_node(id, Kind::overlay);
     button.layout.width = SizeSpec::fixed(Length::px(44.0f));
     button.layout.height = SizeSpec::fixed(Length::px(28.0f));
     button.layout.align_x = Align::center;
     button.layout.align_y = Align::center;
-    button.style.radius = 8.0f;
-    button.state_style.hover =
-        Style{.fill = danger ? ui::ThemeColor::danger : ui::ThemeColor::hover};
-    const bool hovered = view.hovered_id == id;
-    if (hovered) {
-        button.state = State::hover;
-    }
+    push(button, fx_hover(view, id, 6.0f,
+                          danger ? ui::ThemeColor::danger
+                                 : ui::ThemeColor::hover));
+    push(button, fx_press(view, id, 6.0f));
     Node text = make_text(id + ".label", glyph, "ypq.window");
-    if (hovered && danger) {
+    if (danger && hover_of(view, id) > 0.5f) {
         text.style.text_color = ui::ThemeColor::on_accent;
     }
     push(button, std::move(text));
@@ -1026,7 +1077,7 @@ Node make_card(const std::string &id, std::vector<Node> content) {
     pad(card, 16.0f, 14.0f, 16.0f, 14.0f);
     gap_px(card, 8.0f);
     card.style.fill = ui::ThemeColor::fill;
-    card.style.radius = 10.0f;
+    card.style.radius = 8.0f;
     for (Node &node : content) {
         push(card, std::move(node));
     }
@@ -1554,30 +1605,29 @@ Node make_jinkou_card(const ViewState &view, const qimen::ChartData &chart) {
         const qimen::JinKouCourse &house = pan.houses[index];
         const bool selected =
             static_cast<int>(index) == pan.current_index;
-        Node cell = make_node("ctl.jinkou." + std::to_string(index),
-                              Kind::column);
-        fill_width(cell);
-        cell.layout.height = SizeSpec::fixed(Length::px(30.0f));
-        cell.layout.align_x = Align::center;
-        cell.layout.align_y = Align::center;
-        cell.style.fill = ui::ThemeColor::elevated;
-        cell.style.border = ui::ThemeColor::surface_edge;
-        cell.style.border_width = 1.0f;
-        cell.style.radius = 8.0f;
-        cell.state_style.hover =
-            Style{.fill = ui::ThemeColor::faint,
-                  .border = ui::ThemeColor::accent};
-        cell.state_style.selected = Style{.fill = ui::ThemeColor::hover,
-                                          .border = ui::ThemeColor::accent,
-                                          .border_width = 1.5f};
-        cell.state = selected ? State::selected : State::none;
+        const std::string cell_id = "ctl.jinkou." + std::to_string(index);
+        Node inner = make_node("jinkou." + std::to_string(index) + ".inner",
+                               Kind::column);
+        fill_size(inner);
+        inner.layout.align_x = Align::center;
+        inner.layout.align_y = Align::center;
         Node text = make_text("jinkou." + std::to_string(index) + ".label",
                               house.di_fen_zhi + " " + house.ren_yuan +
                                   house.gui_shen + house.jiang_shen,
-                              "ypq.control");
+                              selected ? "ypq.control.on" : "ypq.control");
         single_line(text);
-        text.state = selected ? State::selected : State::none;
-        push(cell, std::move(text));
+        push(inner, std::move(text));
+
+        Node cell = make_node(cell_id, Kind::overlay);
+        fill_width(cell);
+        cell.layout.height = SizeSpec::fixed(Length::px(30.0f));
+        push(cell, fx_base(cell_id, 6.0f,
+                           selected ? ui::ThemeColor::hover
+                                    : ui::ThemeColor::elevated,
+                           ui::ThemeColor::surface_edge, 1.0f));
+        push(cell, fx_hover(view, cell_id, 6.0f, ui::ThemeColor::hover));
+        push(cell, fx_press(view, cell_id, 6.0f));
+        push(cell, std::move(inner));
         push(grid, std::move(cell));
     }
     content.push_back(std::move(grid));
@@ -1685,17 +1735,21 @@ Node make_xinpan_card(const ViewState &view, const qimen::ChartData &chart) {
 // 术语释义弹层：遮罩 + 居中卡片（标题 / 关闭 / 可滚动正文）。
 Node make_term_popup(const ViewState &view) {
     const TermPopup &term = *view.term;
+    const float fade = std::clamp(view.term_fade, 0.0f, 1.0f);
     Node popup = make_node("popup", Kind::overlay);
     fill_size(popup);
 
     Node scrim = make_leaf("popup.scrim", "ypq.scrim");
     fill_size(scrim);
+    scrim.style.opacity = fade;
     push(popup, std::move(scrim));
 
     Node center = make_node("popup.center", Kind::column);
     fill_size(center);
     center.layout.align_x = Align::center;
     center.layout.align_y = Align::center;
+    // 进场：淡入 + 轻微上移。
+    pad(center, 0.0f, (1.0f - fade) * 10.0f, 0.0f, 0.0f);
 
     Node card = make_node("popup.card", Kind::overlay);
     card.layout.width = SizeSpec::fixed(Length::px(560.0f));
@@ -1705,7 +1759,8 @@ Node make_term_popup(const ViewState &view) {
     background.style.fill = ui::ThemeColor::elevated;
     background.style.border = ui::ThemeColor::border;
     background.style.border_width = 1.0f;
-    background.style.radius = 14.0f;
+    background.style.radius = 12.0f;
+    background.style.opacity = fade;
     push(card, std::move(background));
 
     Node body = make_node("popup.card.body", Kind::column);
@@ -1721,8 +1776,11 @@ Node make_term_popup(const ViewState &view) {
     Node title = make_text("popup.card.title", term.title, "ypq.pillar.char");
     fill_width(title);
     single_line(title);
+    title.style.opacity = fade;
     push(head, std::move(title));
-    push(head, make_chip(view, "popup.card.close", "关闭"));
+    Node close = make_chip(view, "popup.card.close", "关闭");
+    close.style.opacity = fade;
+    push(head, std::move(close));
     push(body, std::move(head));
 
     Node scroller = make_node("popup.card.scroll", Kind::scroll);
@@ -1735,6 +1793,7 @@ Node make_term_popup(const ViewState &view) {
             make_text("popup.card.p" + std::to_string(index),
                       term.paragraphs[index], "ypq.value");
         fill_width(paragraph);
+        paragraph.style.opacity = fade;
         push(scroller, std::move(paragraph));
     }
     push(body, std::move(scroller));

@@ -84,6 +84,27 @@ libliui_result draw_card(libliui_core_canvas *canvas,
     return LIBLIUI_RESULT_OK;
 }
 
+// 通用反馈层：填充与描边都按节点 Style，透明度取 style.opacity（弹簧值）。
+libliui_result draw_fx(libliui_core_canvas *canvas, const xun::SolvedNode &node) {
+    const libliui_rect rect = rect_of(node);
+    const float radius = std::max(0.0f, node.style.radius);
+    libliui_result result = LIBLIUI_RESULT_OK;
+    if (node.style.fill && node.style.opacity > 0.003f) {
+        result = libliui_core_canvas_fill_rect(
+            canvas, rect, to_c(*node.style.fill, node.style.opacity), radius);
+        if (result != LIBLIUI_RESULT_OK) {
+            return result;
+        }
+    }
+    if (node.style.border && node.style.border_width > 0.0f &&
+        node.style.opacity > 0.003f) {
+        result = libliui_core_canvas_stroke_rect(
+            canvas, rect, to_c(*node.style.border, node.style.opacity), radius,
+            node.style.border_width);
+    }
+    return result;
+}
+
 libliui_result draw_nav_indicator(libliui_core_canvas *canvas,
                                   const xun::SolvedNode &node,
                                   const ui::Theme &theme) {
@@ -181,7 +202,7 @@ libliui_result draw_nav_background(libliui_core_canvas *canvas,
         }
     }
     if (hover > 0.005f && select < 0.995f) {
-        if (const auto fill = theme.color(ui::ThemeColor::faint)) {
+        if (const auto fill = theme.color(ui::ThemeColor::hover)) {
             result = libliui_core_canvas_fill_rect(
                 canvas, rect, to_c(*fill, hover * (1.0f - select)), radius);
         }
@@ -276,9 +297,16 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
     const float cell_w = (grid_w - gap * 2.0f) / 3.0f;
     const float cell_h = (grid_h - gap * 2.0f) / 3.0f;
 
-    // 盘外带盖回窗口底色：grid 的底色只该出现在宫格线上。
+    // 盘外带盖回"窗口底色与卡片底色的中间色"：grid 的底色只该出现在宫格线上；
+    // 比窗口底色淡一点，让九宫更浮起来。
     if (const auto background = theme.color(ui::ThemeColor::bg)) {
-        const libliui_color fill = to_c(*background);
+        libliui_color fill = to_c(*background);
+        if (const auto surface = theme.color(ui::ThemeColor::surface)) {
+            fill = libliui_color{background->r + (surface->r - background->r) * 0.5f,
+                                 background->g + (surface->g - background->g) * 0.5f,
+                                 background->b + (surface->b - background->b) * 0.5f,
+                                 1.0f};
+        }
         const std::array<libliui_rect, 4> bands{{
             {node.box.x, node.box.y, node.box.width, band},
             {node.box.x, node.box.y + node.box.height - band, node.box.width,
@@ -685,6 +713,12 @@ void register_leaves(xun::DrawResources &resources, const ui::Theme &theme,
         [&theme](libliui_core_canvas *canvas,
                  const xun::SolvedNode &node) -> libliui_result {
             return draw_scrim(canvas, node, theme);
+        });
+    (void)resources.leaves.add(
+        "ypq.fx",
+        [](libliui_core_canvas *canvas,
+           const xun::SolvedNode &node) -> libliui_result {
+            return draw_fx(canvas, node);
         });
     (void)resources.leaves.add(
         "ypq.nav.bg",

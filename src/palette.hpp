@@ -217,7 +217,9 @@ inline std::string interactive_id(std::string_view id) {
         // 先去掉 .label / .value / .holder 叶子段；其余原样保留
         // （4 段的 "ctl.field.year.prev" 不能截成 3 段）。
         std::string_view base = id;
-        for (const std::string_view suffix : {".label", ".value", ".holder"}) {
+        for (const std::string_view suffix :
+             {".label", ".value", ".holder", ".base", ".fx.hover", ".fx.press",
+              ".fx.sel"}) {
             if (base.size() > suffix.size() &&
                 base.substr(base.size() - suffix.size()) == suffix) {
                 base.remove_suffix(suffix.size());

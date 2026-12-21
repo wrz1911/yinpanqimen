@@ -154,6 +154,16 @@ int main(int argc, char **argv) {
     }
     std::printf("viewport 1440x900, center x = 720.00\n");
     if (app_mode) {
+        // 打印 board.palace.4 子树的所有 id
+        if (const xun::SolvedNode *cell = xun::find_node(plan->root, "board.palace.4")) {
+            std::printf("palace.4 subtree:");
+            const auto walk = [&](const auto &self, const xun::SolvedNode &n) -> void {
+                std::printf(" %s", n.id.c_str());
+                for (const xun::SolvedNode &c : n.children) self(self, c);
+            };
+            walk(walk, *cell);
+            std::printf("\n");
+        }
         print(plan->root, {"top", "top.left", "top.pillars",
                            "top.pillars.row", "top.pillar.0", "top.right",
                            "body", "nav", "center", "board", "board.grid",

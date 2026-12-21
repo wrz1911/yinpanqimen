@@ -9,6 +9,8 @@
 #include <qimen/engine/xinpan.h>
 
 #include <array>
+#include <string>
+#include <unordered_map>
 
 #include "motion.hpp"
 
@@ -45,6 +47,13 @@ struct NavAnim {
     motion::Spring hover;
 };
 
+// 通用节点反馈：悬停 / 按下 / 选中各一条弹簧（工具按钮、宫位、金口诀课等）。
+struct NodeAnim {
+    motion::Spring hover;
+    motion::Spring press;
+    motion::Spring select;
+};
+
 // 前端视图状态：只包含"界面此刻长什么样"的显式输入。
 // 没有任何业务状态机——切换盘型、选时间、选宫位都只是改这里的值，
 // 真正的排盘与规则在后端。
@@ -56,8 +65,16 @@ struct ViewState {
     int selected_palace = 0;
     int hovered_palace = 0;
 
-    // 当前悬停的节点 id（空 = 无）。命中由巽为风的 hit_test 给出。
+    // 当前悬停 / 按下的节点 id（空 = 无）。命中由巽为风的 hit_test 给出。
     std::string hovered_id;
+    std::string pressed_id;
+
+    // 节点反馈弹簧（按稳定 id 存；宿主每帧推进，Scene 只读值）。
+    std::unordered_map<std::string, NodeAnim> anims;
+
+    // 术语弹层进场 / 离场进度（0–1）与是否正在关闭。
+    float term_fade = 1.0f;
+    bool term_closing = false;
 
     // 右栏滚动偏移（逻辑像素）。巽为风不接管滚动，偏移是显式输入。
     float side_scroll = 0.0f;
