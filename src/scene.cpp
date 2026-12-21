@@ -14,6 +14,7 @@
 #include <qimen/constants/wuxing.h>
 #include <qimen/utf8.h>
 
+#include "mini_mode.hpp"
 #include "palette.hpp"
 
 namespace yinpanqimen {
@@ -1020,6 +1021,13 @@ Node make_toolbar(const ViewState &view, const qimen::ChartData &chart) {
     push(row, ui_chip("ctl.action.history",
                       history_busy ? "历史…" : "历史"));
     push(row, ui_chip("ctl.action.settings", "设置"));
+    // Mini / 完整：切换左右栏可见性（双击中宫也可以）。紧凑布局是减法：
+    // 非 Mini 时只在非紧凑宽屏显示；Mini 时宽度 >= 1180 仍给一个「完整」出口
+    //（Mini 默认尺寸 1200×680 走高度紧凑，按钮保留；1024 宽则只靠双击退出）。
+    if ((view.mini && view.viewport_width >= 1180.0f) ||
+        (!view.mini && !view.compact())) {
+        push(row, ui_chip("ctl.mini", view.mini ? "完整" : "Mini"));
+    }
 
     if (view.csd) {
         // 三大金刚并在这一栏的最右边，用一条短竖线隔开。
@@ -1149,7 +1157,8 @@ Node make_center(const ViewState &view, const qimen::ChartData &chart) {
     fill_size(body);
     gap_px(body, 8.0f);
     push(body, std::move(board));
-    if (!view.compact()) {
+    // 工具列：紧凑布局通常隐藏；Mini 在 1200 宽下按契约保留（show_tools）。
+    if (!view.compact() || (view.mini && view.viewport_width >= 1180.0f)) {
         push(body, make_tool_column(view, chart));
     }
     push(center, std::move(body));
@@ -1174,6 +1183,176 @@ Node make_card(const std::string &id, std::vector<Node> content) {
 }
 
 // 选中宫的详情。未选中时只给一句提示。
+// 命理下钻的选择行：容器行不算交互节点，只有 .prev / .next 可点。
+Node make_drill_stepper(const ViewState &view, const std::string &key,
+                        const std::string &label, const std::string &value,
+                        float value_width = 64.0f) {
+    const std::string id = "ctl.mingli.drill." + key;
+    Node row = make_node(id, Kind::row);
+    hug_size(row);
+    gap_px(row, 4.0f);
+    row.layout.align_y = Align::center;
+    Node caption =
+        make_text("mingli.drill." + key + ".label", label, "ypq.label");
+    caption.layout.width = SizeSpec::fixed(Length::px(30.0f));
+    push(row, std::move(caption));
+    push(row, make_chip(view, id + ".prev", "‹", 5.0f));
+    Node holder = make_node("mingli.drill." + key + ".holder", Kind::column);
+    holder.layout.width = SizeSpec::fixed(Length::px(value_width));
+    holder.layout.height = SizeSpec::hug();
+    holder.layout.align_x = Align::center;
+    Node value_node =
+        make_text("mingli.drill." + key + ".value", value, "ypq.control");
+    single_line(value_node);
+    push(holder, std::move(value_node));
+    push(row, std::move(holder));
+    push(row, make_chip(view, id + ".next", "›", 5.0f));
+    return row;
+}
+
+Node make_drill_grid(
+    const std::string &id, int columns,
+    const std::vector<std::pair<std::string, bool>> &cells) {
+    Node grid = make_node(id, Kind::grid);
+    fill_width(grid);
+    grid.layout.height = SizeSpec::hug();
+    grid.layout.columns = static_cast<std::size_t>(columns);
+    gap_px(grid, 4.0f);
+    for (std::size_t at = 0; at < cells.size(); ++at) {
+        Node cell = make_text(id + "." + std::to_string(at), cells[at].first,
+                              "ypq.label");
+        single_line(cell);
+        if (cells[at].second) {
+            cell.style.text_color = ui::ThemeColor::accent;
+        }
+        push(grid, std::move(cell));
+    }
+    return grid;
+}
+
+void push_mingli_drill(const ViewState &view, std::vector<Node> &content) {
+    const std::string id = "mingli.drill";
+    const qimen::analysis::MingLiViewData *data =
+        view.mingli_drill_view ? &*view.mingli_drill_view : nullptr;
+    const MingLiDrill &drill = view.mingli_drill;
+    content.push_back(make_text(id + ".title", "命理下钻", "ypq.section"));
+
+    const std::string dayun_actual =
+        data != nullptr
+            ? (data->dayun.visual_yun == 0
+                   ? std::string("小运")
+                   : "第 " + std::to_string(data->dayun.visual_yun) + " 步")
+            : std::string("—");
+    const std::string dayun_text =
+        drill.dayun >= 0
+            ? (drill.dayun == 0
+                   ? std::string("小运")
+                   : "第 " + std::to_string(drill.dayun) + " 步")
+            : dayun_actual;
+    content.push_back(make_drill_stepper(view, "dayun", "大运", dayun_text));
+
+    const std::string year_text =
+        drill.year > 0
+            ? std::to_string(drill.year)
+            : (data != nullptr ? std::to_string(data->dayun.selected_year)
+                               : std::string("—"));
+    content.push_back(make_drill_stepper(view, "year", "流年", year_text));
+
+    const std::string month_text =
+        drill.month > 0 ? std::to_string(drill.month) + " 月" : "未选";
+    content.push_back(
+        make_drill_stepper(view, "month", "流月", month_text, 48.0f));
+    const std::string day_text =
+        drill.day > 0 ? std::to_string(drill.day) + " 日" : "未选";
+    content.push_back(make_drill_stepper(view, "day", "流日", day_text, 48.0f));
+
+    if (data == nullptr) {
+        content.push_back(make_text(id + ".empty", "（后端未给出命理视图）",
+                                    "ypq.label"));
+        return;
+    }
+    if (!data->qi_yun_note.empty()) {
+        Node note = make_text(id + ".qiyun", data->qi_yun_note, "ypq.label");
+        fill_width(note);
+        content.push_back(std::move(note));
+    }
+
+    content.push_back(make_text(id + ".dayun.title", "大运 · 流年",
+                                "ypq.label"));
+    std::vector<std::pair<std::string, bool>> year_cells;
+    const qimen::analysis::MingLiDayunYear *selected_year = nullptr;
+    for (const qimen::analysis::MingLiDayunYear &item : data->dayun.years) {
+        const bool selected = item.year == data->dayun.selected_year;
+        if (selected) {
+            selected_year = &item;
+        }
+        year_cells.emplace_back(std::to_string(item.year) + " " + item.gan_zhi +
+                                    " " + std::to_string(item.age) + " 岁",
+                                selected);
+    }
+    if (!year_cells.empty()) {
+        content.push_back(make_drill_grid(id + ".years", 2,
+                                          year_cells));
+    }
+    if (selected_year != nullptr && !selected_year->shen_sha.empty()) {
+        std::string shen_sha;
+        for (const auto &pair : selected_year->shen_sha) {
+            if (!shen_sha.empty()) {
+                shen_sha += " ";
+            }
+            shen_sha += pair.first + "：" + pair.second;
+        }
+        Node text = make_text(id + ".shensha",
+                              std::to_string(selected_year->year) + " 神煞 " +
+                                  shen_sha,
+                              "ypq.label");
+        fill_width(text);
+        content.push_back(std::move(text));
+    }
+
+    if (data->month) {
+        content.push_back(make_text(id + ".month.title", "流月", "ypq.label"));
+        std::vector<std::pair<std::string, bool>> month_cells;
+        for (const qimen::LiuYueItem &item : data->month->months) {
+            const std::string month =
+                (item.solar_m < 10 ? "0" : "") +
+                std::to_string(item.solar_m);
+            month_cells.emplace_back(month + " " + item.gz,
+                                     item.solar_m == data->month->selected_month &&
+                                         data->month->selected_month > 0);
+        }
+        if (!month_cells.empty()) {
+            content.push_back(make_drill_grid(id + ".months", 3,
+                                              month_cells));
+        }
+    }
+    if (data->day) {
+        content.push_back(make_text(id + ".day.title", "流日", "ypq.label"));
+        std::vector<std::pair<std::string, bool>> day_cells;
+        for (const qimen::LiuRiItem &item : data->day->days) {
+            day_cells.emplace_back(
+                std::to_string(item.d) + " " + item.gz,
+                item.d == data->day->selected_day && data->day->selected_day > 0);
+        }
+        if (!day_cells.empty()) {
+            content.push_back(make_drill_grid(id + ".days", 4, day_cells));
+        }
+    }
+    if (data->hour) {
+        content.push_back(make_text(id + ".hour.title", "流时", "ypq.label"));
+        std::vector<std::pair<std::string, bool>> hour_cells;
+        for (const qimen::LiuShiItem &item : data->hour->hours) {
+            const std::string hour =
+                (item.hour < 10 ? "0" : "") + std::to_string(item.hour);
+            hour_cells.emplace_back(hour + " " + item.gz, false);
+        }
+        if (!hour_cells.empty()) {
+            content.push_back(make_drill_grid(id + ".hours", 4,
+                                              hour_cells));
+        }
+    }
+}
+
 Node make_detail_card(const ViewState &view, const qimen::ChartData &chart) {
     const std::string id = "side.detail";
     std::vector<Node> content;
@@ -1477,6 +1656,7 @@ Node make_pan_card(const ViewState &view, const qimen::ChartData &chart) {
                 }
                 content.push_back(std::move(liunian));
             }
+            push_mingli_drill(view, content);
         }
         break;
     case qimen::PanType::Xin:
@@ -1949,17 +2129,44 @@ Node make_history_popup(const ViewState &view) {
     head.layout.height = SizeSpec::hug();
     head.layout.align_y = Align::center;
     gap_px(head, 10.0f);
+    const int total_entries =
+        view.history_total > 0 ? view.history_total
+                               : static_cast<int>(entries.size());
     Node title = make_text("history.title",
                            entries.empty() && view.history_activity !=
                                                         HistoryActivity::idle
                                ? "历史"
-                               : "历史 · " + std::to_string(entries.size()),
+                               : "历史 · " + std::to_string(total_entries),
                            "ypq.pillar.char");
     fill_width(title);
     single_line(title);
     push(head, std::move(title));
     push(head, make_chip(view, "ctl.history.close", "关闭"));
     push(card, std::move(head));
+
+    // 标题搜索：点输入框进入编辑（Enter 提交、Esc 取消），空串 = 不筛选。
+    Node search_row = make_node("history.search.row", Kind::row);
+    fill_width(search_row);
+    search_row.layout.height = SizeSpec::hug();
+    search_row.layout.align_y = Align::center;
+    gap_px(search_row, 8.0f);
+    Node search_label =
+        make_text("history.search.label", "搜索", "ypq.label");
+    search_label.layout.width = SizeSpec::fixed(Length::px(34.0f));
+    push(search_row, std::move(search_label));
+    Node search =
+        make_chip(view, "ctl.history.search",
+                  view.history_search_editing
+                      ? view.history_search_buffer + "▏"
+                      : (view.history_query.empty()
+                             ? std::string("标题（点这里输入）")
+                             : view.history_query));
+    if (view.history_search_editing) {
+        search.style.border = ui::ThemeColor::accent;
+        search.style.border_width = 1.5f;
+    }
+    push(search_row, std::move(search));
+    push(card, std::move(search_row));
 
     const std::string activity_text =
         history_activity_text(view.history_activity);
@@ -1987,7 +2194,11 @@ Node make_history_popup(const ViewState &view) {
     if (entries.empty()) {
         if (view.history_activity == HistoryActivity::idle &&
             view.history_message.empty()) {
-        Node empty = make_text("history.empty", "暂无存盘", "ypq.label");
+        Node empty = make_text("history.empty",
+                               view.history_query.empty()
+                                   ? std::string("暂无存盘")
+                                   : std::string("没有匹配的存盘"),
+                               "ypq.label");
         fill_width(empty);
         push(card, std::move(empty));
         }
@@ -2026,6 +2237,29 @@ Node make_history_popup(const ViewState &view) {
             push(list, std::move(row));
         }
         push(card, std::move(list));
+    }
+
+    // 分页：只有多于一页时出现。
+    if (total_entries > kHistoryPageSize) {
+        const int pages =
+            (total_entries + kHistoryPageSize - 1) / kHistoryPageSize;
+        Node pager = make_node("history.pager", Kind::row);
+        fill_width(pager);
+        pager.layout.height = SizeSpec::hug();
+        pager.layout.align_y = Align::center;
+        gap_px(pager, 8.0f);
+        push(pager, make_chip(view, "ctl.history.page.prev", "‹"));
+        Node page_label = make_text(
+            "history.page.label",
+            "第 " + std::to_string(view.history_page + 1) + " / " +
+                std::to_string(pages) + " 页 · 共 " +
+                std::to_string(total_entries) + " 条",
+            "ypq.label");
+        fill_width(page_label);
+        single_line(page_label);
+        push(pager, std::move(page_label));
+        push(pager, make_chip(view, "ctl.history.page.next", "›"));
+        push(card, std::move(pager));
     }
 
     push(center, std::move(card));
@@ -2176,6 +2410,31 @@ Node make_settings_popup(const ViewState &view) {
     push(backend_row, std::move(backend_value));
     push(card, std::move(backend_row));
 
+    const auto setting_line = [&card, &view](const std::string &id,
+                                              std::string label,
+                                              std::string value) {
+        Node row = make_node(id + ".row", Kind::row);
+        fill_width(row);
+        row.layout.height = SizeSpec::hug();
+        row.layout.align_y = Align::center;
+        gap_px(row, 10.0f);
+        Node caption = make_text(id + ".label", std::move(label), "ypq.label");
+        caption.layout.width = SizeSpec::fixed(Length::px(62.0f));
+        push(row, std::move(caption));
+        Node node = make_text(id + ".value", std::move(value), "ypq.value");
+        fill_width(node);
+        single_line(node);
+        push(row, std::move(node));
+        push(card, std::move(row));
+        (void)view;
+    };
+    setting_line("settings.export", "导出目录",
+                 view.export_dir_label.empty() ? "（默认）"
+                                               : view.export_dir_label);
+    setting_line("settings.token", "令牌",
+                 view.history_token_label.empty() ? "（未设置）"
+                                                  : view.history_token_label);
+
     Node footer = make_node("settings.footer", Kind::row);
     fill_width(footer);
     footer.layout.height = SizeSpec::hug();
@@ -2279,14 +2538,20 @@ xun::Scene build_scene(const ViewState &view, const qimen::ChartData &chart) {
     fill_size(body);
     pad(body, 12.0f, 2.0f, 12.0f, 8.0f);
     gap_px(body, 12.0f);
-    push(body, make_panel("panel.nav", make_nav(view),
-                          SizeSpec::fixed(Length::px(nav_width(view)))));
+    // Mini 模式按 mini_mode.hpp 的契约隐藏左栏与右栏（工具列在 center 里）。
+    const MiniModeContract contract = mini_mode_contract(view.mini);
+    if (contract.show_nav) {
+        push(body, make_panel("panel.nav", make_nav(view),
+                              SizeSpec::fixed(Length::px(nav_width(view)))));
+    }
     // 移星换斗只换显示来源：盘面与宫位详情都读旋转后的盘。
     const qimen::ChartData display = palette::rotated_chart(chart, view.rotation);
     push(body, make_panel("panel.center", make_center(view, display),
                           SizeSpec::fill()));
-    push(body, make_panel("panel.side", make_side(view, display),
-                          SizeSpec::fixed(Length::px(side_width(view)))));
+    if (contract.show_side) {
+        push(body, make_panel("panel.side", make_side(view, display),
+                              SizeSpec::fixed(Length::px(side_width(view)))));
+    }
     push(scene.root, std::move(body));
     if (view.term) {
         xun::Scene popup = build_term_scene(view);

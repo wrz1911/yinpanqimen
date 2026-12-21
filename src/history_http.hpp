@@ -17,6 +17,8 @@ public:
         const ViewSnapshot &snapshot) const override;
     std::expected<std::vector<HistoryEntry>, std::string> list()
         const override;
+    std::expected<HistoryListPage, std::string> list_page(
+        const HistoryListQuery &query) const override;
     std::expected<ViewSnapshot, std::string> load(
         std::string_view id) const override;
     std::expected<void, std::string> remove(

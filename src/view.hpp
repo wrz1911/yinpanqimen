@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include <qimen/analysis/mingli_view.h>
 #include <qimen/engine/chart_data_factory.h>
 #include <qimen/engine/shanxiang.h>
 #include <qimen/engine/xinpan.h>
@@ -40,6 +41,14 @@ struct FontSelection {
     std::string alt;
 
     bool operator==(const FontSelection &) const = default;
+};
+
+// 命理下钻选择：-1 / 0 表示自动或未选。
+struct MingLiDrill {
+    int dayun = -1; // -1 = 自动（按当前年落在大运里），0 = 小运，1..9 = 大运序号
+    int year = 0;   // 0 = 自动（当前年，落在所选大运内）
+    int month = 0;  // 0 = 未选
+    int day = 0;    // 0 = 未选
 };
 
 // 历史后台操作状态；本地同步路径始终是 idle。
@@ -115,8 +124,14 @@ struct ViewState {
 
     // 术语释义弹层（非空时显示）。
     std::optional<TermPopup> term;
-    // 历史弹层：非空时显示本地存盘列表。
+    // 历史弹层：非空时显示本地存盘列表（当前页）。
     std::optional<std::vector<HistoryEntry>> history;
+    // 历史弹层：标题搜索与分页（limit = kHistoryPageSize）。
+    bool history_search_editing = false;
+    std::string history_search_buffer;
+    std::string history_query;
+    int history_page = 0;
+    int history_total = 0;
     // 设置弹层。
     std::optional<SettingsPopup> settings;
 
@@ -138,6 +153,17 @@ struct ViewState {
 
     // 心盘布盘草稿（非空时右栏显示编辑器）。
     std::optional<XinPanDraft> xinpan;
+
+    // 命理下钻：选择值与 MingLiSource 算好的视图（scene 只读）。
+    MingLiDrill mingli_drill;
+    std::optional<qimen::analysis::MingLiViewData> mingli_drill_view;
+
+    // Mini 模式：按 mini_mode.hpp 的契约隐藏左栏与右栏。
+    bool mini = false;
+
+    // 设置弹层里展示的路径与令牌状态（宿主填）。
+    std::string export_dir_label;
+    std::string history_token_label;
 
     // 外圈模式与三个显示开关（工具列）。
     RingMode ring_mode = RingMode::tianmen;
@@ -170,6 +196,7 @@ struct ViewState {
 
     // 窗口内容宽度（逻辑像素）。窄于 1180 时进入紧凑布局。
     float viewport_width = 1440.0f;
+    float viewport_height = 900.0f;
 
     // 衬页内缩（--sheet）：Scene 根节点的内边距。
     float sheet_inset = 0.0f;
@@ -186,7 +213,10 @@ struct ViewState {
         return csd && !maximized && !tiled && !fullscreen;
     }
 
-    [[nodiscard]] bool compact() const { return viewport_width < 1180.0f; }
+    // 紧凑布局：窄于 1180 或矮于 740（Mini 的 1200×680 也走紧凑）。
+    [[nodiscard]] bool compact() const {
+        return viewport_width < 1180.0f || viewport_height < 740.0f;
+    }
 
     // 主题：默认浅色（Paper）。
     bool dark = false;

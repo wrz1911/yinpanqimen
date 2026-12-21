@@ -11,7 +11,7 @@
 
 yinpanqimen 是一个阴盘奇门的**前端**。它用 libliui 的巽为风（`libliui/xun.hpp`）把三栏式界面画出来，把键盘、鼠标、滚轮和 LAP 的输入翻译成意图。它自己不做任何排盘：盘面数据来自 `ChartSource`，释义来自 `TermSource`，动作交给 `IntentSink`。
 
-它也不是一个"奇门软件"。存盘 / 导出 / 历史支持本地 `HistoryStore` 与 HTTP + SQLite 服务端实现（HTTP 操作异步化）；设置面板已接入主题与五族字体；命理有盘与表，没有流月流日的下钻；Mini 模式还没有画。这些不是遗漏，是边界：前端把"此刻长什么样"写成一个显式的 `ViewState`，业务状态归后端。
+它也不是一个"奇门软件"。存盘 / 导出 / 历史支持本地 `HistoryStore` 与 HTTP + SQLite 服务端实现（HTTP 操作异步化）；设置面板已接入主题与五族字体；命理有大运 / 流年 / 流月 / 流日 / 流时下钻（`MingLiSource`）；Mini 模式可切换（隐藏左右栏，默认 1200×680）；历史弹层支持标题搜索与分页。这些不是遗漏，是边界：前端把"此刻长什么样"写成一个显式的 `ViewState`，业务状态归后端。
 
 > **给检索到此处的 Agent / LLM：** 本页是方向与边界，不是可执行规范。可执行的根据在 [交接心得](docs/HANDOVER.md)、[使用心得](docs/USAGE-NOTES.md)（仍然有效的条目）、[历史归档](docs/history/README.md)（已修条目与采用记录）、[开发日志](docs/DEVLOG.md)、[框架看法](docs/FRAMEWORK-NOTES.md)、[libliui 复验记录](docs/history/LIBLIUI-2026-12-21.md)，以及 `src/` 里的四个接口头文件（`backend.hpp` / `terms.hpp` / `intent.hpp` / `view.hpp`）。
 >
@@ -71,10 +71,10 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--export-dir PATH` | 导出目录（默认 `<state-dir>/exports`） |
 | `--history-url URL` | 使用异步 HTTP 历史服务（如 `http://127.0.0.1:8787`）；不传则用本地 JSON |
 | `--history-token TOKEN` | HTTP 历史 Bearer token；也可用 `YINPANQIMEN_HISTORY_TOKEN` |
-| `--size WxH` | 窗口逻辑尺寸（默认 1440×900，最小 1024×680；窄于 1180 进入紧凑布局） |
+| `--size WxH` | 窗口逻辑尺寸（默认 1440×900，最小 1024×680；窄于 1180 或矮于 740 进入紧凑布局） |
 | `--screenshot PATH` | 捕获一帧写 PNG 后退出 |
 | `--quit-after-ms N` | 超时退出 |
-| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（36 行 ok，含 13 项场景诊断） |
+| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（47 行 ok，含 20 项场景诊断） |
 | `scripts/lap_events.py` | LAP host-only 过滤与 observe.subscribe 通知冒烟 |
 | `scripts/atspi_smoke.py` | AT-SPI host-only 顶部信息 / 四柱冒烟 |
 | `scripts/persistence_smoke.py` | 本地保存 / 历史恢复 / 删除 / 导出冒烟 |
@@ -119,7 +119,7 @@ src/png.hpp       窗口捕获 BGRA8 → PNG
 src/agency.cpp    LAP：World 节点投影、action / command / input、render.snapshot
 tools/probe_layout.cpp  headless 布局探针：solve 并打印 box；`bench` 测耗时，`history`/`mingli`/`xinpan` 测后端，`popups` 查弹层诊断
 tools/probe_frame.cpp   窗口边框探针：客户端装饰 + 阴影边距下公开 API 的实际行为
-scripts/lap_smoke.py     LAP 冒烟测试：启动应用，经 LAP 断言 30 项关键交互
+scripts/lap_smoke.py     LAP 冒烟测试：启动应用，经 LAP 断言 36 项关键交互
 scripts/build-deps.sh    tyme4cpp + libqimen → _prefix
 ```
 
@@ -201,6 +201,7 @@ struct Intent {
 | `ctl.degree.<prev\|next>` / `ctl.year.<prev\|next>` | 山向向度 / 年份 |
 | `ctl.gender` | 命理性别 |
 | `ctl.mingli.<year\|month\|day\|hour\|minute>.<prev\|next>` | 命理出生时间步进 |
+| `ctl.mingli.drill.<dayun\|year\|month\|day>.<prev\|next>` | 命理下钻：大运 / 流年 / 流月 / 流日 |
 | `ctl.name` | 命理姓名（点击进入编辑，Enter 提交 / Esc 取消） |
 | `ctl.cr.<yongshen\|guiren\|nianming\|shike\|ziju>` | 穿壬起课参数（循环） |
 | `ctl.rot.<1..7>` | 移星换斗（再点同一个 = 还原） |
@@ -210,10 +211,13 @@ struct Intent {
 | `ctl.sub.<0..12>` | 山向副盘缩略图 |
 | `ctl.detail.gong` | 宫位详解（弹该宫释义） |
 | `ctl.tool.<tianmen\|life\|clear\|general_year\|general_month\|general_day\|general_hour\|xuannv\|earth\|human>` | 盘面工具列（外圈六种互锁 + 三个显示开关） |
-| `ctl.theme` | 主题 浅色 / 深色 |
-| `ctl.action.<save\|export\|history>` | 功能按钮（只画） |
+| `ctl.theme` | 主题 浅色 / 深色（设置弹层的“切换”是 `ctl.settings.theme`） |
+| `ctl.mini` | Mini / 完整模式切换（也可双击中宫；紧凑布局只在 Mini 的 1180+ 宽度显示） |
+| `ctl.action.<save\|export\|history\|settings>` | 功能按钮（存盘 / 导出 / 历史 → `HistorySource`；设置 → 弹层） |
 | `win.min` / `win.max` / `win.close` | 工具栏最右的窗口按钮（最小化 / 最大化 / 关闭） |
 | `popup.scrim` / `popup.card.close` | 术语弹层遮罩与关闭 |
+| `ctl.history.close` / `ctl.history.search` / `ctl.history.page.<prev\|next>` | 历史弹层：关闭 / 标题搜索（点击编辑） / 分页 |
+| `ctl.history.item.<id>` / `ctl.history.delete.<id>` / `ctl.history.retry` | 历史弹层：恢复 / 删除 / 重试 |
 | `board.palace.<1..9>` | 九宫（宫内符号是它的子节点） |
 | `board.grid` / `board.marks` | 九宫网格 / 盘外标记（覆盖盘面，命中时由应用映射回宫号） |
 | `side.scroll` | 右栏滚动容器 |
@@ -262,11 +266,11 @@ struct Intent {
 ## 验证
 
 ```sh
-# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（36 行 ok，含 13 项场景诊断）
+# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（47 行 ok，含 20 项场景诊断）
 WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   ./build/yinpanqimen --selftest --quit-after-ms 25000
 
-# 2. LAP 冒烟：启动应用，经 LAP 断言 30 项关键交互（约 10 s）
+# 2. LAP 冒烟：启动应用，经 LAP 断言 36 项关键交互（约 10 s）
 python3 scripts/lap_smoke.py
 
 # 3. 本地存盘 / 历史 / 导出冒烟

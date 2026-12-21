@@ -16,9 +16,9 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 |---|---|
 | 界面 | 六种盘型、顶部信息区、九宫、盘外带、工具列、右栏卡片、术语弹层、心盘布盘编辑器、移星换斗、命理与穿壬参数、主题切换、圆角窗口与外框阴影——都画完了；工具栏功能按钮统一为 ui chip；新增设置弹层 |
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零）；HTTP 历史操作异步化 |
-| 验证 | `--selftest` 36 行 ok（含 13 项场景诊断）、`scripts/lap_smoke.py` 30 项、`persistence/font/remote/async/settings/last_state/auth smoke`、`probe mingli|xinpan|history|popups`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
+| 验证 | `--selftest` 47 行 ok（含 20 项场景诊断）、`scripts/lap_smoke.py` 36 项、`persistence/font/remote/async/settings/last_state/auth smoke`、`probe mingli|xinpan|history|popups`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；存盘 / 历史有本地 `HistoryStore` 与 HTTP + SQLite 实现 |
-| 后端待办 | 认证 / 多用户 / TLS、跨设备增量与冲突合并、命理流月流日下钻、心盘/命理写回、释义补全 |
+| 后端待办 | 历史服务生产化（多用户隔离 / 离线队列 / 冲突合并 / 增量同步）、心盘 overlay 跨启动、玄女说明重写与其余释义键 |
 | libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–43 轮采用 B-703…B-734，逐轮记录在 [history/](history/README.md)；第 44 轮因能力补齐解锁的项见 §9；第 45 轮节点级缩放见 §10；第 46 轮 LAP host-only / 事件订阅见 §11；第 47 轮本地存盘 / 历史 / 导出见 §12；第 48 轮 HistorySource / 导出目录见 §13；第 49 轮运行时字体见 §14；第 50 轮 HTTP + SQLite 服务端历史见 §15；第 51 轮异步历史与设置面板见 §16；第 52 轮公共字体枚举 API 见 §17 |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径；LAP 开启后动画时钟是 World 时间 |
 
@@ -104,8 +104,8 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 2. **命理流月 / 流日下钻**。libqimen 有现成的
    `analysis::build_mingli_view(chart, dayun, year, month, …)`
    （`include/qimen/analysis/mingli_view.h`）；前端现在只有四柱、大运、流年的静态表。
-3. **Mini 模式**。界面还没画，需要前端先画，再接后端（设置面板已在第 51 轮画完并
-   接入主题与五族字体，见 §16 / §17）。
+3. **Mini 模式**。后端契约（`src/mini_mode.hpp`）与前端界面（第 58 轮，§23）都已就位；
+   待补的是真实窗口 / 双击 / 合成的端到端验证（`--selftest` 只覆盖 Scene 与按钮）。
 4. **释义补全**。哪些键后端给不出内容，前端会显示"暂无释义"；玄女说明目前抄自
    Qt 项目。
 5. **LAP**：`time.control`、AT-SPI、host-only 静态信息与事件订阅均已接入；
@@ -320,12 +320,12 @@ settings / atspi / lap_events）按用户要求未重复运行。
 
 | 项 | 现状 | 要做什么 / 验收 |
 |---|---|---|
-| 命理流月 / 流日下钻 | 后端 `MingLiSource` 已接（第 56 轮），前端还只有静态表 | 前端补下钻交互；数据接口见 `src/backend.hpp` |
-| 心盘 / 命理写回 | 会话级 `ChartSession` 已接（第 56 轮）；命理 request 随 `last.json`；心盘 overlay 尚未跨进程持久化 | 应用心盘 → 改时间/切盘型再回来已在会话内保留；跨启动心盘 overlay 待补 |
+| 命理流月 / 流日下钻 | 后端 `MingLiSource`（第 56 轮）+ 前端下钻界面（第 58 轮，§23）：大运 / 流年 / 流月 / 流日选择与列表 | 余下：流月的点选直跳（目前是 ‹ › 步进）与选中流时（视图数据里没有选中项） |
+| 心盘 / 命理写回 | 会话级 `ChartSession` 已接（第 56 轮）；命理 request 随 `last.json`；心盘 overlay 尚未跨进程持久化 | 应用心盘 → 改时间/切盘型再回来已在会话内保留；跨启动心盘 overlay 仍待补（见 §23 备注） |
 | 释义补全 | 已补中宫 `gong:5` 与 14 个长生组合别名；玄女说明仍抄自 Qt 项目 | 重写玄女说明；其余 content 键可按前端反馈继续补 |
-| 历史服务生产化 | token / TLS / 分页 / 搜索已加（第 56 轮）；仍无多用户隔离、离线队列、冲突合并、增量同步 | 生产部署前的认证/并发/同步 |
-| Mini 模式 | 后端契约 `src/mini_mode.hpp` 已定（第 56 轮）；界面未画 | 前端按契约实现 |
-| 设置面板的设置项 | 主题、五族字体、请求参数、`export_dir`、`history_url` 已随 `last.json` 恢复（第 55–56 轮）；token 不落盘；其余未定义 | 前端补设置入口；其余设置项等需求 |
+| 历史服务生产化 | token / TLS / 分页 / 搜索已加（第 56 轮）；前端弹层搜索与分页第 58 轮已画（§23）；仍无多用户隔离、离线队列、冲突合并、增量同步 | 生产部署前的认证/并发/同步 |
+| Mini 模式 | 后端契约（第 56 轮）+ 前端界面（第 58 轮，§23）；双击中宫 / 工具栏按钮切换、窗口 1200×680 与还原 | 待真实窗口端到端验证（见 §7） |
+| 设置面板的设置项 | 主题、五族字体、请求参数、`export_dir`、`history_url` 已随 `last.json` 恢复（第 55–56 轮）；第 58 轮设置弹层补了导出目录 / 令牌状态的只读展示 | 其余设置项等需求；改 `export_dir` / `history_url` 仍走命令行或 `last.json` 手改 |
 
 > 时间口径：用户决定**不做真太阳时 / 时区换算**；直接用输入的时辰（本地时间）。
 > 第 55 轮完成请求参数/偏好跨启动恢复（§20）；第 56 轮完成下列各项的后端 MVP（§21）；本表保留仍待前端/生产化的部分。
@@ -334,10 +334,10 @@ settings / atspi / lap_events）按用户要求未重复运行。
 
 | 项 | 现状 |
 |---|---|
-| Mini 模式界面 | 未画；契约见 `src/mini_mode.hpp` 与 [MINI-MODE.md](MINI-MODE.md) |
-| 命理流月/流日下钻界面 | 未画；数据接口 `MingLiSource` 已给 |
-| 历史弹层搜索 / 分页界面 | 后端已支持 `?q=` / `limit` / `offset`（客户端分页），弹层仍是全量列表、没有搜索框 |
-| 设置面板入口 | `export_dir` / `history_url` / token 走命令行与 `last.json`；设置弹层目前只显示主题、五族字体、历史后端标签 |
+| Mini 模式界面 | 已完成（第 58 轮，§23） |
+| 命理流月/流日下钻界面 | 已完成（第 58 轮，§23） |
+| 历史弹层搜索 / 分页界面 | 已完成（第 58 轮，§23） |
+| 设置面板入口 | 已完成只读展示（第 58 轮，§23） |
 | 年 / 月 / 日 / 时 / 分下拉 | 只有 ‹ › 步进器与"此刻" |
 | 寄宫第二字编辑 | 心盘编辑器只有八神 / 九星 / 八门 / 天盘干 / 地盘干五个字段 |
 | `Layout::shrink_text` | 未接；最小尺寸仍 1024×680（小窗口诊断已归零） |
@@ -389,4 +389,25 @@ settings / atspi / lap_events）按用户要求未重复运行。
   `last state ignored: invalid fields`，正常用一个干净状态起来，没有崩溃。
 - 其余文档（§19 剩余项、§20 / §21 后端记录）已由后端在第 55–56 轮更新；真太阳时 /
   时区已按用户决定移出缺口（只保留"不做"的口径记录）。
+
+## 23. 第 58 轮交接（2026-12-21，前端：命理下钻 / Mini / 历史搜索分页 / 设置入口）
+
+后端第 55–56 轮给出接口后，第 58 轮把前端 UI 补上（没改后端接口，只扩了
+`HistorySource` 一个带查询的 `list_page`）：
+
+| 项 | 做法 | 验证 |
+|---|---|---|
+| 命理下钻 | `ViewState::mingli_drill`（大运 -1 自动 / 0 小运 / 1..9、流年 / 流月 / 流日 0 = 未选）+ `mingli_drill_view`；`rebuild()` 里调 `QimenMingLiSource`；右栏命理卡片底部加「命理下钻」：4 个 ‹ › 选择行 + 流年（含神煞）/ 流月 / 流日 / 流时列表（选中项 accent 色）。换盘或换出生时间时下钻回到自动 | selftest 诊断矩阵 3 档尺寸（命理下钻）+ LAP 实测 act `ctl.mingli.drill.*` 与滚动截图 |
+| Mini 模式 | `ViewState::mini`；`build_scene` 按 `mini_mode_contract()` 隐藏左右栏；工具栏 `ctl.mini`（紧凑布局是减法，但 Mini 且宽 ≥1180 时保留“完整”出口）；双击中宫 `board.palace.5` 切换；进入时窗口缩到 1200×680、退出恢复原尺寸（截图 / 自测不动窗口） | selftest 诊断矩阵（Mini 1440×900 / 1200×680 / 1024×680）+ selftest 脚本点 `ctl.mini` 两次 + LAP 实测 World 里 nav/side 节点消失与回来、窗口像素尺寸 2244×1434 → 1884×1104 → 2244×1434 |
+| 历史搜索 / 分页 | `HistoryListQuery { query, limit, offset }` + `HistoryListPage { entries, total }` + `HistorySource::list_page()`（默认按 `list()` 过滤标题并切片；`HttpHistorySource` 走服务端 `?q=&limit=&offset=`）；弹层加搜索框（点击编辑，Enter 提交 / Esc 取消）与分页条（`kHistoryPageSize = 8`）；删除后页码越界自动收拢 | LAP 实测保存 10 条：第 1 页 8 条、第 2 页 2 条、上一页回 8 条；`persistence / remote / auth / async` smoke 重跑通过 |
+| 设置入口 | 设置弹层加「导出目录」「令牌」两行只读展示（`--export-dir` / `--history-url` 仍走命令行与 last.json） | `probe popups` 0 诊断 + 截图 |
+| 紧凑布局高度阈值 | `compact()` 从"宽 < 1180"扩为"宽 < 1180 或高 < 740"——Mini 默认 1200×680 靠高度走紧凑，否则盘面三行放不下 | 各盘型 × 1440×900 / 1100×720 / 1024×680 / `--sheet` 均 0 诊断 |
+
+测试数字：`--selftest` 47 行 ok（20 项场景诊断：选中宫 0..9 + 术语弹层 + 小窗口 2 档 +
+命理下钻 3 档 + Mini 3 档 + 历史弹层搜索分页）；`lap_smoke.py` 36 项 PASS（新增命理下钻
+流年改变、Mini 隐藏/还原左右栏）。
+
+还没做的（留给下一轮）：真实双击中宫的最小化验证、Mini 的无障碍文案、历史弹层的日期
+范围过滤、心盘 overlay 跨启动持久化（后端）、玄女说明重写（后端）、年/月/日/时/分下拉、
+寄宫第二字编辑、`shrink_text`、headless golden JSON。
 

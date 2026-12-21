@@ -111,6 +111,24 @@ std::expected<Json, std::string> parse_json(const Response &response) {
     }
 }
 
+std::string url_encode(std::string_view text) {
+    static constexpr char hex[] = "0123456789ABCDEF";
+    std::string out;
+    out.reserve(text.size());
+    for (const unsigned char c : text) {
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+            (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' ||
+            c == '~') {
+            out.push_back(static_cast<char>(c));
+        } else {
+            out.push_back('%');
+            out.push_back(hex[c >> 4]);
+            out.push_back(hex[c & 0x0f]);
+        }
+    }
+    return out;
+}
+
 std::expected<HistoryEntry, std::string> parse_entry(const Json &node) {
     if (!node.is_object() || !node.contains("id") ||
         !node["id"].is_string() || !node.contains("title") ||
@@ -192,6 +210,42 @@ std::expected<std::vector<HistoryEntry>, std::string> HttpHistorySource::list()
         }
     }
     return entries;
+}
+
+std::expected<HistoryListPage, std::string> HttpHistorySource::list_page(
+    const HistoryListQuery &query) const {
+    const int limit = query.limit > 0 ? query.limit : 500;
+    const int offset = query.offset < 0 ? 0 : query.offset;
+    std::string url = base_url_ + "/v1/history?limit=" +
+                      std::to_string(limit) + "&offset=" +
+                      std::to_string(offset);
+    if (!query.query.empty()) {
+        url += "&q=" + url_encode(query.query);
+    }
+    const auto response = request("GET", url, "", token_);
+    if (!response) {
+        return std::unexpected(response.error());
+    }
+    const auto parsed = parse_json(*response);
+    if (!parsed) {
+        return std::unexpected(parsed.error());
+    }
+    if (!parsed->contains("entries") || !(*parsed)["entries"].is_array()) {
+        return std::unexpected("server response has no entries array");
+    }
+    HistoryListPage page;
+    for (const Json &node : (*parsed)["entries"]) {
+        auto entry = parse_entry(node);
+        if (!entry) {
+            return std::unexpected(entry.error());
+        }
+        page.entries.push_back(std::move(*entry));
+    }
+    page.total = static_cast<int>(page.entries.size());
+    if (parsed->contains("total") && (*parsed)["total"].is_number_integer()) {
+        page.total = (*parsed)["total"].get<int>();
+    }
+    return page;
 }
 
 std::expected<ViewSnapshot, std::string> HttpHistorySource::load(

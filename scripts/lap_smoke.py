@@ -190,8 +190,8 @@ def main() -> int:
 
             check("command pan.switch 6", lap.command("pan.switch", pan=6))
             ok, n = lap.wait(lambda n: "ctl.name" in n
-                             and len([i for i in n if i.startswith("ctl.mingli.")]) == 15)
-            check("命理步进器齐全（15 个）与姓名按钮", ok)
+                             and len([i for i in n if i.startswith("ctl.mingli.")]) == 27)
+            check("命理步进器齐全（15 个出生 + 4 个下钻组 + 8 个下钻按钮）与姓名按钮", ok)
             year_before = n.get("ctl.mingli.year", {}).get("name")
             check("act ctl.mingli.year.next", lap.act("ctl.mingli.year.next"))
             ok, n = lap.wait(lambda n: n.get("ctl.mingli.year", {}).get("name") != year_before)
@@ -207,6 +207,25 @@ def main() -> int:
             check("注入 Return", lap.inject({"type": "key", "phase": "press", "key": "Return"}))
             ok, n = lap.wait(lambda n: n.get("ctl.name", {}).get("name") == "姓名 张三")
             check("姓名提交", ok, repr(n.get("ctl.name", {}).get("name")))
+
+            # 命理下钻：大运 / 流年选择存在且步进生效（World 节点名带当前值）。
+            drill_before = n.get("ctl.mingli.drill.year", {}).get("name")
+            check("act ctl.mingli.drill.year.next",
+                  lap.act("ctl.mingli.drill.year.next"))
+            ok, n = lap.wait(
+                lambda n: n.get("ctl.mingli.drill.year", {}).get("name") != drill_before)
+            check("命理下钻流年改变", ok,
+                  f"{drill_before} → {n.get('ctl.mingli.drill.year', {}).get('name')}")
+
+            # Mini：左右栏从 World 消失 / 回来（窗口尺寸由应用自己改）。
+            check("act ctl.mini", lap.act("ctl.mini"))
+            ok, n = lap.wait(
+                lambda n: not any(i.startswith("nav.") or i.startswith("side.")
+                                  for i in n))
+            check("Mini 隐藏左栏与右栏", ok)
+            check("act ctl.mini（还原）", lap.act("ctl.mini"))
+            ok, n = lap.wait(lambda n: any(i.startswith("nav.pan.") for i in n))
+            check("Mini 还原左右栏", ok)
 
             # 窗口状态用快照判断：LAP 截图在客户端做 PNG 编码要 3–4 秒，轮询截图
             # 看不到中间状态；快照 0.2 秒一次，够用。

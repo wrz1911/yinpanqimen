@@ -507,6 +507,39 @@ std::expected<void, std::string> HistoryStore::remove(
     return {};
 }
 
+std::expected<HistoryListPage, std::string> HistorySource::list_page(
+    const HistoryListQuery &query) const {
+    auto entries = list();
+    if (!entries) {
+        return std::unexpected(entries.error());
+    }
+    const auto lower = [](std::string_view text) {
+        std::string out;
+        out.reserve(text.size());
+        for (const unsigned char c : text) {
+            out.push_back(static_cast<char>(
+                (c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c));
+        }
+        return out;
+    };
+    const std::string needle = lower(query.query);
+    std::vector<HistoryEntry> filtered;
+    for (const HistoryEntry &entry : *entries) {
+        if (needle.empty() ||
+            lower(entry.title).find(needle) != std::string::npos) {
+            filtered.push_back(entry);
+        }
+    }
+    HistoryListPage page;
+    page.total = static_cast<int>(filtered.size());
+    const int offset = query.offset < 0 ? 0 : query.offset;
+    const int limit = query.limit > 0 ? query.limit : page.total;
+    for (int at = offset; at < page.total && at < offset + limit; ++at) {
+        page.entries.push_back(filtered[static_cast<std::size_t>(at)]);
+    }
+    return page;
+}
+
 std::filesystem::path default_state_dir() {
     if (const char *state = std::getenv("XDG_STATE_HOME");
         state != nullptr && *state != '\0') {

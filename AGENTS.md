@@ -22,7 +22,7 @@
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
 | 时间口径 | 不做真太阳时 / 时区换算；直接用输入的时辰 / 本地时间 |
-| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出、第 48 轮 HistorySource 接口与导出目录、第 49 轮运行时字体切换、第 50 轮 HTTP + SQLite 服务端历史、第 51 轮异步历史与设置面板、第 52 轮公共字体枚举 API、第 53 轮后端小修、第 54 轮缺口盘点（HANDOVER §19 交回后端）、第 55 轮跨启动恢复、第 56 轮后端 1~6 项 MVP、第 57 轮快照字段校验；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出、第 48 轮 HistorySource 接口与导出目录、第 49 轮运行时字体切换、第 50 轮 HTTP + SQLite 服务端历史、第 51 轮异步历史与设置面板、第 52 轮公共字体枚举 API、第 53 轮后端小修、第 54 轮缺口盘点（HANDOVER §19 交回后端）、第 55 轮跨启动恢复、第 56 轮后端 1~6 项 MVP、第 57 轮快照字段校验、第 58 轮前端补 UI（命理下钻 / Mini / 历史搜索分页 / 设置入口）；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -223,6 +223,24 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   下标越界；坏快照现在启动时 `last state ignored: invalid fields`。
 - 时间口径：不做真太阳时 / 时区（用户已否决，按输入时辰）。
 
+## 第 58 轮（前端补 UI：命理下钻 / Mini / 历史搜索分页 / 设置入口）
+
+- 命理下钻：`ViewState::mingli_drill` + `mingli_drill_view`；右栏命理卡片用
+  `push_mingli_drill()`（`ctl.mingli.drill.<dayun|year|month|day>.(prev|next)`）。
+  换盘 / 换出生时间重置为自动；流时视图没有选中项。
+- Mini：`ViewState::mini` + `mini_mode.hpp` 契约；`panel.nav` / `panel.side` 按
+  `mini_mode_contract` 隐藏；工具栏 `ctl.mini`（紧凑是减法，Mini 且宽 ≥1180 才留
+  "完整"）；双击中宫 `board.palace.5` 切换；进入缩到 1200×680、退出恢复（截图 /
+  自测不动窗口）。
+- 紧凑布局阈值：`compact()` = 宽 < 1180 **或 高 < 740**（Mini 的 1200×680 靠高度走
+  紧凑，否则盘面三行溢出 31 vs 54）。
+- 历史：`HistoryListQuery/HistoryListPage/list_page`（本地默认按 list() 过滤 + 切片，
+  HTTP 走 `?q=&limit=&offset=`）；弹层 `ctl.history.search`（点编辑，Enter/Esc）+
+  `ctl.history.page.prev/.next`，每页 8；页码越界自动收拢。
+- 设置弹层只读展示导出目录 / 令牌状态。
+- 验证：selftest 47 行（20 项诊断）、lap_smoke 36 项、persistence/remote/auth/async/
+  settings smoke 通过。
+
 ## 本项目踩过的坑
 
 1. ~~**`board.marks` 挡住命中**~~（已修，B-703）：盘外暗干 / 驿马 leaf 覆盖整个
@@ -261,8 +279,8 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 逐轮遇到的问题（现象 / 复现 / 定位 / 建议 / 本项目处理）见
 [`docs/USAGE-NOTES.md`](docs/USAGE-NOTES.md)。后端从
 [`docs/HANDOVER.md`](docs/HANDOVER.md) 接手。验证与复现工具：
-`./build/yinpanqimen --selftest`（36 行 ok，含 13 项场景诊断）、`python3 scripts/lap_smoke.py`
-（30 项 LAP 断言）、`python3 scripts/persistence_smoke.py`、
+`./build/yinpanqimen --selftest`（47 行 ok，含 20 项场景诊断）、`python3 scripts/lap_smoke.py`
+（36 项 LAP 断言）、`python3 scripts/persistence_smoke.py`、
 `python3 scripts/font_history_smoke.py`、`python3 scripts/remote_history_smoke.py`、
 `python3 scripts/async_history_smoke.py`、`python3 scripts/settings_smoke.py`、
 `python3 scripts/last_state_smoke.py`、`python3 scripts/auth_history_smoke.py`、

@@ -40,6 +40,7 @@
 #include "history_http.hpp"
 #include "intent.hpp"
 #include "leaves.hpp"
+#include "mini_mode.hpp"
 #include "palette.hpp"
 #include "png.hpp"
 #include "scene.hpp"
@@ -776,6 +777,7 @@ int main(int argc, char **argv) {
 
     QimenChartSource base_source;
     ChartSession source(base_source);
+    QimenMingLiSource mingli_source;
     QimenTermSource terms;
     // LAP：World 节点投影 + action / command / input + render.snapshot。
     AgencyRuntime agency;
@@ -785,6 +787,7 @@ int main(int argc, char **argv) {
     if (options.history_url.empty()) {
         history_backend =
             std::make_unique<HistoryStore>(state_dir / "history");
+        view.history_token_label = "（本地不需要）";
     } else {
         std::string token = options.history_token;
         if (token.empty()) {
@@ -794,6 +797,8 @@ int main(int argc, char **argv) {
                 token = environment;
             }
         }
+        view.history_token_label =
+            token.empty() ? "未设置（服务端可关认证）" : "已设置（不落盘）";
         history_backend = std::make_unique<HttpHistorySource>(
             options.history_url, std::move(token));
     }
@@ -801,6 +806,10 @@ int main(int argc, char **argv) {
     const bool remote_history = !options.history_url.empty();
     view.history_backend_label =
         remote_history ? options.history_url : "本地 JSON";
+    view.export_dir_label =
+        (options.export_dir.empty() ? state_dir / "exports"
+                                    : std::filesystem::path(options.export_dir))
+            .string();
     std::function<void()> request_frame_cb;
     std::optional<std::jthread> history_worker;
     std::uint64_t history_generation = 0;
@@ -880,6 +889,8 @@ int main(int argc, char **argv) {
             }
             chart = *fetched;
             fetched_key = key;
+            // 换盘 / 换命理出生时间：下钻选择回到自动。
+            view.mingli_drill = MingLiDrill{};
             std::fprintf(stderr, "chart: %s %s %s\n", chart->solar_text.c_str(),
                          chart->ju_label().c_str(),
                          qimen::pan_type_display_name(chart->pan_type).data());
@@ -894,6 +905,23 @@ int main(int argc, char **argv) {
             } else {
                 view.subcharts.clear();
             }
+        }
+        // 命理下钻视图：MingLiSource 只做纯领域计算，选择变了或有新盘都重算。
+        if (chart->pan_type == qimen::PanType::MingLi && chart->ming_li) {
+            const MingLiQuery query{
+                .dayun = view.mingli_drill.dayun,
+                .year = view.mingli_drill.year,
+                .month = view.mingli_drill.month,
+                .day = view.mingli_drill.day,
+                .current_year = view.request.now_year};
+            auto drilled = mingli_source.view(*chart, query);
+            if (drilled) {
+                view.mingli_drill_view = std::move(*drilled);
+            } else {
+                view.mingli_drill_view.reset();
+            }
+        } else {
+            view.mingli_drill_view.reset();
         }
         auto previous_channels = std::move(scene.animations);
         scene = build_scene(view, *chart);
@@ -941,6 +969,7 @@ int main(int argc, char **argv) {
              {std::pair{1100.0f, 720.0f}, std::pair{1024.0f, 680.0f}}) {
             ViewState sized = view;
             sized.viewport_width = width;
+            sized.viewport_height = height;
             xun::Scene check_scene = build_scene(sized, *chart);
             seed_scene_channels(check_scene);
             const auto solved =
@@ -950,6 +979,88 @@ int main(int argc, char **argv) {
                             "场景诊断: " +
                                 std::to_string(static_cast<int>(width)) + "x" +
                                 std::to_string(static_cast<int>(height)));
+        }
+        // 命理下钻：单独取一张命理盘（当前盘可能是时盘），把下钻选择放到流日，
+        // 三档尺寸都不应有溢出诊断。
+        {
+            qimen::ChartDataOptions drill_options = view.request;
+            drill_options.pan_type = qimen::PanType::MingLi;
+            drill_options.mingli_time = qimen::CivilTime{1990, 5, 20, 8, 30, 0};
+            drill_options.gender = "乾造";
+            drill_options.now_year = 2026;
+            const auto drill_chart = source.fetch(drill_options, -1);
+            if (!drill_chart) {
+                selftest.expect(false, "场景诊断: 命理下钻取盘");
+            } else {
+                ViewState drilled = view;
+                drilled.request = drill_options;
+                drilled.mingli_drill =
+                    MingLiDrill{.dayun = 1, .year = 2026, .month = 6, .day = 15};
+                const MingLiQuery query{.dayun = 1,
+                                        .year = 2026,
+                                        .month = 6,
+                                        .day = 15,
+                                        .current_year = 2026};
+                auto drill_view = mingli_source.view(*drill_chart, query);
+                if (drill_view) {
+                    drilled.mingli_drill_view = std::move(*drill_view);
+                }
+                for (const auto &[width, height] :
+                     {std::pair{1440.0f, 900.0f}, std::pair{1100.0f, 720.0f},
+                      std::pair{1024.0f, 680.0f}}) {
+                    drilled.viewport_width = width;
+                    drilled.viewport_height = height;
+                    xun::Scene check_scene =
+                        build_scene(drilled, *drill_chart);
+                    seed_scene_channels(check_scene);
+                    const auto solved = engine->solve(
+                        *theme, check_scene, xun::Viewport{width, height});
+                    selftest.expect(
+                        solved.has_value() && solved->diagnostics.empty(),
+                        "场景诊断: 命理下钻 " +
+                            std::to_string(static_cast<int>(width)) + "x" +
+                            std::to_string(static_cast<int>(height)));
+                }
+            }
+        }
+        // Mini：隐藏左右栏后的各尺寸。
+        for (const auto &[width, height] :
+             {std::pair{1440.0f, 900.0f}, std::pair{1200.0f, 680.0f},
+              std::pair{1024.0f, 680.0f}}) {
+            ViewState mini_view = view;
+            mini_view.mini = true;
+            mini_view.viewport_width = width;
+            mini_view.viewport_height = height;
+            xun::Scene check_scene = build_scene(mini_view, *chart);
+            seed_scene_channels(check_scene);
+            const auto solved =
+                engine->solve(*theme, check_scene, xun::Viewport{width, height});
+            if (solved && !solved->diagnostics.empty()) {
+                for (const xun::Diagnostic &diagnostic : solved->diagnostics) {
+                    std::fprintf(stderr, "    %s: %s (need %.0f, have %.0f)\n",
+                                 diagnostic.node.c_str(),
+                                 diagnostic.message.c_str(),
+                                 diagnostic.required, diagnostic.available);
+                }
+            }
+            selftest.expect(
+                solved.has_value() && solved->diagnostics.empty(),
+                "场景诊断: Mini " +
+                    std::to_string(static_cast<int>(width)) + "x" +
+                    std::to_string(static_cast<int>(height)));
+        }
+        // 历史弹层：搜索编辑态 + 多页（分页条）。
+        {
+            ViewState history_view = view;
+            history_view.history = std::vector<HistoryEntry>{
+                HistoryEntry{.id = "20261221-100000-001", .title = "2026-09-23 时盘"},
+                HistoryEntry{.id = "20261221-100001-002", .title = "2026-09-23 刻盘"}};
+            history_view.history_total = 20;
+            history_view.history_page = 1;
+            history_view.history_query = "2026";
+            history_view.history_search_editing = true;
+            history_view.history_search_buffer = "2026";
+            check_state(history_view, "历史弹层（搜索 + 分页）");
         }
     }
 
@@ -1110,16 +1221,28 @@ int main(int argc, char **argv) {
             });
         });
     };
-    const auto open_history = [&]() {
+    const auto history_list_query = [&]() {
+        return HistoryListQuery{view.history_query, kHistoryPageSize,
+                                view.history_page * kHistoryPageSize};
+    };
+    std::function<void()> open_history;
+    open_history = [&]() {
         if (!remote_history) {
-            auto entries = history_store.list();
-            if (!entries) {
-                view.history_message = entries.error();
-                show_notice("历史加载失败：" + entries.error(), true);
+            auto page = history_store.list_page(history_list_query());
+            if (page && page->entries.empty() && page->total > 0 &&
+                view.history_page > 0) {
+                // 页码越界（删完最后一页的条目）：收拢到最后一页再取一次。
+                view.history_page = (page->total - 1) / kHistoryPageSize;
+                page = history_store.list_page(history_list_query());
+            }
+            if (!page) {
+                view.history_message = page.error();
+                show_notice("历史加载失败：" + page.error(), true);
                 std::fprintf(stderr, "history list failed: %s\n",
-                             entries.error().c_str());
+                             page.error().c_str());
             } else {
-                view.history = *entries;
+                view.history = page->entries;
+                view.history_total = page->total;
                 view.history_message.clear();
                 view.history_activity = HistoryActivity::idle;
                 view.notice.reset();
@@ -1150,24 +1273,32 @@ int main(int argc, char **argv) {
         view.history = std::vector<HistoryEntry>{};
         view.notice.reset();
         start_history_job(
-            HistoryActivity::listing, [&, generation] {
-                auto entries = history_store.list();
-                post_main([&, generation,
-                           entries = std::move(entries)]() mutable {
+            HistoryActivity::listing,
+            [&, generation, query = history_list_query()] {
+                auto page = history_store.list_page(query);
+                post_main([&, generation, page = std::move(page)]() mutable {
                     if (generation != history_generation) {
                         return;
                     }
                     view.history_activity = HistoryActivity::idle;
-                    if (!entries) {
-                        view.history_message = entries.error();
-                        show_notice("历史加载失败：" + entries.error(), true);
+                    if (!page) {
+                        view.history_message = page.error();
+                        show_notice("历史加载失败：" + page.error(), true);
                         std::fprintf(stderr, "history list failed: %s\n",
-                                     entries.error().c_str());
+                                     page.error().c_str());
+                    } else if (page->entries.empty() && page->total > 0 &&
+                               view.history_page > 0) {
+                        // 页码越界（删除后）：收拢到最后一页再取。
+                        view.history_page =
+                            (page->total - 1) / kHistoryPageSize;
+                        open_history();
+                        return;
                     } else {
                         view.history_message.clear();
                         view.notice.reset();
                         if (view.history) {
-                            view.history = *entries;
+                            view.history = page->entries;
+                            view.history_total = page->total;
                         }
                     }
                     rebuild();
@@ -1178,13 +1309,19 @@ int main(int argc, char **argv) {
             });
     };
     const auto refresh_history = [&]() {
-        auto entries = history_store.list();
-        if (!entries) {
+        auto page = history_store.list_page(history_list_query());
+        if (page && page->entries.empty() && page->total > 0 &&
+            view.history_page > 0) {
+            view.history_page = (page->total - 1) / kHistoryPageSize;
+            page = history_store.list_page(history_list_query());
+        }
+        if (!page) {
             std::fprintf(stderr, "history list failed: %s\n",
-                         entries.error().c_str());
+                         page.error().c_str());
             return;
         }
-        view.history = *entries;
+        view.history = page->entries;
+        view.history_total = page->total;
         view.history_message.clear();
         rebuild();
     };
@@ -1343,6 +1480,80 @@ int main(int argc, char **argv) {
         return target.string();
     };
 
+    // Mini 模式切换：可见性立刻变，窗口尺寸由帧回调按 need 调整。
+    const auto toggle_mini = [&]() {
+        view.mini = !view.mini;
+        rebuild();
+        if (request_frame_cb) {
+            request_frame_cb();
+        }
+    };
+    // 命理下钻步进：大运（-1 自动 / 0 小运 / 1..9）、流年、流月、流日。
+    const auto step_mingli_drill = [&](const std::string &target,
+                                       int direction) {
+        MingLiDrill &drill = view.mingli_drill;
+        const qimen::analysis::MingLiViewData *data =
+            view.mingli_drill_view ? &*view.mingli_drill_view : nullptr;
+        const std::time_t now_time = std::time(nullptr);
+        std::tm local{};
+        localtime_r(&now_time, &local);
+        const int default_year = data != nullptr
+                                     ? data->dayun.selected_year
+                                     : view.request.now_year;
+        if (target.starts_with("ctl.mingli.drill.dayun")) {
+            const int current =
+                drill.dayun >= 0 ? drill.dayun
+                                 : (data != nullptr ? data->dayun.visual_yun
+                                                    : 0);
+            drill.dayun = std::clamp(current + direction, 0, 9);
+            drill.year = 0;
+        } else if (target.starts_with("ctl.mingli.drill.year")) {
+            const int current = drill.year > 0 ? drill.year : default_year;
+            int next = current + direction;
+            if (data != nullptr && !data->dayun.years.empty()) {
+                next = std::clamp(next, data->dayun.years.front().year,
+                                  data->dayun.years.back().year);
+            } else {
+                next = std::clamp(next, 1900, 2200);
+            }
+            drill.year = next;
+        } else if (target.starts_with("ctl.mingli.drill.month")) {
+            if (drill.year <= 0) {
+                drill.year = default_year;
+            }
+            const int current =
+                drill.month > 0 ? drill.month : local.tm_mon + 1;
+            drill.month = ((current - 1 + direction) % 12 + 12) % 12 + 1;
+            drill.day = 0;
+        } else if (target.starts_with("ctl.mingli.drill.day")) {
+            if (drill.year <= 0) {
+                drill.year = default_year;
+            }
+            if (drill.month <= 0) {
+                drill.month = local.tm_mon + 1;
+            }
+            static constexpr std::array<int, 12> days{
+                31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+            int limit = days[static_cast<std::size_t>(drill.month - 1)];
+            const bool leap =
+                (drill.year % 4 == 0 && drill.year % 100 != 0) ||
+                drill.year % 400 == 0;
+            if (drill.month == 2 && leap) {
+                limit = 29;
+            }
+            const int current =
+                drill.day > 0 ? drill.day : std::min(local.tm_mday, limit);
+            int next = current + direction;
+            if (next > limit) {
+                next = 1;
+            }
+            if (next < 1) {
+                next = limit;
+            }
+            drill.day = next;
+        }
+    };
+
     // 演示用 mock 控制器：只改 ViewState，不含业务。
     const IntentSink sink = [&](const Intent &intent) {
         switch (intent.kind) {
@@ -1455,9 +1666,19 @@ int main(int argc, char **argv) {
                     request_frame_cb();
                 }
             } else if (intent.target == "ctl.action.history") {
+                if (!view.history) {
+                    // 重新打开弹层：清掉上次的搜索与页码。
+                    view.history_query.clear();
+                    view.history_search_buffer.clear();
+                    view.history_search_editing = false;
+                    view.history_page = 0;
+                    view.history_total = 0;
+                }
                 open_history();
             } else if (intent.target == "ctl.action.settings") {
                 open_settings();
+            } else if (intent.target == "ctl.mini") {
+                toggle_mini();
             } else if (intent.target == "ctl.settings.close" ||
                        intent.target == "ctl.settings.scrim" ||
                        intent.target == "ctl.settings.center") {
@@ -1481,11 +1702,40 @@ int main(int argc, char **argv) {
                     rest.resize(rest.size() - 5);
                 }
                 cycle_font(rest, direction);
+            } else if (intent.target == "ctl.history.search") {
+                if (view.history_activity == HistoryActivity::idle) {
+                    view.history_search_editing = true;
+                    view.history_search_buffer = view.history_query;
+                }
+                rebuild();
+                if (request_frame_cb) {
+                    request_frame_cb();
+                }
+            } else if (intent.target == "ctl.history.page.prev" ||
+                       intent.target == "ctl.history.page.next") {
+                if (view.history_activity != HistoryActivity::idle) {
+                    break;
+                }
+                const int pages =
+                    view.history_total > 0
+                        ? (view.history_total + kHistoryPageSize - 1) /
+                              kHistoryPageSize
+                        : 1;
+                const int next =
+                    view.history_page +
+                    (intent.target.ends_with(".prev") ? -1 : 1);
+                view.history_page = std::clamp(next, 0, std::max(0, pages - 1));
+                open_history();
             } else if (intent.target == "ctl.history.close" ||
                        intent.target == "ctl.history.scrim" ||
                        intent.target == "ctl.history.center") {
                 view.history.reset();
                 view.history_message.clear();
+                view.history_search_editing = false;
+                view.history_search_buffer.clear();
+                view.history_query.clear();
+                view.history_page = 0;
+                view.history_total = 0;
                 rebuild();
             } else if (intent.target == "ctl.history.retry") {
                 if (view.history_activity == HistoryActivity::idle) {
@@ -1787,6 +2037,11 @@ int main(int argc, char **argv) {
         case Intent::Kind::cycle_param: {
             qimen::ChartDataOptions &request = view.request;
             const int direction = intent.value < 0 ? -1 : 1;
+            if (intent.target.starts_with("ctl.mingli.drill.")) {
+                step_mingli_drill(intent.target, direction);
+                rebuild();
+                break;
+            }
             if (intent.target.starts_with("ctl.degree")) {
                 request.degree = (request.degree + direction * 5 + 360) % 360;
             } else if (intent.target.starts_with("ctl.year")) {
@@ -2016,6 +2271,8 @@ int main(int argc, char **argv) {
             sink(Intent{.kind = Intent::Kind::set_ju,
                         .target = target,
                         .value = index + (target == "ctl.ju.prev" ? -1 : 1)});
+        } else if (target == "ctl.mini") {
+            sink(Intent{.kind = Intent::Kind::activate, .target = target});
         } else if (target.starts_with("ctl.action.")) {
             sink(Intent{.kind = Intent::Kind::activate, .target = target});
         } else if (target.starts_with("ctl.history.")) {
@@ -2056,6 +2313,12 @@ int main(int argc, char **argv) {
         } else if (target.starts_with("ctl.tool.")) {
             sink(Intent{.kind = Intent::Kind::toggle_display,
                         .target = target});
+        } else if (target.starts_with("ctl.mingli.drill.")) {
+            if (target.ends_with(".prev") || target.ends_with(".next")) {
+                sink(Intent{.kind = Intent::Kind::cycle_param,
+                            .target = target,
+                            .value = target.ends_with(".prev") ? -1 : 1});
+            }
         } else if (target.starts_with("ctl.mingli.")) {
             sink(Intent{.kind = Intent::Kind::step_field,
                         .target = target,
@@ -2077,6 +2340,8 @@ int main(int argc, char **argv) {
     };
 
     xun::Viewport last_viewport{1440.0f, 900.0f};
+    bool applied_mini = false;
+    std::pair<std::uint32_t, std::uint32_t> pre_mini_size{0, 0};
 
 
     // action / command 之后立即把新状态投影进 World，不等下一帧——
@@ -2337,6 +2602,25 @@ int main(int argc, char **argv) {
             animating = true;
             needs_rebuild = true;
         }
+        view.viewport_height = size->height;
+        // Mini：进入时缩到契约尺寸 1200×680，退出时恢复原尺寸（截图 / 自测不动窗口）。
+        if (view.mini != applied_mini && animate) {
+            applied_mini = view.mini;
+            if (window) {
+                if (view.mini) {
+                    pre_mini_size = {
+                        static_cast<std::uint32_t>(view.viewport_width),
+                        static_cast<std::uint32_t>(view.viewport_height)};
+                    const MiniModeContract contract = mini_mode_contract(true);
+                    (void)window->set_size(
+                        static_cast<std::uint32_t>(contract.width),
+                        static_cast<std::uint32_t>(contract.height));
+                } else if (pre_mini_size.first > 0 && pre_mini_size.second > 0) {
+                    (void)window->set_size(pre_mini_size.first,
+                                           pre_mini_size.second);
+                }
+            }
+        }
         if (needs_rebuild) {
             ++needs_rebuild_count;
             rebuild();
@@ -2504,14 +2788,16 @@ int main(int argc, char **argv) {
 
         if (window) {
             libliui::core::TextInputState input;
-            if (view.name_editing) {
-                if (const xun::SolvedNode *name =
-                        xun::find_node(plan->root, "ctl.name")) {
+            if (view.name_editing || view.history_search_editing) {
+                const xun::SolvedNode *anchor = xun::find_node(
+                    plan->root, view.name_editing ? "ctl.name"
+                                                  : "ctl.history.search");
+                if (anchor != nullptr) {
                     input.enabled = true;
-                    input.x = static_cast<std::int32_t>(name->box.x);
-                    input.y = static_cast<std::int32_t>(name->box.y);
-                    input.w = static_cast<std::int32_t>(name->box.width);
-                    input.h = static_cast<std::int32_t>(name->box.height);
+                    input.x = static_cast<std::int32_t>(anchor->box.x);
+                    input.y = static_cast<std::int32_t>(anchor->box.y);
+                    input.w = static_cast<std::int32_t>(anchor->box.width);
+                    input.h = static_cast<std::int32_t>(anchor->box.height);
                 }
             }
             (void)window->set_text_input(input);
@@ -2698,9 +2984,24 @@ int main(int argc, char **argv) {
                 break;
             }
             case 58:
-                selftest.expect(!view.name_editing &&
-                                    view.request.name == std::optional<std::string>("张三"),
-                                "输入姓名 + Enter → 提交");
+                selftest.expect(
+                    !view.name_editing &&
+                        view.request.name == std::optional<std::string>("张三"),
+                    "输入姓名 + Enter → 提交");
+                selftest.expect(
+                    xun::find_node(plan->root,
+                                   "ctl.mingli.drill.dayun.next") != nullptr,
+                    "命理盘右栏有下钻选择节点");
+                break;
+            case 61:
+                click("ctl.mini");
+                break;
+            case 64:
+                selftest.expect(view.mini, "点 Mini → mini 模式");
+                click("ctl.mini");
+                break;
+            case 67:
+                selftest.expect(!view.mini, "再点 Mini → 回到完整模式");
                 break;
             case 70: {
                 std::size_t mingli_index = 0;
@@ -2714,6 +3015,7 @@ int main(int argc, char **argv) {
                     view.nav_anim[mingli_index].select.value() > 0.9,
                     "左栏选中过渡收敛（命理）");
             }
+                selftest.expect(!view.mini, "Mini 切换后停在完整模式");
                 selftest.expect(view.board_fade >= 0.99f, "盘面淡入收敛");
                 selftest.expect(selftest.failures.empty(),
                                 "全部通过");
@@ -2807,6 +3109,12 @@ int main(int argc, char **argv) {
             }
             break;
         case PointerEventType::press: {
+            // Mini：双击中宫切换（MiniModeContract::double_click_center_toggles）。
+            if (event.double_click && event.button == PointerButton::left &&
+                target == "board.palace.5") {
+                toggle_mini();
+                break;
+            }
             // 工具栏空白处（没有独立标题栏）：左键拖动、双击最大化、右键窗口菜单。
             if (view.csd && target.empty()) {
                 const xun::SolvedNode *titlebar =
@@ -2900,6 +3208,22 @@ int main(int argc, char **argv) {
             }
             return;
         }
+        if (view.history_search_editing) {
+            if (event.keysym == 0xff0d || event.keysym == 0xff8d) { // Enter
+                view.history_search_editing = false;
+                view.history_query = view.history_search_buffer;
+                view.history_page = 0;
+                open_history();
+            } else if (event.keysym == 0xff1b) { // Escape
+                view.history_search_editing = false;
+                view.history_search_buffer = view.history_query;
+                rebuild();
+            }
+            if (window) {
+                (void)window->request_frame();
+            }
+            return;
+        }
         if (event.text.size() != 1) {
             return;
         }
@@ -2944,21 +3268,22 @@ int main(int argc, char **argv) {
         }
     };
     callbacks.text_input = [&](const libliui::core::TextInputEvent &event) {
-        if (!view.name_editing) {
+        if (!view.name_editing && !view.history_search_editing) {
             return;
         }
+        std::string &buffer = view.name_editing ? view.name_buffer
+                                                : view.history_search_buffer;
         for (std::uint32_t at = 0; at < event.delete_before; ++at) {
-            if (view.name_buffer.empty()) {
+            if (buffer.empty()) {
                 break;
             }
-            view.name_buffer.pop_back();
-            while (!view.name_buffer.empty() &&
-                   (static_cast<unsigned char>(view.name_buffer.back()) &
-                    0xC0) == 0x80) {
-                view.name_buffer.pop_back();
+            buffer.pop_back();
+            while (!buffer.empty() &&
+                   (static_cast<unsigned char>(buffer.back()) & 0xC0) == 0x80) {
+                buffer.pop_back();
             }
         }
-        view.name_buffer += event.commit;
+        buffer += event.commit;
         rebuild();
         if (window) {
             (void)window->request_frame();

@@ -45,10 +45,28 @@ struct ViewSnapshot {
     std::string saved_at;
 };
 
+// 历史列表查询：标题搜索 + 分页；limit = 0 表示一页拿全。
+struct HistoryListQuery {
+    std::string query;
+    int limit = 0;
+    int offset = 0;
+};
+
+struct HistoryListPage {
+    std::vector<HistoryEntry> entries;
+    int total = 0;
+};
+
+// 历史弹层每页条数（前端与存储实现共用）。
+inline constexpr int kHistoryPageSize = 8;
+
 // 历史存储接口：本地文件、服务端或测试实现都可以替换。
 class HistorySource {
 public:
     virtual ~HistorySource() = default;
+    // 带搜索 / 分页的列表；默认按 list() 过滤标题并切片（本地 JSON 直接用）。
+    virtual std::expected<HistoryListPage, std::string> list_page(
+        const HistoryListQuery &query) const;
     virtual std::expected<HistoryEntry, std::string> save(
         const ViewSnapshot &snapshot) const = 0;
     virtual std::expected<std::vector<HistoryEntry>, std::string> list()
