@@ -31,7 +31,8 @@ struct Intent {
         toggle_display, // 工具列开关；target = "ctl.tool.<name>"
         set_rotation,   // 移星换斗；value = 1..7（再点同一个 = 还原）
         cycle_cr,       // 穿壬起课参数；target = "ctl.cr.<name>"
-        edit_name       // 命理姓名；target = "open" / "commit" / "cancel"
+        edit_name,      // 命理姓名；target = "open" / "commit" / "cancel"
+        window_control  // 标题栏按钮；target = "win.min" / "win.max" / "win.close"
     };
 
     Kind kind = Kind::activate;

@@ -64,6 +64,7 @@ struct Options {
     std::string term;
     std::string agency;
     bool sheet = false;
+    bool csd = true;
     RingMode ring_mode = RingMode::tianmen;
     unsigned quit_after_ms = 0;
     qimen::PanType pan = qimen::PanType::Shi;
@@ -164,6 +165,8 @@ bool parse_options(int argc, char **argv, Options &options) {
             options.term = value;
         } else if (argument == "--sheet") {
             options.sheet = true;
+        } else if (argument == "--ssd") {
+            options.csd = false;
         } else if (argument == "--agency") {
             const char *value = next();
             if (value == nullptr) {
@@ -200,6 +203,7 @@ bool parse_options(int argc, char **argv, Options &options) {
                          "          [--select 0..9] [--theme light|dark]\n"
                          "          [--size WxH] [--screenshot PATH]\n"
                          "          [--term \"xing:任\"] [--agency SOCKET] [--sheet]\n"
+                         "          [--ssd]\n"
                          "          [--quit-after-ms N]\n"
                          "          [--selftest]\n",
                          argv[0]);
@@ -399,6 +403,7 @@ int main(int argc, char **argv) {
     view.dark = options.dark;
     view.ring_mode = options.ring_mode;
     view.sheet_inset = options.sheet ? 14.0f : 0.0f;
+    view.csd = options.csd;
 
     QimenChartSource source;
     QimenTermSource terms;
@@ -498,6 +503,8 @@ int main(int argc, char **argv) {
     // 演示用 mock 控制器：只改 ViewState，不含业务。
     const IntentSink sink = [&](const Intent &intent) {
         switch (intent.kind) {
+        case Intent::Kind::window_control:
+            break; // 标题栏按钮由 window_control 回调直接处理
         case Intent::Kind::switch_pan:
             view.request.pan_type = qimen::pan_type_from_value(intent.value);
             view.selected_palace = 0;
@@ -985,6 +992,7 @@ int main(int argc, char **argv) {
     unsigned frame_count = 0;
     bool reported = false;
     std::optional<Window> window;
+    std::function<void(const std::string &, float, float)> window_control;
 
     if (!options.term.empty()) {
         sink(Intent{.kind = Intent::Kind::show_term, .target = options.term});
@@ -1063,6 +1071,15 @@ int main(int argc, char **argv) {
 
         last_viewport = xun::Viewport{size->width, size->height};
         const libliui::core::Rect sheet{0.0f, 0.0f, size->width, size->height};
+        // 客户端装饰：浮动窗口画外框阴影与圆角；最大化 / 全屏时直角无阴影。
+        const bool floating = view.floating();
+        const float corner = floating ? 14.0f : 0.0f;
+        if (floating) {
+            (void)libliui_core_canvas_draw_shadow(
+                canvas.native_handle(),
+                libliui_rect{0.0f, 0.0f, size->width, size->height},
+                libliui_color{0.0f, 0.0f, 0.0f, 0.5f}, corner, 18.0f);
+        }
         if (const auto background = theme->color(ui::ThemeColor::bg)) {
             if (sheet_inset > 0.0f) {
                 // 衬页外的底色略深，衬页本身用窗口底色。
@@ -1081,7 +1098,8 @@ int main(int argc, char **argv) {
                     shadow, 14.0f, 16.0f);
                 (void)canvas.fill_rect(inner, *background, 14.0f);
             } else {
-                (void)canvas.fill_rect(sheet, *background, 0.0f);
+                // 浮动窗口的底色也要圆角（裁剪在之后才生效）。
+                (void)canvas.fill_rect(sheet, *background, corner);
             }
         }
         auto solved = engine->solve(*theme, scene, last_viewport);
@@ -1103,20 +1121,21 @@ int main(int argc, char **argv) {
                     diagnostic.required, diagnostic.available);
             }
         }
-        // 衬页：内缩由 Scene 根节点的内边距完成，这里只做圆角裁剪
+        // 衬页 / 窗口圆角：内缩由 Scene 根节点的内边距完成，这里只做圆角裁剪
         // （不用画布 translate——不同绘制路径对变换的处理不一致）。
         std::optional<libliui::core::Path> clip_path;
         bool clipped = false;
-        if (sheet_inset > 0.0f) {
+        if (corner > 0.0f || sheet_inset > 0.0f) {
             if (auto created = libliui::core::Path::create()) {
                 clip_path = std::move(*created);
             }
+            const float radius = corner > 0.0f ? corner : 14.0f;
             if (clip_path &&
                 clip_path->rounded_rect(
                     libliui::core::Rect{sheet_inset, sheet_inset,
                                         size->width - 2.0f * sheet_inset,
                                         size->height - 2.0f * sheet_inset},
-                    14.0f)) {
+                    radius)) {
                 clipped = static_cast<bool>(
                     libliui::core::push_clip_path(canvas, *clip_path));
             }
@@ -1419,6 +1438,28 @@ int main(int argc, char **argv) {
             }
             break;
         case PointerEventType::press: {
+            // 标题栏空白处：左键拖动、双击最大化、右键窗口菜单。
+            if (view.csd && target.empty()) {
+                const xun::SolvedNode *titlebar =
+                    xun::find_node(plan->root, "titlebar");
+                if (titlebar != nullptr && event.y >= titlebar->box.y &&
+                    event.y < titlebar->box.y + titlebar->box.height &&
+                    event.x >= titlebar->box.x &&
+                    event.x < titlebar->box.x + titlebar->box.width) {
+                    if (window_control) {
+                        window_control(event.button == PointerButton::right
+                                           ? "win.menu"
+                                           : (event.double_click ? "win.max"
+                                                                : "win.move"),
+                                       event.x, event.y);
+                    }
+                    break;
+                }
+            }
+            if (target.starts_with("win.") && window_control) {
+                window_control(target, event.x, event.y);
+                break;
+            }
             if (event.button == PointerButton::right) {
                 // 玄女十六诀：右键看说明。
                 if (target == "ctl.tool.xuannv") {
@@ -1504,6 +1545,19 @@ int main(int argc, char **argv) {
     };
 
     // 姓名编辑：提交 / 删除；IME 候选窗锚在输入框上。
+    callbacks.state = [&](const libliui::core::WindowState &state) {
+        const bool changed =
+            view.maximized != state.maximized ||
+            view.tiled != state.tiled || view.fullscreen != state.fullscreen ||
+            view.activated != state.activated;
+        view.maximized = state.maximized;
+        view.tiled = state.tiled;
+        view.fullscreen = state.fullscreen;
+        view.activated = state.activated;
+        if (changed) {
+            rebuild();
+        }
+    };
     callbacks.text_input = [&](const libliui::core::TextInputEvent &event) {
         if (!view.name_editing) {
             return;
@@ -1539,6 +1593,27 @@ int main(int argc, char **argv) {
     window = std::move(*created);
     // 盘面符号字号固定，窗口太矮时宫内文字会溢出；给一个下限。
     (void)window->set_min_size(1024, 680);
+    window_control = [&](const std::string &action, float x, float y) {
+        if (action == "win.min") {
+            (void)window->minimize();
+        } else if (action == "win.max") {
+            (void)window->toggle_maximize();
+        } else if (action == "win.close") {
+            (void)application->stop();
+        } else if (action == "win.move") {
+            (void)window->move();
+        } else if (action == "win.menu") {
+            (void)window->show_menu(static_cast<std::int32_t>(x),
+                                    static_cast<std::int32_t>(y));
+        }
+        (void)window->request_frame();
+    };
+    if (options.csd) {
+        (void)window->set_decoration_mode(
+            libliui::core::DecorationMode::client_side);
+        (void)window->set_shadow(28, 8);
+        (void)window->set_transparent(true);
+    }
     if (!options.agency.empty()) {
         AgencyHooks hooks;
         hooks.intent = [&](const Intent &intent) {
@@ -1547,6 +1622,10 @@ int main(int argc, char **argv) {
             (void)window->request_frame();
         };
         hooks.invoke = [&](const std::string &target) {
+            if (target.starts_with("win.") && window_control) {
+                window_control(target, 0.0f, 0.0f);
+                return;
+            }
             dispatch_target(target);
             refresh_world();
             (void)window->request_frame();

@@ -209,6 +209,10 @@ inline std::string interactive_id(std::string_view id) {
         const std::size_t end = id.find('.', kActionPrefix);
         return std::string(id.substr(0, end));
     }
+    if (prefix(id, "win.")) {
+        const std::size_t end = id.find('.', 4);
+        return std::string(id.substr(0, end));
+    }
     if (prefix(id, "ctl.")) {
         // 先去掉 .label / .value / .holder 叶子段；其余原样保留
         // （4 段的 "ctl.field.year.prev" 不能截成 3 段）。

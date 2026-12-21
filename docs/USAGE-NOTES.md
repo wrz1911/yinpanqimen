@@ -615,6 +615,40 @@ alpha 安全的——
 应用侧照 lyren 的四步走：边距 → 原点偏移 → `shadow(cutout)` + 圆角 `rect` →
 自绘标题栏。帧捕获读的是 swapchain 图像，alpha 也会跟着保留。
 
+### L-08 已补（2026-12-21，本轮按 lyren 的做法实现）
+
+libliui 侧（未提交，留给作者复核）：
+
+| 新增公开接口 | 实现 | 位置 |
+|---|---|---|
+| `libliui_core_window_move` | `native->move()`（xdg_toplevel.move，用最近一次输入 serial） | `src/core/window.cpp` |
+| `libliui_core_window_show_menu(window, x, y)` | `native->show_menu(x + margin, y + margin)`（入参是内容坐标） | 同上 |
+| `libliui_core_window_set_transparent(window, bool)` | 帧清屏从 `{0,0,0,1}` 改成 `{0,0,0,0}`（默认仍不透明） | `src/core/window.cpp:854` 附近 |
+| C++ 封装 `move()` / `show_menu()` / `set_transparent()` | | `include/libliui/core/window.hpp` |
+
+`minimize()` / `toggle_maximize()` 公开 API 里**本来就有**（`window.h:380-381`），
+只是之前没用到。ABI 快照 `tests/core/expected_core_abi.txt` 已加 3 个符号；
+libliui 重建后导出符号可见。验证：帧探针里边距区像素 alpha 随阴影衰减
+（`-6px` 处 34、`-14px` 处 8、`-27px` 处 1），角像素 alpha 0。
+
+应用侧（默认 CSD，`--ssd` 退回服务端装饰）：
+
+- 窗口：`set_decoration_mode(client_side)` + `set_shadow(28, 8)` +
+  `set_transparent(true)`；`state` 回调同步 maximized / tiled / fullscreen /
+  activated。
+- 帧：浮动时先 `draw_shadow(内容盒, α0.5, 圆角 14, 模糊 18)`，再用**圆角**填充
+  底色，路径裁剪后画 Plan；最大化 / 全屏时直角无阴影。
+- 标题栏：左标题，右三个按钮 `win.min` / `win.max` / `win.close`（关闭键 hover
+  用 danger）；空白处左键拖动 `move()`、双击 `toggle_maximize()`、右键
+  `show_menu()`。功能按钮（主题 / 存盘 / 导出 / 历史）挪到左侧控件之后。
+- LAP 验证：`act win.max` → 捕获从 2244×1434 变成 2561×1371（边距消失）、图标
+  □→❐；再 `act` 还原；`act win.close` → 进程退出。最小化与拖动未自动验证。
+
+### P-49 底色填充也要用圆角（已验证）
+
+- 路径裁剪在底色填充**之后**才生效，所以底色必须自己带圆角
+  （`fill_rect(rect, color, corner)`），否则四角是方的。
+
 ### P-48 近似方案：窗口内"衬页"（已实现，`--sheet`）
 
 - 在窗口内容里画一张内缩的圆角衬页（内缩 14px、圆角 14、投影），四周是略深的

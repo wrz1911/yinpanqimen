@@ -68,14 +68,18 @@ int main(int argc, char **argv) {
                 libliui_rect{0.0f, 0.0f, 2000.0f, 2000.0f},
                 libliui_color{0.0f, 0.0f, 0.0f, 0.5f}, 0.0f);
         }
-        const float m = 24.0f;
-        const libliui_rect rect{m, m, size->width - 2 * m, size->height - 2 * m};
+        // 内容盒 (0,0,w,h)；阴影应出现在负坐标的边距区里。
+        const libliui_rect rect{0.0f, 0.0f, size->width, size->height};
         (void)libliui_core_canvas_draw_shadow(
             canvas.native_handle(), rect,
-            libliui_color{0.0f, 0.0f, 0.0f, 0.6f}, 16.0f, 14.0f);
+            libliui_color{0.0f, 0.0f, 0.0f, 0.6f}, 14.0f, 22.0f);
         (void)libliui_core_canvas_fill_rect(
             canvas.native_handle(), rect,
-            libliui_color{0.98f, 0.98f, 0.99f, 1.0f}, 16.0f);
+            libliui_color{0.98f, 0.98f, 0.99f, 1.0f}, 14.0f);
+        // 左上角外侧 6px 处的像素：看阴影有没有画到边距里。
+        (void)libliui_core_canvas_fill_rect(
+            canvas.native_handle(), libliui_rect{-6.0f, -6.0f, 4.0f, 4.0f},
+            libliui_color{1.0f, 0.0f, 0.0f, 1.0f}, 0.0f);
     };
     callbacks.pointer = [](const libliui::core::PointerEvent &event) {
         std::fprintf(stderr, "pointer type=%u at (%.0f, %.0f)\n",
@@ -97,9 +101,10 @@ int main(int argc, char **argv) {
     if (csd) {
         const auto mode = window->set_decoration_mode(
             libliui::core::DecorationMode::client_side);
-        const auto shadow = window->set_shadow(24, 8);
-        std::fprintf(stderr, "csd=%d shadow=%d\n", mode ? 1 : 0,
-                     shadow ? 1 : 0);
+        const auto shadow = window->set_shadow(28, 8);
+        const auto transparent = window->set_transparent(true);
+        std::fprintf(stderr, "csd=%d shadow=%d transparent=%d\n", mode ? 1 : 0,
+                     shadow ? 1 : 0, transparent ? 1 : 0);
     }
     (void)window->request_frame();
     if (shot == "none") {

@@ -99,6 +99,18 @@ struct ViewState {
     // 衬页内缩（--sheet）：Scene 根节点的内边距。
     float sheet_inset = 0.0f;
 
+    // 客户端装饰（自绘标题栏）与其窗口状态。
+    bool csd = false;
+    bool maximized = false;
+    bool tiled = false;
+    bool fullscreen = false;
+    bool activated = true;
+
+    // 浮动窗口：客户端装饰且未最大化 / 平铺 / 全屏——才有圆角与阴影。
+    [[nodiscard]] bool floating() const {
+        return csd && !maximized && !tiled && !fullscreen;
+    }
+
     [[nodiscard]] bool compact() const { return viewport_width < 1180.0f; }
 
     // 主题：默认浅色（Paper）。
