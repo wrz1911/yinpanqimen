@@ -39,7 +39,7 @@
 2. **字体族不可选**（已验证，**B-722/B-725 部分修**）。应用级 `--font-*`、Engine 同名 descriptor 和
    `Style::font_family`（default/alternate）已经可用；仍没有任意家族名或每
    glyph face，两个角色之外不能混用。
-3. **巽为风与 `libliui::ui` 控件两套画法不互通**（已验证，**B-721/B-728 部分修**：leaf 可调 `ui::*`，`Kind::ui` 节点可进入 Scene 的布局/命中/World；尺寸需显式，仍不能自动使用 ui 测量）。`draw_plan` 只调
+3. **巽为风与 `libliui::ui` 控件两套画法不互通**（已验证，**B-721/B-728 部分修**：leaf 可调 `ui::*`，`Kind::ui` 节点可进入 Scene 的布局/命中/World；button 已可自动测量，其他控件仍显式）。`draw_plan` 只调
    Canvas 原语，不调 `ui::*`；反过来 ui 控件也进不了巽为风的节点模型。结果是
    指示条、色块、圆环这类小东西我在 leaf 里又实现了一遍。
 4. **文档与实现有漂移**（已验证，**本轮未复核**）：`xun.hpp` 文件头注释曾写着"没有 image 节点、
@@ -177,7 +177,7 @@
 | ~~libliui：`scripts/lap` 的截图编码~~ | B-712 优化透明窗口边带反预乘；自动化里仍优先 `observe.snapshot`，截图只留一张 |
 | ~~libliui：CSD 的移动 / 窗口菜单入口~~ | 已补 `move()` / `show_menu()`；`minimize()` / `toggle_maximize()` 本来就有。缩放（resize）仍只有边距自带的 resize_border |
 | 巽为风：aspect-ratio（B-710 已修，未采用） | 九宫正方形、缩略图 |
-| 巽为风：leaf 与 `ui::*` 控件互通（B-721/B-728 部分修） | leaf 内可调 `ui::*`；`Kind::ui` 已进入 Scene/World；尺寸显式，UI 自动测量未接 |
+| 巽为风：leaf 与 `ui::*` 控件互通（B-721/B-728 部分修） | leaf 内可调 `ui::*`；`Kind::ui` 已进入 Scene/World；button 自动测量已接，其他控件仍显式 |
 | 巽为风：过渡 / 动画原语（B-715 公开曲线/弹簧；B-719 支持 ColorMix；自动节点动画仍未修） | hover、选中、切换 |
 | ~~LAP 接入~~ | 已做：稳定 id → World 节点（约 67 个）、`invoke` action、8 个 command、`input.inject`、`render.snapshot`；`time.control` / AT-SPI 未接 |
 | headless 布局回归 | golden JSON（固定 Scene + viewport → box/诊断），不开窗口就能回归 |

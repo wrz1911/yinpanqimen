@@ -979,7 +979,7 @@ Node make_toolbar(const ViewState &view, const qimen::ChartData &chart) {
     Node history = make_node("ctl.action.history", Kind::ui);
     history.ui = "button";
     history.text = "历史";
-    history.layout.width = SizeSpec::fixed(Length::px(48.0f));
+    history.layout.width = SizeSpec::hug();
     history.layout.height = SizeSpec::fixed(Length::px(28.0f));
     push(row, std::move(history));
 
