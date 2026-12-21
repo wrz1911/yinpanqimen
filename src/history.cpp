@@ -183,6 +183,8 @@ Json snapshot_json(const ViewSnapshot &snapshot) {
         {"font_numeric", snapshot.font_numeric},
         {"font_lyrics", snapshot.font_lyrics},
         {"font_alt", snapshot.font_alt},
+        {"export_dir", snapshot.export_dir},
+        {"history_url", snapshot.history_url},
     };
     return root;
 }
@@ -225,6 +227,23 @@ bool snapshot_from_json(const Json &root, ViewSnapshot &out) {
         !read_optional_font("font_numeric", out.font_numeric) ||
         !read_optional_font("font_lyrics", out.font_lyrics) ||
         !read_optional_font("font_alt", out.font_alt)) {
+        return false;
+    }
+    const auto read_optional_setting = [&](std::string_view key,
+                                           std::string &out_value) {
+        const auto found = root.find(std::string(key));
+        if (found == root.end() || found->is_null()) {
+            out_value.clear();
+            return true;
+        }
+        if (!found->is_string()) {
+            return false;
+        }
+        out_value = found->get<std::string>();
+        return true;
+    };
+    if (!read_optional_setting("export_dir", out.export_dir) ||
+        !read_optional_setting("history_url", out.history_url)) {
         return false;
     }
     const auto request = root.find("request");

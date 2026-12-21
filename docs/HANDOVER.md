@@ -16,7 +16,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 |---|---|
 | 界面 | 六种盘型、顶部信息区、九宫、盘外带、工具列、右栏卡片、术语弹层、心盘布盘编辑器、移星换斗、命理与穿壬参数、主题切换、圆角窗口与外框阴影——都画完了；工具栏功能按钮统一为 ui chip；新增设置弹层 |
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零）；HTTP 历史操作异步化 |
-| 验证 | `--selftest` 36 行 ok（含 13 项场景诊断）、`scripts/lap_smoke.py` 30 项、`persistence/font/remote/async/settings/last_state smoke`、`probe history|popups`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
+| 验证 | `--selftest` 36 行 ok（含 13 项场景诊断）、`scripts/lap_smoke.py` 30 项、`persistence/font/remote/async/settings/last_state/auth smoke`、`probe mingli|xinpan|history|popups`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；存盘 / 历史有本地 `HistoryStore` 与 HTTP + SQLite 实现 |
 | 后端待办 | 认证 / 多用户 / TLS、跨设备增量与冲突合并、命理流月流日下钻、心盘/命理写回、释义补全 |
 | libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–43 轮采用 B-703…B-734，逐轮记录在 [history/](history/README.md)；第 44 轮因能力补齐解锁的项见 §9；第 45 轮节点级缩放见 §10；第 46 轮 LAP host-only / 事件订阅见 §11；第 47 轮本地存盘 / 历史 / 导出见 §12；第 48 轮 HistorySource / 导出目录见 §13；第 49 轮运行时字体见 §14；第 50 轮 HTTP + SQLite 服务端历史见 §15；第 51 轮异步历史与设置面板见 §16；第 52 轮公共字体枚举 API 见 §17 |
@@ -173,7 +173,7 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 |---|---|
 | [README.md](../README.md) | 界面结构、构建、接口、稳定节点 id、LAP、验证 |
 | [USAGE-NOTES.md](USAGE-NOTES.md) | 仍然有效的问题与结论（按轮次；已修条目在 history/） |
-| [history/README.md](history/README.md) | 已修条目、libliui B-703…B-737 采用记录（30 篇 + 总表 + 逐轮追加）、第 21–43 轮记录 |
+| [history/README.md](history/README.md) | 已修条目、libliui B-703…B-737 采用记录（31 篇 + 总表 + 逐轮追加）、第 21–43 轮记录 |
 | [DEVLOG.md](DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [FRAMEWORK-NOTES.md](FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
 | [AGENTS.md](../AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |
@@ -320,21 +320,22 @@ settings / atspi / lap_events）按用户要求未重复运行。
 
 | 项 | 现状 | 要做什么 / 验收 |
 |---|---|---|
-| 命理流月 / 流日下钻 | 前端只有四柱、大运、流年静态表 | 接 `analysis::build_mingli_view(chart, dayun, year, month, …)`（`libqimen/include/qimen/analysis/mingli_view.h`），给出数据接口；前端再补下钻交互 |
-| 心盘 / 命理写回 | 心盘"应用 / 推算全盘"只改内存里的 `chart`（`qimen::apply_xinpan_cell` / `apply_xinpan_fill`），`request_key` 一变就由 `ChartSource::fetch` 重取、改动丢失；命理编辑只改 `view.request`（不跨启动） | 后端保存已应用的心盘 / 命理状态并让 `fetch` 带回来（或写回 API + 持久化）。验收：应用心盘 → 改一次时间或切盘型再回来，心盘仍在 |
-| 释义补全 | 缺的 content 键显示"暂无释义"；玄女说明抄自 Qt 项目 | 补 content 表键与说明文本 |
-| 历史服务生产化 | 本地 `HistoryStore` + HTTP + SQLite 参考服务（`scripts/history_server.py`） | 认证、多用户、TLS、跨设备增量 / 冲突合并、离线队列、分页 / 搜索；本地目录的并发与损坏容忍度 |
-| Mini 模式 | 界面与后端接口都没定 | 后端先定数据 / 交互，前端再画（见 B 组） |
-| 设置面板的设置项 | 主题、五族字体与请求参数已随 `last.json` 跨启动恢复（第 55 轮）；其余设置项未定义 | 其余设置项等需求 |
+| 命理流月 / 流日下钻 | 后端 `MingLiSource` 已接（第 56 轮），前端还只有静态表 | 前端补下钻交互；数据接口见 `src/backend.hpp` |
+| 心盘 / 命理写回 | 会话级 `ChartSession` 已接（第 56 轮）；命理 request 随 `last.json`；心盘 overlay 尚未跨进程持久化 | 应用心盘 → 改时间/切盘型再回来已在会话内保留；跨启动心盘 overlay 待补 |
+| 释义补全 | 已补中宫 `gong:5` 与 14 个长生组合别名；玄女说明仍抄自 Qt 项目 | 重写玄女说明；其余 content 键可按前端反馈继续补 |
+| 历史服务生产化 | token / TLS / 分页 / 搜索已加（第 56 轮）；仍无多用户隔离、离线队列、冲突合并、增量同步 | 生产部署前的认证/并发/同步 |
+| Mini 模式 | 后端契约 `src/mini_mode.hpp` 已定（第 56 轮）；界面未画 | 前端按契约实现 |
+| 设置面板的设置项 | 主题、五族字体、请求参数、`export_dir`、`history_url` 已随 `last.json` 恢复（第 55–56 轮）；token 不落盘；其余未定义 | 前端补设置入口；其余设置项等需求 |
 
 > 时间口径：用户决定**不做真太阳时 / 时区换算**；直接用输入的时辰（本地时间）。
-> 第 55 轮已完成“请求参数 / 偏好跨启动恢复”，见 §20；本表余 6 项。
+> 第 55 轮完成请求参数/偏好跨启动恢复（§20）；第 56 轮完成下列各项的后端 MVP（§21）；本表保留仍待前端/生产化的部分。
 
 ### B. 前端自己（下次做）
 
 | 项 | 现状 |
 |---|---|
-| Mini 模式界面 | 未画（等后端接口） |
+| Mini 模式界面 | 未画；契约见 `src/mini_mode.hpp` 与 [MINI-MODE.md](MINI-MODE.md) |
+| 命理流月/流日下钻界面 | 未画；数据接口 `MingLiSource` 已给 |
 | 年 / 月 / 日 / 时 / 分下拉 | 只有 ‹ › 步进器与"此刻" |
 | 寄宫第二字编辑 | 心盘编辑器只有八神 / 九星 / 八门 / 天盘干 / 地盘干五个字段 |
 | `Layout::shrink_text` | 未接；最小尺寸仍 1024×680（小窗口诊断已归零） |
@@ -363,3 +364,14 @@ settings / atspi / lap_events）按用户要求未重复运行。
 - 测试：`scripts/last_state_smoke.py`；`lap_smoke` / `atspi_smoke` / `lap_events` 改用
   临时 `--state-dir` 隔离。
 - 边界：只在正常退出保存；崩溃不保存；无多实例锁；无跨设备同步。
+
+
+## 21. 第 56 轮交接（2026-12-21，后端 1~6 项 MVP）
+
+- 命理：`MingLiSource` / `QimenMingLiSource`；probe `mingli`。
+- 心盘写回：`ChartSession` 会话缓存；命理 request 随 last.json；probe `xinpan`。
+- 释义：libqimen 补中宫与 14 个长生组合别名。
+- 历史服务：token/TLS/分页/搜索；客户端 Bearer + 分页；`auth_history_smoke.py`。
+- Mini：`mini_mode.hpp` 契约 + `docs/MINI-MODE.md`。
+- 设置：`export_dir` / `history_url` 持久化；token 不落盘；详见 §19 更新。
+- 边界：前端 UI、跨启动心盘 overlay、玄女文案重写、多用户/离线/冲突合并仍待后续。

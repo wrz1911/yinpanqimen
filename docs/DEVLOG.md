@@ -75,6 +75,7 @@
 | 53 | 后端小修：导出排队与重名避让（路径帧末生成 + 预留表）、提示 3 秒自动消散（`show_notice` + 计时线程 + generation）、`history_http` 的 `valid_id` 对齐 `.`/`..`、`post_main` 失败复位 `history_activity`；导出结果进提示 | selftest / lap smoke / probe history / probe popups + LAP 实测（提示自动消失、同秒预占文件名得 `-3`） | 捕获回调是异步的，只查文件存在会在同帧排队时重名 → 加 `export_reserved`；`show_notice` 定义处曾被批量替换误改要留意 |
 | 54 | 缺口盘点并交回后端：HANDOVER 新增 §19（后端 8 项 / 前端 6 项 / libliui 4 项；真太阳时后由用户明确剔除，余 7 项），修正 FRAMEWORK-NOTES 里"设置面板未画"的过期行 | 文档核对（源码 + README + FRAMEWORK-NOTES + HANDOVER）+ 链接检查 | 未改代码；新 smoke（persistence / font / remote / async / settings / atspi / lap_events）未重跑 |
 | 55 | 请求参数 / 偏好跨启动恢复：`last.json` + 启动读取 + 退出写入；显式 CLI 状态参数跳过恢复；字体不可用回退 | selftest / lap / persistence / font / remote / settings / async / last_state smoke + atspi / events | 只在正常退出保存；`--selftest` / `--screenshot` 跳过；测试脚本改用临时状态目录避免污染 |
+| 56 | 后端 1~6 项 MVP：MingLiSource、ChartSession 心盘写回、libqimen 释义补全、历史 token/TLS/分页/搜索、Mini 契约、export/history-url 设置持久化 | libqimen unit；app selftest/lap/probes/mingli/xinpan + auth/remote/last_state smoke | 前端 UI 与跨启动心盘 overlay 未做；token 不落盘 |
 
 ## 现在的规模
 

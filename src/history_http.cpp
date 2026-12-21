@@ -49,7 +49,8 @@ bool valid_id(std::string_view id) {
 
 std::expected<Response, std::string> request(std::string_view method,
                                              const std::string &url,
-                                             const std::string &body) {
+                                             const std::string &body,
+                                             std::string_view token) {
     init_curl();
     CURL *curl = curl_easy_init();
     if (curl == nullptr) {
@@ -60,6 +61,11 @@ std::expected<Response, std::string> request(std::string_view method,
     headers = curl_slist_append(headers, "Accept: application/json");
     if (!body.empty()) {
         headers = curl_slist_append(headers, "Content-Type: application/json");
+    }
+    if (!token.empty()) {
+        const std::string authorization = "Authorization: Bearer " +
+                                          std::string(token);
+        headers = curl_slist_append(headers, authorization.c_str());
     }
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
@@ -121,8 +127,9 @@ std::expected<HistoryEntry, std::string> parse_entry(const Json &node) {
 
 } // namespace
 
-HttpHistorySource::HttpHistorySource(std::string base_url)
-    : base_url_(std::move(base_url)) {
+HttpHistorySource::HttpHistorySource(std::string base_url,
+                                     std::string token)
+    : base_url_(std::move(base_url)), token_(std::move(token)) {
     while (!base_url_.empty() && base_url_.back() == '/') {
         base_url_.pop_back();
     }
@@ -133,7 +140,7 @@ std::expected<HistoryEntry, std::string> HttpHistorySource::save(
     Json body;
     body["snapshot"] = Json::parse(snapshot_to_json(snapshot));
     const auto response = request("POST", base_url_ + "/v1/history",
-                                  body.dump());
+                                  body.dump(), token_);
     if (!response) {
         return std::unexpected(response.error());
     }
@@ -149,24 +156,40 @@ std::expected<HistoryEntry, std::string> HttpHistorySource::save(
 
 std::expected<std::vector<HistoryEntry>, std::string> HttpHistorySource::list()
     const {
-    const auto response = request("GET", base_url_ + "/v1/history", "");
-    if (!response) {
-        return std::unexpected(response.error());
-    }
-    const auto parsed = parse_json(*response);
-    if (!parsed) {
-        return std::unexpected(parsed.error());
-    }
-    if (!parsed->contains("entries") || !(*parsed)["entries"].is_array()) {
-        return std::unexpected("server response has no entries array");
-    }
     std::vector<HistoryEntry> entries;
-    for (const Json &node : (*parsed)["entries"]) {
-        auto entry = parse_entry(node);
-        if (!entry) {
-            return std::unexpected(entry.error());
+    int offset = 0;
+    for (;;) {
+        const std::string url = base_url_ +
+                                "/v1/history?limit=200&offset=" +
+                                std::to_string(offset);
+        const auto response = request("GET", url, "", token_);
+        if (!response) {
+            return std::unexpected(response.error());
         }
-        entries.push_back(std::move(*entry));
+        const auto parsed = parse_json(*response);
+        if (!parsed) {
+            return std::unexpected(parsed.error());
+        }
+        if (!parsed->contains("entries") ||
+            !(*parsed)["entries"].is_array()) {
+            return std::unexpected("server response has no entries array");
+        }
+        const auto &batch = (*parsed)["entries"];
+        for (const Json &node : batch) {
+            auto entry = parse_entry(node);
+            if (!entry) {
+                return std::unexpected(entry.error());
+            }
+            entries.push_back(std::move(*entry));
+        }
+        if (batch.empty()) {
+            break;
+        }
+        offset += static_cast<int>(batch.size());
+        if (!parsed->contains("total") ||
+            offset >= (*parsed)["total"].get<int>()) {
+            break;
+        }
     }
     return entries;
 }
@@ -177,7 +200,8 @@ std::expected<ViewSnapshot, std::string> HttpHistorySource::load(
         return std::unexpected("invalid history id");
     }
     const auto response =
-        request("GET", base_url_ + "/v1/history/" + std::string(id), "");
+        request("GET", base_url_ + "/v1/history/" + std::string(id), "",
+            token_);
     if (!response) {
         return std::unexpected(response.error());
     }
@@ -197,7 +221,8 @@ std::expected<void, std::string> HttpHistorySource::remove(
         return std::unexpected("invalid history id");
     }
     const auto response =
-        request("DELETE", base_url_ + "/v1/history/" + std::string(id), "");
+        request("DELETE", base_url_ + "/v1/history/" + std::string(id), "",
+            token_);
     if (!response) {
         return std::unexpected(response.error());
     }

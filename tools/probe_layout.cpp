@@ -268,10 +268,78 @@ int main(int argc, char **argv) {
         std::printf("popup layout probe passed\n");
         return 0;
     }
+    if (std::strcmp(mode, "mingli") == 0) {
+        qimen::ChartDataOptions options;
+        options.pan_type = qimen::PanType::MingLi;
+        options.time = {2026, 9, 23, 14, 0, 0};
+        options.mingli_time = qimen::CivilTime{1990, 5, 20, 8, 30, 0};
+        options.gender = "乾造";
+        options.now_year = 2026;
+        auto chart = qimen::create_chart_data(options);
+        if (!chart || !chart->ming_li) {
+            std::fprintf(stderr, "mingli chart unavailable\n");
+            return 1;
+        }
+        yinpanqimen::QimenMingLiSource source;
+        const yinpanqimen::MingLiQuery query{
+            .dayun = 1, .year = 2026, .month = 6, .day = 15,
+            .current_year = 2026};
+        auto view = source.view(*chart, query);
+        if (!view || !view->month || !view->day || !view->hour) {
+            std::fprintf(stderr, "mingli view incomplete\n");
+            return 1;
+        }
+        std::printf("mingli dayun=%zu years=%zu months=%zu days=%zu hours=%zu\n",
+                    view->dayun.dayuns.size(), view->dayun.years.size(),
+                    view->month->months.size(), view->day->days.size(),
+                    view->hour->hours.size());
+        return 0;
+    }
+    if (std::strcmp(mode, "xinpan") == 0) {
+        qimen::ChartDataOptions options;
+        options.pan_type = qimen::PanType::Xin;
+        options.time = {2026, 9, 23, 14, 0, 0};
+        options.now_year = 2026;
+        yinpanqimen::QimenChartSource base;
+        yinpanqimen::ChartSession session(base);
+        auto first = session.fetch(options);
+        if (!first) {
+            std::fprintf(stderr, "xinpan fetch failed\n");
+            return 1;
+        }
+        qimen::XinPanCell cell;
+        cell.deity = "值符";
+        cell.star = "测试星";
+        cell.gate = "开门";
+        cell.heaven_stem = "甲";
+        cell.earth_stem = "乙";
+        if (!qimen::apply_xinpan_cell(*first, 6, cell)) {
+            std::fprintf(stderr, "xinpan apply failed\n");
+            return 1;
+        }
+        session.remember(options, -1, *first);
+        auto again = session.fetch(options);
+        auto other_time = options;
+        other_time.time.hour = 15;
+        auto away = session.fetch(other_time);
+        auto back = session.fetch(options);
+        const bool restored = again && away && back &&
+                              again->operator[](6).star.value_or("") == "测试星" &&
+                              back->operator[](6).star.value_or("") == "测试星";
+        session.forget(options, -1);
+        auto fresh = session.fetch(options);
+        const bool cleared = fresh && !fresh->operator[](6).star.has_value();
+        if (!restored || !cleared) {
+            std::fprintf(stderr, "xinpan writeback failed\n");
+            return 1;
+        }
+        std::printf("xinpan writeback probe passed\n");
+        return 0;
+    }
     if (std::strcmp(mode, "terms") == 0) {
         yinpanqimen::QimenTermSource terms;
         for (const char *key : {"xing:任", "xing:蓬", "shen:符", "shen:蛇",
-                                "men:杜", "gan:己", "gong:4", "stage:旺衰",
+                                "men:杜", "gan:己", "gong:4", "gong:5", "stage:旺衰",
                                 "stage:墓"}) {
             const auto entry = terms.lookup(key);
             std::printf("%-12s -> %s\n", key,

@@ -10,7 +10,8 @@ namespace yinpanqimen {
 // 协议：GET/POST /v1/history，GET/DELETE /v1/history/<id>。
 class HttpHistorySource final : public HistorySource {
 public:
-    explicit HttpHistorySource(std::string base_url);
+    explicit HttpHistorySource(std::string base_url,
+                               std::string token = std::string{});
 
     std::expected<HistoryEntry, std::string> save(
         const ViewSnapshot &snapshot) const override;
@@ -23,6 +24,7 @@ public:
 
 private:
     std::string base_url_;
+    std::string token_;
 };
 
 } // namespace yinpanqimen

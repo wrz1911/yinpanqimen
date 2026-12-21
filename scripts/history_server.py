@@ -2,7 +2,8 @@
 """yinpanqimen 历史参考服务：HTTP JSON + SQLite。
 
 协议（v1）：
-  GET    /v1/history          -> {"entries": [{id,title,saved_at}, ...]}
+  GET    /v1/history          -> {"entries": [...], "total", "limit", "offset"}
+                               支持 ?limit=&offset=&q=；标题搜索
   POST   /v1/history          -> 请求 {"snapshot": {...}}；返回 {"entry": {...}}
   GET    /v1/history/<id>     -> {"entry": {...}, "snapshot": {...}}
   DELETE /v1/history/<id>     -> 204；不存在 404
@@ -10,6 +11,8 @@
 
 语义：服务端是权威存储；条目不可变，保存总是新建一条；删除是硬删除，
 没有离线队列或合并。客户端动作即时写穿，列表刷新即可看到其他客户端的变更。
+可选 --token 对所有 /v1/* 请求要求 Authorization: Bearer <token>；
+可选 --tls-cert/--tls-key 由本进程直接提供 TLS。
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ import argparse
 import json
 import secrets
 import sqlite3
+import ssl
 import sys
 import time
 from datetime import datetime, timezone
@@ -54,10 +58,17 @@ class HistoryHandler(BaseHTTPRequestHandler):
     server_version = "yinpanqimen-history/1"
     db_path: str = "history.sqlite3"
     delay_ms: int = 0
+    token: str = ""
 
     def _delay(self) -> None:
         if self.delay_ms > 0:
             time.sleep(self.delay_ms / 1000.0)
+
+    def _authorized(self) -> bool:
+        if not self.token:
+            return True
+        header = self.headers.get("Authorization", "")
+        return secrets.compare_digest(header, f"Bearer {self.token}")
 
     def log_message(self, fmt: str, *args) -> None:
         print(f"[history] {self.address_string()} {fmt % args}", file=sys.stderr)
@@ -99,22 +110,52 @@ class HistoryHandler(BaseHTTPRequestHandler):
         return connection
 
     def do_GET(self) -> None:
-        path = urlparse(self.path).path
+        parsed_url = urlparse(self.path)
+        path = parsed_url.path
         if path == "/health":
             self._send(200, {"status": "ok"})
             return
+        if not self._authorized():
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", "Bearer")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         self._delay()
         if path == "/v1/history":
+            from urllib.parse import parse_qs
+            params = parse_qs(parsed_url.query)
+            try:
+                limit = int(params.get("limit", ["100"])[0])
+                offset = int(params.get("offset", ["0"])[0])
+            except ValueError:
+                self._send(400, {"error": "limit/offset must be integers"})
+                return
+            limit = max(1, min(limit, 500))
+            offset = max(0, offset)
+            search = params.get("q", [""])[0][:200]
+            where = ""
+            args: list[object] = []
+            if search:
+                where = " WHERE title LIKE ?"
+                args.append(f"%{search}%")
             with self._connect() as connection:
+                total = connection.execute(
+                    "SELECT COUNT(*) FROM history" + where, args
+                ).fetchone()[0]
                 rows = connection.execute(
-                    "SELECT id, title, saved_at FROM history "
-                    "ORDER BY saved_at DESC, id DESC"
+                    "SELECT id, title, saved_at FROM history" + where +
+                    " ORDER BY saved_at DESC, id DESC LIMIT ? OFFSET ?",
+                    (*args, limit, offset),
                 ).fetchall()
             self._send(200, {
                 "entries": [
                     {"id": row[0], "title": row[1], "saved_at": row[2]}
                     for row in rows
-                ]
+                ],
+                "total": total,
+                "limit": limit,
+                "offset": offset,
             })
             return
         prefix = "/v1/history/"
@@ -141,6 +182,12 @@ class HistoryHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
+        if not self._authorized():
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", "Bearer")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         self._delay()
         if path != "/v1/history":
             self._send(404, {"error": "not found"})
@@ -177,6 +224,12 @@ class HistoryHandler(BaseHTTPRequestHandler):
 
     def do_DELETE(self) -> None:
         path = urlparse(self.path).path
+        if not self._authorized():
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", "Bearer")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         self._delay()
         prefix = "/v1/history/"
         if not path.startswith(prefix):
@@ -203,6 +256,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=8787)
     parser.add_argument("--db", default="history.sqlite3")
     parser.add_argument("--delay-ms", type=int, default=0)
+    parser.add_argument("--token", default="",
+                        help="require Authorization: Bearer TOKEN")
+    parser.add_argument("--tls-cert", default="",
+                        help="PEM certificate path; enables TLS")
+    parser.add_argument("--tls-key", default="",
+                        help="PEM private key path; requires --tls-cert")
     args = parser.parse_args(argv)
 
     db_path = Path(args.db).resolve()
@@ -211,10 +270,19 @@ def main(argv: list[str] | None = None) -> int:
         connection.execute(SCHEMA)
     HistoryHandler.db_path = str(db_path)
     HistoryHandler.delay_ms = max(0, args.delay_ms)
+    HistoryHandler.token = args.token
 
     server = ThreadingHTTPServer((args.host, args.port), HistoryHandler)
-    print(f"history server listening on http://{args.host}:{args.port} "
-          f"db={db_path}", flush=True)
+    scheme = "http"
+    if args.tls_cert or args.tls_key:
+        if not (args.tls_cert and args.tls_key):
+            parser.error("--tls-cert and --tls-key must be used together")
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(args.tls_cert, args.tls_key)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        scheme = "https"
+    print(f"history server listening on {scheme}://{args.host}:{args.port} "
+          f"db={db_path} auth={'on' if args.token else 'off'}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

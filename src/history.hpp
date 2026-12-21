@@ -39,6 +39,8 @@ struct ViewSnapshot {
     std::string font_numeric;
     std::string font_lyrics;
     std::string font_alt;
+    std::string export_dir;
+    std::string history_url;
     std::string title;
     std::string saved_at;
 };

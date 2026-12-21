@@ -92,7 +92,10 @@ struct Options {
     std::optional<std::string> theme_text;
     std::string state_dir;
     std::string export_dir;
+    bool explicit_export_dir = false;
     std::string history_url;
+    bool explicit_history_url = false;
+    std::string history_token;
     bool selftest = false;
     // 任一显式状态参数（时间/盘型/选中/主题/字体/外圈）出现时跳过自动恢复。
     bool explicit_state = false;
@@ -315,6 +318,7 @@ bool parse_options(int argc, char **argv, Options &options) {
                 return false;
             }
             options.export_dir = value;
+            options.explicit_export_dir = true;
         } else if (argument == "--history-url") {
             const char *value = next();
             if (value == nullptr || *value == '\0') {
@@ -322,6 +326,14 @@ bool parse_options(int argc, char **argv, Options &options) {
                 return false;
             }
             options.history_url = value;
+            options.explicit_history_url = true;
+        } else if (argument == "--history-token") {
+            const char *value = next();
+            if (value == nullptr || *value == '\0') {
+                std::fprintf(stderr, "--history-token needs a token\n");
+                return false;
+            }
+            options.history_token = value;
         } else if (argument == "--font-latin" ||
                    argument == "--font-cjk" ||
                    argument == "--font-numeric" ||
@@ -416,7 +428,7 @@ bool parse_options(int argc, char **argv, Options &options) {
                          "          [--accent #RRGGBB]\n"
                          "          [--brand #RRGGBB] [--theme-file PATH]\n"
                          "          [--state-dir PATH] [--export-dir PATH]\n"
-                         "          [--history-url URL]\n"
+                         "          [--history-url URL] [--history-token TOKEN]\n"
                          "          [--font-latin FAM] [--font-cjk FAM]\n"
                          "          [--font-numeric FAM] [--font-lyrics FAM]\n"
                          "          [--font-alt FAM]\n"
@@ -584,6 +596,16 @@ int main(int argc, char **argv) {
         options.brand.reset();
         options.theme_file.clear();
     }
+    if (startup_snapshot) {
+        if (!options.explicit_export_dir &&
+            !startup_snapshot->export_dir.empty()) {
+            options.export_dir = startup_snapshot->export_dir;
+        }
+        if (!options.explicit_history_url &&
+            !startup_snapshot->history_url.empty()) {
+            options.history_url = startup_snapshot->history_url;
+        }
+    }
 
     auto application = Application::create(Backend::Wayland);
     if (!application) {
@@ -725,7 +747,8 @@ int main(int argc, char **argv) {
     view.sheet_inset = options.sheet ? 14.0f : 0.0f;
     view.csd = options.csd;
 
-    QimenChartSource source;
+    QimenChartSource base_source;
+    ChartSession source(base_source);
     QimenTermSource terms;
     // LAP：World 节点投影 + action / command / input + render.snapshot。
     AgencyRuntime agency;
@@ -736,8 +759,16 @@ int main(int argc, char **argv) {
         history_backend =
             std::make_unique<HistoryStore>(state_dir / "history");
     } else {
-        history_backend =
-            std::make_unique<HttpHistorySource>(options.history_url);
+        std::string token = options.history_token;
+        if (token.empty()) {
+            if (const char *environment =
+                    std::getenv("YINPANQIMEN_HISTORY_TOKEN");
+                environment != nullptr) {
+                token = environment;
+            }
+        }
+        history_backend = std::make_unique<HttpHistorySource>(
+            options.history_url, std::move(token));
     }
     HistorySource &history_store = *history_backend;
     const bool remote_history = !options.history_url.empty();
@@ -791,32 +822,7 @@ int main(int argc, char **argv) {
 
     // 视图状态或盘面数据变了：重新取数、重新注册 leaf、重建 Scene。
     const auto request_key = [&view]() {
-        const qimen::CivilTime &time = view.request.time;
-        char buffer[64];
-        std::snprintf(buffer, sizeof(buffer),
-                      "%d|%04d-%02d-%02d %02d:%02d:%02d|%d|%d",
-                      qimen::pan_type_value(view.request.pan_type), time.year,
-                      time.month, time.day, time.hour, time.minute, time.second,
-                      view.jinkou_difen, view.request.shanxiang_variant);
-        std::string key = buffer;
-        const auto append = [&key](const std::string &part) {
-            key += "|" + part;
-        };
-        if (view.request.mingli_time) {
-            const qimen::CivilTime &birth = *view.request.mingli_time;
-            std::snprintf(buffer, sizeof(buffer),
-                          "%04d-%02d-%02d %02d:%02d", birth.year, birth.month,
-                          birth.day, birth.hour, birth.minute);
-            append(buffer);
-        }
-        append(view.request.name.value_or(""));
-        append(view.request.gender);
-        append(view.request.yong_shen.value_or(""));
-        append(view.request.gui_ren);
-        append(view.request.nian_ming.value_or(""));
-        append(view.request.shi_ke);
-        append(view.request.zi_ju);
-        return key;
+        return chart_request_key(view.request, view.jinkou_difen);
     };
     std::string fetched_key;
     const auto rebuild = [&]() {
@@ -967,6 +973,8 @@ int main(int argc, char **argv) {
         snapshot.font_numeric = view.fonts.numeric;
         snapshot.font_lyrics = view.fonts.lyrics;
         snapshot.font_alt = view.fonts.alt;
+        snapshot.export_dir = options.export_dir;
+        snapshot.history_url = options.history_url;
         snapshot.title =
             chart
                 ? chart->solar_text + " " +
@@ -1866,6 +1874,8 @@ int main(int argc, char **argv) {
                 if (!qimen::apply_xinpan_cell(*chart, palace,
                                               view.xinpan->cell)) {
                     std::fprintf(stderr, "apply_xinpan_cell 未应用\n");
+                } else {
+                    source.remember(view.request, view.jinkou_difen, *chart);
                 }
             } else if (intent.target.ends_with("fill")) {
                 qimen::XinPanFillInput input;
@@ -1877,11 +1887,13 @@ int main(int argc, char **argv) {
                     qimen::compute_xinpan_fill(input);
                 if (fill.error.empty()) {
                     (void)qimen::apply_xinpan_fill(*chart, fill);
+                    source.remember(view.request, view.jinkou_difen, *chart);
                 } else {
                     std::fprintf(stderr, "心盘推算失败: %s\n",
                                  fill.error.c_str());
                 }
             } else if (intent.target.ends_with("clear")) {
+                source.forget(view.request, view.jinkou_difen);
                 if (const auto fresh =
                         source.fetch(view.request, view.jinkou_difen)) {
                     chart = *fresh;
@@ -1922,6 +1934,7 @@ int main(int argc, char **argv) {
                 options.theme_text.reset();
                 theme_dirty = true;
             } else if (target == "ctl.tool.clear") {
+                source.forget(view.request, view.jinkou_difen);
                 if (const auto fresh =
                         source.fetch(view.request, view.jinkou_difen)) {
                     chart = *fresh;

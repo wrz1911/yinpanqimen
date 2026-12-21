@@ -80,8 +80,10 @@ def main(argv: list[str] | None = None) -> int:
     state_dir = tmpdir / "state"
     socket1 = tmpdir / "a.sock"
 
+    export_dir = tmpdir / "exports"
     app1 = launch(args.binary, state_dir, socket1,
-                  ["--quit-after-ms", "6000"])
+                  ["--export-dir", str(export_dir),
+                   "--quit-after-ms", "6000"])
     client1 = None
     try:
         client1, sock = connect(app1, socket1)
@@ -121,6 +123,7 @@ def main(argv: list[str] | None = None) -> int:
     if (saved.get("selected_palace") != 4 or
             saved.get("request", {}).get("pan_type") != 2 or
             saved.get("theme_name") != "dark" or
+            saved.get("export_dir") != str(export_dir) or
             not saved.get("font_cjk")):
         raise RuntimeError(f"last state lacks changed fields: {saved}")
 
@@ -168,6 +171,9 @@ def main(argv: list[str] | None = None) -> int:
                 pass
         if app2.poll() is None:
             stop(app2)
+    restored = json.loads(last_path.read_text(encoding="utf-8"))
+    if restored.get("export_dir") != str(export_dir):
+        raise RuntimeError("export_dir setting was not restored")
 
     # 显式状态参数会跳过自动恢复。
     socket3 = tmpdir / "c.sock"

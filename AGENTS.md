@@ -22,7 +22,7 @@
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
 | 时间口径 | 不做真太阳时 / 时区换算；直接用输入的时辰 / 本地时间 |
-| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出、第 48 轮 HistorySource 接口与导出目录、第 49 轮运行时字体切换、第 50 轮 HTTP + SQLite 服务端历史、第 51 轮异步历史与设置面板、第 52 轮公共字体枚举 API、第 53 轮后端小修、第 54 轮缺口盘点（HANDOVER §19 交回后端）、第 55 轮跨启动恢复；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出、第 48 轮 HistorySource 接口与导出目录、第 49 轮运行时字体切换、第 50 轮 HTTP + SQLite 服务端历史、第 51 轮异步历史与设置面板、第 52 轮公共字体枚举 API、第 53 轮后端小修、第 54 轮缺口盘点（HANDOVER §19 交回后端）、第 55 轮跨启动恢复、第 56 轮后端 1~6 项 MVP；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -156,6 +156,16 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 - 验证：libliui `core.cpp_application`、`core.text_layout`、`core.xun*`、`core.abi_*`、
   `core.llm_api_index`；应用 font smoke、selftest、lap smoke。
 
+## 第 56 轮（后端 1~6 项 MVP）
+
+- 新增 `MingLiSource`（命理下钻数据接口）、`ChartSession`（心盘写回缓存）；
+  libqimen 补中宫释义 + 14 个长生别名。
+- 历史服务加 token / TLS / 分页 / 搜索；客户端支持 Bearer 与分页；
+  新增 `auth_history_smoke.py`。
+- 新增 `mini_mode.hpp` 契约与 `docs/MINI-MODE.md`；设置项持久化
+  `export_dir` / `history_url`（token 不持久化，环境变量可用）。
+- probe 增加 `mingli` / `xinpan`；前端 UI 不在本轮。
+
 ## 第 55 轮（请求参数 / 偏好跨启动恢复）
 
 - 新增 `<state-dir>/last.json`，复用 `ViewSnapshot`；启动时仅在无显式状态参数时读取，
@@ -246,8 +256,8 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 （30 项 LAP 断言）、`python3 scripts/persistence_smoke.py`、
 `python3 scripts/font_history_smoke.py`、`python3 scripts/remote_history_smoke.py`、
 `python3 scripts/async_history_smoke.py`、`python3 scripts/settings_smoke.py`、
-`python3 scripts/last_state_smoke.py`、
-`./build/yinpanqimen_probe [fill|align|app|terms|history|popups|bench]`、`./build/yinpanqimen --stats`。
+`python3 scripts/last_state_smoke.py`、`python3 scripts/auth_history_smoke.py`、
+`./build/yinpanqimen_probe [fill|align|app|terms|mingli|xinpan|history|popups|bench]`、`./build/yinpanqimen --stats`。
 
 开发过程（每轮做了什么、怎么验证、关键发现）见
 [`docs/DEVLOG.md`](docs/DEVLOG.md)。
