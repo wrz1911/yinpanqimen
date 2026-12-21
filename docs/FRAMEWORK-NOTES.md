@@ -39,7 +39,7 @@
 2. **字体族不可选**（已验证，**未修**）。`Fonts` / `FontSpec` 是内部实现，公开头没有入口，
    `TextStyle` 也没有 face 字段，只有 9 个 `TextRole` 的字号和 bold/mono。对奇门这种
    界面，盘面符号用黑体还是宋体/楷体，气质差别很大。这是目前"漂亮"最硬的限制。
-3. **巽为风与 `libliui::ui` 控件两套画法不互通**（已验证，**未修**）。`draw_plan` 只调
+3. **巽为风与 `libliui::ui` 控件两套画法不互通**（已验证，**B-721 部分修**：leaf 可经 `Canvas::from_native` 调 `ui::*`；ui 控件仍未进入 Scene 节点模型）。`draw_plan` 只调
    Canvas 原语，不调 `ui::*`；反过来 ui 控件也进不了巽为风的节点模型。结果是
    指示条、色块、圆环这类小东西我在 leaf 里又实现了一遍。
 4. **文档与实现有漂移**（已验证，**本轮未复核**）：`xun.hpp` 文件头注释曾写着"没有 image 节点、
@@ -177,7 +177,7 @@
 | ~~libliui：`scripts/lap` 的截图编码~~ | B-712 优化透明窗口边带反预乘；自动化里仍优先 `observe.snapshot`，截图只留一张 |
 | ~~libliui：CSD 的移动 / 窗口菜单入口~~ | 已补 `move()` / `show_menu()`；`minimize()` / `toggle_maximize()` 本来就有。缩放（resize）仍只有边距自带的 resize_border |
 | 巽为风：aspect-ratio（B-710 已修，未采用） | 九宫正方形、缩略图 |
-| 巽为风：leaf 与 `ui::*` 控件互通（未修） | 指示条、色块、圆环不用重写 |
+| 巽为风：leaf 与 `ui::*` 控件互通（B-721 部分修） | leaf 内可调 `ui::*`；ui 控件仍未成为 Scene 节点 |
 | 巽为风：过渡 / 动画原语（B-715 公开曲线/弹簧；B-719 支持 ColorMix；自动节点动画仍未修） | hover、选中、切换 |
 | ~~LAP 接入~~ | 已做：稳定 id → World 节点（约 67 个）、`invoke` action、8 个 command、`input.inject`、`render.snapshot`；`time.control` / AT-SPI 未接 |
 | headless 布局回归 | golden JSON（固定 Scene + viewport → box/诊断），不开窗口就能回归 |

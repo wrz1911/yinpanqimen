@@ -5,7 +5,7 @@
 > 标注：**已验证** = 亲手复现并确认；**推测** = 读源码/文档得出，未复现；
 > **未验证** = 没跑过。
 >
-> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token；
+> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接；
 > 下面带"已修 / 部分修 / 未采用"的标题是这一轮复验后的状态。完整对照与复现命令见
 > [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。
 
@@ -113,7 +113,7 @@
   `TextStyle` 也没有 face 字段，只有 9 个 `TextRole` 与 bold/mono 标志。
 - 盘面符号想用宋体 / 楷体做不到；本机有 Noto Serif CJK SC、MiSans、苹方。
 
-### L-03 巽为风与 `libliui::ui` 控件不互通（已验证）
+### L-03 巽为风与 `libliui::ui` 控件不互通（已验证；B-721 部分修，leaf 可调 `ui::*`）
 
 - `draw_plan` 只调 Canvas 原语，不调 `ui::*`；ui 控件也进不了 Scene。结果指示条、
   色块、空亡圈这些在 `src/leaves.cpp` 里又实现了一遍。
@@ -912,3 +912,17 @@ libliui 在 `d896be1` 让 22 个颜色 token 和 10 个度量 token 可覆盖；
 验证：libliui `ui.theme_c`/`ui.theme_cpp`/ABI/API 通过；应用用最新头重建后
 `--selftest` PASS（70 帧），`scripts/lap_smoke.py` 30 项 PASS。详见
 [`LIBLIUI-2026-12-21-THEME-TOKENS.md`](LIBLIUI-2026-12-21-THEME-TOKENS.md)。
+
+---
+
+## 第 28 轮 · B-721 custom leaf → ui::Canvas 桥接
+
+libliui 在 `3b7235e` 增加 `core::Canvas::from_native`；custom leaf 回调可在
+帧内把原始画布包成 `core::Canvas`，再构造 `ui::Canvas` 调用 `ui::*`。应用
+`ypq.hairline` 叶子改用 `ui::Canvas::draw_separator`，其余叶子仍直接用
+Canvas 原语。ui 控件还没有进入 Scene 节点模型，测量、命中和 World 投影仍
+不经过 ui 控件。
+
+验证：libliui `core.xun_draw` 覆盖句柄往返；应用重建通过；`--selftest`
+PASS（70 帧）；`scripts/lap_smoke.py` 30 项 PASS。详见
+[`LIBLIUI-2026-12-21-UIBRIDGE.md`](LIBLIUI-2026-12-21-UIBRIDGE.md)。

@@ -44,12 +44,14 @@ libliui_text_style to_c_text_style(const core::TextStyle &style) {
 libliui_result draw_hairline(libliui_core_canvas *canvas,
                              const xun::SolvedNode &node,
                              const ui::Theme &theme) {
-    const auto line = theme.color(ui::ThemeColor::line);
-    if (!line) {
-        return LIBLIUI_RESULT_INTERNAL;
+    if (canvas == nullptr) {
+        return LIBLIUI_RESULT_INVALID_ARGUMENT;
     }
-    return libliui_core_canvas_draw_hairline(canvas, rect_of(node),
-                                             to_c(*line));
+    core::Canvas base = core::Canvas::from_native(canvas);
+    const ui::Canvas view{base, theme};
+    const auto result = view.draw_separator(
+        core::Rect{node.box.x, node.box.y, node.box.width, node.box.height});
+    return result ? LIBLIUI_RESULT_OK : result.error().code;
 }
 
 // 卡片：阴影 → 填充 → 描边。fill / border / radius / opacity 都读节点解析后的
