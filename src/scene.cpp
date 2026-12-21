@@ -44,7 +44,7 @@ constexpr float kTopPadX = 28.0f;
 constexpr float kTopPadY = 12.0f;
 constexpr float kInfoLabelWidth = 44.0f;
 constexpr float kInfoRowGap = 5.0f;
-constexpr float kPillarGap = 22.0f;
+constexpr float kPillarGap = 30.0f;
 constexpr float kNavItemHeight = 40.0f;
 constexpr float kCompactNavWidth = 72.0f;
 constexpr float kCompactSideWidth = 288.0f;
@@ -213,6 +213,8 @@ std::vector<xun::RoleRecipe> make_roles() {
                text(ui::TextRole::caption, ui::ThemeColor::text_dim)),
         recipe("ypq.pillar.char",
                text(ui::TextRole::heading, ui::ThemeColor::text)),
+        recipe("ypq.pillar.glyph",
+               text(ui::TextRole::display, ui::ThemeColor::text)),
         recipe("ypq.nav.item", text(ui::TextRole::label, ui::ThemeColor::text),
                xun::StateStyle{
                    .hover = Style{.text_color = ui::ThemeColor::accent},
@@ -266,26 +268,26 @@ Node info_row(const std::string &id, std::string label, std::string value,
     return row;
 }
 
-// 一柱：柱标签 + 干支。干支用一个 rich-runs 文本节点，各字取五行色。
+// 一柱：柱标签 + 竖排干支（天干在上、地支在下，各字取五行色；与 Qt 版一致）。
 Node pillar(const std::string &id, const std::string &label,
             const std::string &gan_zhi) {
     Node column = make_node(id, Kind::column);
     hug_size(column);
-    gap_px(column, 6.0f);
+    gap_px(column, 4.0f);
     column.layout.align_x = Align::center;
     push(column, make_text(id + ".label", label, "ypq.pillar.label"));
 
-    Node chars = make_text(id + ".chars", "", "ypq.pillar.char");
+    Node chars = make_node(id + ".chars", Kind::column);
+    hug_size(chars);
+    gap_px(chars, 0.0f);
+    chars.layout.align_x = Align::center;
     const std::size_t count = qimen::utf8::count(gan_zhi);
     for (std::size_t index = 0; index < count; ++index) {
         const std::string ch = qimen::utf8::at_str(gan_zhi, index);
-        if (index != 0) {
-            chars.spans.push_back(xun::TextSpan{.text = " "});
-        }
-        chars.spans.push_back(xun::TextSpan{
-            .text = ch,
-            .text_color = palette::wuxing_color(ch),
-        });
+        Node glyph = make_text(id + ".chars." + std::to_string(index), ch,
+                               "ypq.pillar.glyph");
+        glyph.style.text_color = palette::wuxing_color(ch);
+        push(chars, std::move(glyph));
     }
     push(column, std::move(chars));
     return column;
@@ -296,6 +298,7 @@ Node make_top(const ViewState &view, const qimen::ChartData &chart) {
     Node top = make_node("top", Kind::row);
     fill_width(top);
     top.layout.height = SizeSpec::hug();
+    top.layout.align_y = Align::center;
     // 衬页模式内容区更矮：信息区与盘型条的上下 padding 各收 4px。
     const bool tight = view.sheet_inset > 0.0f;
     const float pad_y = tight ? kTopPadY - 4.0f : kTopPadY;

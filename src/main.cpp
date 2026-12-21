@@ -4176,6 +4176,26 @@ int main(int argc, char **argv) {
                 selftest.expect(!view.show_earth_deity &&
                                     !view.show_human_deity,
                                 "人八神 / 地八神默认关闭");
+                {
+                    const xun::SolvedNode *pillar_row =
+                        xun::find_node(plan->root, "top.pillars.row");
+                    selftest.expect(
+                        pillar_row != nullptr &&
+                            std::abs(pillar_row->box.x +
+                                         pillar_row->box.width * 0.5f -
+                                     (plan->root.box.x +
+                                      plan->root.box.width * 0.5f)) < 1.0f,
+                        "四柱水平居中");
+                    const xun::SolvedNode *gan =
+                        xun::find_node(plan->root,
+                                       "top.pillar.0.chars.0");
+                    const xun::SolvedNode *zhi =
+                        xun::find_node(plan->root,
+                                       "top.pillar.0.chars.1");
+                    selftest.expect(gan != nullptr && zhi != nullptr &&
+                                        zhi->box.y > gan->box.y,
+                                    "四柱干支竖排");
+                }
                 click("nav.pan.ke");
                 break;
             case 7:
