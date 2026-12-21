@@ -1226,7 +1226,7 @@ int main(int argc, char **argv) {
         // Mini：隐藏左右栏后的各尺寸。
         for (const auto &[width, height] :
              {std::pair{1440.0f, 900.0f}, std::pair{1200.0f, 680.0f},
-              std::pair{1024.0f, 680.0f}}) {
+              std::pair{1024.0f, 680.0f}, std::pair{900.0f, 680.0f}}) {
             ViewState mini_view = view;
             mini_view.mini = true;
             mini_view.viewport_width = width;
@@ -5075,10 +5075,18 @@ int main(int argc, char **argv) {
                 static_cast<std::uint32_t>(view.viewport_width),
                 static_cast<std::uint32_t>(view.viewport_height)};
             const MiniModeContract contract = mini_mode_contract(true);
+            (void)window->set_min_size(
+                static_cast<std::uint32_t>(contract.min_width),
+                static_cast<std::uint32_t>(contract.min_height));
             (void)window->set_size(static_cast<std::uint32_t>(contract.width),
                                    static_cast<std::uint32_t>(contract.height));
-        } else if (pre_mini_size.first > 0 && pre_mini_size.second > 0) {
-            (void)window->set_size(pre_mini_size.first, pre_mini_size.second);
+        } else {
+            // 完整模式仍受全布局最小尺寸约束；先放宽下限再恢复完整窗口。
+            (void)window->set_min_size(1024, 680);
+            if (pre_mini_size.first > 0 && pre_mini_size.second > 0) {
+                (void)window->set_size(pre_mini_size.first,
+                                       pre_mini_size.second);
+            }
         }
     };
     // 盘面符号字号固定，窗口太矮时宫内文字会溢出；给一个下限。

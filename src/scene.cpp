@@ -679,6 +679,10 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
         kong = std::move(holder);
     }
 
+    // 正方形板在 Mini 的可用高度下更窄；两字干在紧凑 0.9 字号会溢出槽位，
+    // Mini 里再收一档（0.7），保证所有符号都能放下。
+    const float stem_scale = view.compact() ? (view.mini ? 0.7f : 0.9f) : 1.0f;
+
     // inner 是 overlay：父 overlay 的 align_y 对所有子节点生效，不能给三个
     // 行分别指定 top/center/bottom。每行先包一层 fill 的 overlay，把行放在
     // 各自的层里，再由层的 align_y 决定它在宫内的垂直位置。
@@ -705,7 +709,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                                   palace.heaven_state2,
                                   !ghost && !view.compact() &&
                                       view.show_life_stage,
-                                  stem_color, view.compact() ? 0.9f : 1.0f),
+                                  stem_color, stem_scale),
                      symbol(id + ".human",
                             view.show_human_deity ? chart.human_deities[index]
                                                   : std::string(),
@@ -723,7 +727,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                                   palace.earth_state2,
                                   !ghost && !view.compact() &&
                                       view.show_life_stage,
-                                  stem_color, view.compact() ? 0.9f : 1.0f),
+                                  stem_color, stem_scale),
                      symbol(id + ".earth_deity",
                             view.show_earth_deity ? chart.earth_deities[index]
                                                   : std::string(),
@@ -1257,8 +1261,9 @@ Node make_center(const ViewState &view, const qimen::ChartData &chart) {
     fill_size(body);
     gap_px(body, 8.0f);
     push(body, std::move(board));
-    // 工具列：紧凑布局通常隐藏；Mini 在 1200 宽下按契约保留（show_tools）。
-    if (!view.compact() || (view.mini && view.viewport_width >= 1180.0f)) {
+    // 工具列：紧凑布局通常隐藏；Mini 按契约始终保留（show_tools），
+    // 即使窗口缩到 1024 宽也不能丢掉八神 / 九星 / 显示开关。
+    if (!view.compact() || view.mini) {
         push(body, make_tool_column(view, chart));
     }
     push(center, std::move(body));
