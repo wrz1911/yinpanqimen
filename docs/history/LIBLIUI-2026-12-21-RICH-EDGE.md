@@ -45,5 +45,5 @@ python3 scripts/lap_smoke.py
 ## 4. 相关记录
 
 - [`LIBLIUI-2026-12-21-RICH.md`](LIBLIUI-2026-12-21-RICH.md)：B-717 rich runs；
-- [`USAGE-NOTES.md`](../USAGE-NOTES.md)：X-04；
-- [`DEVLOG.md`](../DEVLOG.md)：第 25 轮。
+- [`USAGE-NOTES.md`](USAGE-NOTES.md)：X-04；
+- [`DEVLOG.md`](DEVLOG.md)：第 25 轮。

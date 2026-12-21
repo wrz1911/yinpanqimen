@@ -49,5 +49,5 @@ anim.select.advance(dt);
 ## 5. 相关记录
 
 - [`LIBLIUI-2026-12-21-SCENE-CHANNEL.md`](LIBLIUI-2026-12-21-SCENE-CHANNEL.md)：B-730；
-- [`USAGE-NOTES.md`](../USAGE-NOTES.md)：X-14；
-- [`DEVLOG.md`](../DEVLOG.md)：第 39 轮。
+- [`USAGE-NOTES.md`](USAGE-NOTES.md)：X-14；
+- [`DEVLOG.md`](DEVLOG.md)：第 39 轮。

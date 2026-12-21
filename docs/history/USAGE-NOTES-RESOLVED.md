@@ -1,8 +1,8 @@
 # 已修条目（使用心得归档）
 
-> 2026-12-21 归档自 [../USAGE-NOTES.md](../USAGE-NOTES.md)。这些条目在 libliui
+> 2026-12-21 归档自 [../USAGE-NOTES.md](USAGE-NOTES.md)。这些条目在 libliui
 > B-703…B-734（`8742fd9`…`2f21423`）或第 16 / 17 / 19 轮的采用里已修 / 已删 /
-> 已复核；原文保留，当前状态看 [../USAGE-NOTES.md](../USAGE-NOTES.md) 与
+> 已复核；原文保留，当前状态看 [../USAGE-NOTES.md](USAGE-NOTES.md) 与
 > [LIBLIUI-2026-12-21.md](LIBLIUI-2026-12-21.md)。
 
 ## 巽为风（已修）

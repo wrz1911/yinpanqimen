@@ -5,8 +5,8 @@
 > **推测** = 读了源码/文档但没用过；**未验证** = 没跑过。
 >
 > 本页只留**仍然存在的缺口与教训**；已经修掉 / 已采用的不再列为缺口——完整对照
-> 在 [`history/LIBLIUI-2026-12-21.md`](history/LIBLIUI-2026-12-21.md)，已修条目
-> 原文在 [`history/USAGE-NOTES-RESOLVED.md`](history/USAGE-NOTES-RESOLVED.md)。
+> 在 [`history/LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)，已修条目
+> 原文在 [`history/USAGE-NOTES-RESOLVED.md`](USAGE-NOTES-RESOLVED.md)。
 
 ## 一、libliui
 

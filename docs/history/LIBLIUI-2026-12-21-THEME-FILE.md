@@ -66,5 +66,5 @@ radius = 12
 ## 5. 相关记录
 
 - [`LIBLIUI-2026-12-21-ANIMATED.md`](LIBLIUI-2026-12-21-ANIMATED.md)：B-726；
-- [`USAGE-NOTES.md`](../USAGE-NOTES.md)：L-01；
-- [`DEVLOG.md`](../DEVLOG.md)：第 35 轮。
+- [`USAGE-NOTES.md`](USAGE-NOTES.md)：L-01；
+- [`DEVLOG.md`](DEVLOG.md)：第 35 轮。

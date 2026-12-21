@@ -67,5 +67,5 @@ python3 scripts/lap_smoke.py
 ## 5. 相关记录
 
 - [`LIBLIUI-2026-12-21-RICH-EDGE.md`](LIBLIUI-2026-12-21-RICH-EDGE.md)：B-718；
-- [`USAGE-NOTES.md`](../USAGE-NOTES.md)：X-14；
-- [`DEVLOG.md`](../DEVLOG.md)：第 26 轮。
+- [`USAGE-NOTES.md`](USAGE-NOTES.md)：X-14；
+- [`DEVLOG.md`](DEVLOG.md)：第 26 轮。

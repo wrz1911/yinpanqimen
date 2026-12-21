@@ -1,9 +1,9 @@
 # 使用心得 · 第 21–43 轮（归档）
 
-> 2026-12-21 归档自 [../USAGE-NOTES.md](../USAGE-NOTES.md)：第 21–43 轮是 libliui
+> 2026-12-21 归档自 [../USAGE-NOTES.md](USAGE-NOTES.md)：第 21–43 轮是 libliui
 > B-703…B-734 复验与采用的逐轮记录，已修 / 已采用的内容在
 > [LIBLIUI-2026-12-21.md](LIBLIUI-2026-12-21.md)。当前有效的条目在
-> [../USAGE-NOTES.md](../USAGE-NOTES.md)。
+> [../USAGE-NOTES.md](USAGE-NOTES.md)。
 
 ## 第 21 轮 · libliui B-703…B-714 复验
 

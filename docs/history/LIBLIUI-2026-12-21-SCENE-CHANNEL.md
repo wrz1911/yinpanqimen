@@ -53,5 +53,5 @@ for (...)
 ## 5. 相关记录
 
 - [`LIBLIUI-2026-12-21-UI-MEASURE.md`](LIBLIUI-2026-12-21-UI-MEASURE.md)：B-729；
-- [`USAGE-NOTES.md`](../USAGE-NOTES.md)：X-14；
-- [`DEVLOG.md`](../DEVLOG.md)：第 38 轮。
+- [`USAGE-NOTES.md`](USAGE-NOTES.md)：X-14；
+- [`DEVLOG.md`](DEVLOG.md)：第 38 轮。

@@ -76,6 +76,6 @@ python3 scripts/lap_smoke.py
 - [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)：B-703…B-714 总表；
 - [`LIBLIUI-2026-12-21-MOTION.md`](LIBLIUI-2026-12-21-MOTION.md)：B-715
   动画原语；
-- [`FRAMEWORK-NOTES.md`](../FRAMEWORK-NOTES.md)：L-01 当前状态；
-- [`USAGE-NOTES.md`](../USAGE-NOTES.md)：L-01 历史现象；
-- [`DEVLOG.md`](../DEVLOG.md)：第 23 轮。
+- [`FRAMEWORK-NOTES.md`](FRAMEWORK-NOTES.md)：L-01 当前状态；
+- [`USAGE-NOTES.md`](USAGE-NOTES.md)：L-01 历史现象；
+- [`DEVLOG.md`](DEVLOG.md)：第 23 轮。

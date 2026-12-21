@@ -48,4 +48,4 @@ holder 改为 `board.palace.N.row1.extra`，子行改为
 ## 5. 相关记录
 
 - [`LIBLIUI-2026-12-21-SCENE-CHANNEL.md`](LIBLIUI-2026-12-21-SCENE-CHANNEL.md)：B-730；
-- [`DEVLOG.md`](../DEVLOG.md)：第 40 轮。
+- [`DEVLOG.md`](DEVLOG.md)：第 40 轮。

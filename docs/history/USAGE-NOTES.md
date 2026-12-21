@@ -6,10 +6,10 @@
 >
 > 本页只留**仍然有效**的条目：未修 / 部分修的框架缺口、libqimen 的事实、本项目
 > 自己的坑。**已经修掉 / 已删除 / 已复核的条目已迁到
-> [history/USAGE-NOTES-RESOLVED.md](history/USAGE-NOTES-RESOLVED.md)**（X-01…X-06、
+> [history/USAGE-NOTES-RESOLVED.md](USAGE-NOTES-RESOLVED.md)**（X-01…X-06、
 > X-08、X-09、X-12、X-13、L-01、第 16 轮 L-08、P-11、P-17、P-60）；第 21–43 轮的
-> 逐轮采用记录在 [history/USAGE-NOTES-ROUNDS-21-43.md](history/USAGE-NOTES-ROUNDS-21-43.md)；
-> 复验总表在 [history/LIBLIUI-2026-12-21.md](history/LIBLIUI-2026-12-21.md)。
+> 逐轮采用记录在 [history/USAGE-NOTES-ROUNDS-21-43.md](USAGE-NOTES-ROUNDS-21-43.md)；
+> 复验总表在 [history/LIBLIUI-2026-12-21.md](LIBLIUI-2026-12-21.md)。
 
 复现工具：`./build/yinpanqimen_probe [fill|align|app|terms|history|bench]`（headless，只 solve
 并打印节点 box，不需要窗口）；`./build/yinpanqimen --selftest`（注入输入跑交互断言）。

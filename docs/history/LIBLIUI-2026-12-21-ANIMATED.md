@@ -50,5 +50,5 @@ const double current = value.value();
 ## 5. 相关记录
 
 - [`LIBLIUI-2026-12-21-FONT-ALT.md`](LIBLIUI-2026-12-21-FONT-ALT.md)：B-725；
-- [`USAGE-NOTES.md`](../USAGE-NOTES.md)：X-14；
-- [`DEVLOG.md`](../DEVLOG.md)：第 34 轮。
+- [`USAGE-NOTES.md`](USAGE-NOTES.md)：X-14；
+- [`DEVLOG.md`](DEVLOG.md)：第 34 轮。

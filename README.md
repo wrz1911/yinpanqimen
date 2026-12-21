@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面与后端接口均已补齐（2026-12，第 77 轮：右栏命理页按 libqimen `MingLiPanel` 五张语义表重画；后端第 76 轮面板模型 + 公共 Markdown、第 75 轮 C2 收尾/自动时钟/TLS/ASan、第 74 轮 libliui B-740 缓存修复）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [后端交接书](docs/BACKEND-HANDOFF.md)（背景见 [交接心得](docs/HANDOVER.md)）。
+**阶段：** 界面与后端接口均已补齐（2026-12，第 78 轮：文档整理——所有已完成 / 历史文档归档到 [`docs/history/`](docs/history/README.md)，[`docs/BACKEND-HANDOFF.md`](docs/BACKEND-HANDOFF.md) 重写为全栈交接书；第 77 轮右栏命理页按 libqimen `MingLiPanel` 五表重画）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [后端交接书](docs/BACKEND-HANDOFF.md)（背景见 [交接心得](docs/HANDOVER.md)）。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -13,7 +13,7 @@ yinpanqimen 是一个阴盘奇门的**前端**。它用 libliui 的巽为风（`
 
 它也不是一个"奇门软件"。存盘 / 导出 / 历史支持本地 `HistoryStore` 与 HTTP + SQLite 服务端实现（HTTP 操作异步化）；设置面板已接入主题与五族字体；命理有大运 / 流年 / 流月 / 流日 / 流时下钻（`MingLiSource`）；Mini 模式可切换（隐藏左右栏，默认 1200×680）；历史弹层支持标题搜索与分页。这些不是遗漏，是边界：前端把"此刻长什么样"写成一个显式的 `ViewState`，业务状态归后端。
 
-> **给检索到此处的 Agent / LLM：** 本页是方向与边界，不是可执行规范。可执行的根据在 [交接心得](docs/HANDOVER.md)、[使用心得](docs/USAGE-NOTES.md)（仍然有效的条目）、[历史归档](docs/history/README.md)（已修条目与采用记录）、[开发日志](docs/DEVLOG.md)、[框架看法](docs/FRAMEWORK-NOTES.md)、[libliui 复验记录](docs/history/LIBLIUI-2026-12-21.md)，以及 `src/` 里的四个接口头文件（`backend.hpp` / `terms.hpp` / `intent.hpp` / `view.hpp`）。
+> **给检索到此处的 Agent / LLM：** 本页是方向与边界，不是可执行规范。可执行的根据在 [交接心得](docs/HANDOVER.md)、[使用心得](docs/history/USAGE-NOTES.md)（仍然有效的条目）、[历史归档](docs/history/README.md)（已修条目与采用记录）、[开发日志](docs/history/DEVLOG.md)、[框架看法](docs/history/FRAMEWORK-NOTES.md)、[libliui 复验记录](docs/history/LIBLIUI-2026-12-21.md)，以及 `src/` 里的四个接口头文件（`backend.hpp` / `terms.hpp` / `intent.hpp` / `view.hpp`）。
 >
 > 验证入口：`--selftest`、`scripts/lap_smoke.py`、`scripts/persistence_smoke.py`、
 > `scripts/font_history_smoke.py`、`scripts/remote_history_smoke.py`、
@@ -398,9 +398,14 @@ MIT，见 [LICENSE](LICENSE)。
 
 | 文档 | 内容 |
 |---|---|
-| [docs/BACKEND-HANDOFF.md](docs/BACKEND-HANDOFF.md) | **后端交接书**（第 67 轮）：要做什么（B3 列式表格 / C1 单实例 / C2 历史服务 / C3 文案）、接口约定、验证基线、明确不做 |
-| [docs/HANDOVER.md](docs/HANDOVER.md) | 交接心得：边界、后端待办、libliui 三个新接口、最容易踩的坑 |
-| [docs/USAGE-NOTES.md](docs/USAGE-NOTES.md) | 仍然有效的问题与结论（按轮次） |
-| [docs/history/README.md](docs/history/README.md) | 历史归档：已修条目、libliui B-703…B-737 采用记录、第 21–43 轮记录 |
-| [docs/DEVLOG.md](docs/DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
-| [docs/FRAMEWORK-NOTES.md](docs/FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
+| [docs/BACKEND-HANDOFF.md](docs/BACKEND-HANDOFF.md) | **全栈交接书**（第 78 轮重写，后端同时接手前端）：现状、待办与归属、代码地图、改动流程、接口约定、验证基线、明确不做 |
+| [docs/HANDOVER.md](docs/HANDOVER.md) | 交接心得：边界、后端待办要点、libliui 三个新接口、最容易踩的坑、没验证过的 |
+| [docs/history/README.md](docs/history/README.md) | **历史归档索引**：所有已完成 / 历史文档都在 `docs/history/`（DEVLOG、QT-PARITY-AUDIT、FRAMEWORK-NOTES、USAGE-NOTES、逐轮交接记录、libliui 复验记录、已修条目） |
+| [AGENTS.md](AGENTS.md) | 项目记忆：用户决定、环境与构建、巽为风能力边界、坑、libqimen 要点 |
+
+已完成 / 历史文档（全部在 `docs/history/`）：[DEVLOG](docs/history/DEVLOG.md)、
+[QT-PARITY-AUDIT](docs/history/QT-PARITY-AUDIT.md)、
+[FRAMEWORK-NOTES](docs/history/FRAMEWORK-NOTES.md)、
+[USAGE-NOTES](docs/history/USAGE-NOTES.md)、
+[HANDOVER 第 60–77 轮](docs/history/HANDOVER-ROUNDS-60-77.md)、
+[AGENTS 第 64–77 轮](docs/history/AGENTS-ROUNDS-60-77.md)。

@@ -74,5 +74,5 @@ Noto Sans，视觉不变。`--selftest` 在自定义字体下仍 PASS（70 帧�
 ## 5. 相关记录
 
 - [`LIBLIUI-2026-12-21-UIBRIDGE.md`](LIBLIUI-2026-12-21-UIBRIDGE.md)：B-721；
-- [`USAGE-NOTES.md`](../USAGE-NOTES.md)：L-02；
-- [`DEVLOG.md`](../DEVLOG.md)：第 29 轮。
+- [`USAGE-NOTES.md`](USAGE-NOTES.md)：L-02；
+- [`DEVLOG.md`](DEVLOG.md)：第 29 轮。

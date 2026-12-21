@@ -30,7 +30,7 @@
   `src/leaves.cpp`（`button` / `chip` 两个）。
 - `--selftest` 诊断矩阵现在是 13 项（选中宫 0..9 + 弹层 + 1100×720 + 1024×680）。
 
-仍做不了（框架仍缺，见 [FRAMEWORK-NOTES.md](../FRAMEWORK-NOTES.md)）：弹层毛玻璃（无
+仍做不了（框架仍缺，见 [FRAMEWORK-NOTES.md](FRAMEWORK-NOTES.md)）：弹层毛玻璃（无
 backdrop 模糊）、求解器自动动画时钟、任意字体家族 / 每 glyph face。
 
 ## 10. 第 45 轮交接（2026-12-21，`de6035d` 节点缩放）

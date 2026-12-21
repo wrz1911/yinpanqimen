@@ -43,5 +43,5 @@ Theme 的派生 token 覆盖和 metric 覆盖供后续需要自定义主题的�
 ## 5. 相关记录
 
 - [`LIBLIUI-2026-12-21-THEME.md`](LIBLIUI-2026-12-21-THEME.md)：B-716；
-- [`USAGE-NOTES.md`](../USAGE-NOTES.md)：L-01；
-- [`DEVLOG.md`](../DEVLOG.md)：第 27 轮。
+- [`USAGE-NOTES.md`](USAGE-NOTES.md)：L-01；
+- [`DEVLOG.md`](DEVLOG.md)：第 27 轮。

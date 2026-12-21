@@ -45,5 +45,5 @@ draw 仍由 `register_leaves` 的 `"button"` 回调调用 `ui::draw_button`。
 ## 5. 相关记录
 
 - [`LIBLIUI-2026-12-21-UI-NODE.md`](LIBLIUI-2026-12-21-UI-NODE.md)：B-728；
-- [`USAGE-NOTES.md`](../USAGE-NOTES.md)：L-03；
-- [`DEVLOG.md`](../DEVLOG.md)：第 37 轮。
+- [`USAGE-NOTES.md`](USAGE-NOTES.md)：L-03；
+- [`DEVLOG.md`](DEVLOG.md)：第 37 轮。

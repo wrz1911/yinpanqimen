@@ -1,11 +1,19 @@
 # 历史归档
 
-这里放**已经修掉 / 已删除 / 已采用**的条目和被后续提交取代的记录；当前状态看
-上一级的文档（[../HANDOVER.md](../HANDOVER.md)、[../USAGE-NOTES.md](../USAGE-NOTES.md)、
-[../FRAMEWORK-NOTES.md](../FRAMEWORK-NOTES.md)、[../DEVLOG.md](../DEVLOG.md)）。
+这里放**已完成 / 历史归档**的全部文档与条目；当前状态看上一级的文档
+（[../../README.md](../../README.md)、[../../AGENTS.md](../../AGENTS.md)、
+[../HANDOVER.md](../HANDOVER.md)、[../BACKEND-HANDOFF.md](../BACKEND-HANDOFF.md)）。
+第 78 轮整理：DEVLOG / QT-PARITY-AUDIT / FRAMEWORK-NOTES / USAGE-NOTES 与 HANDOVER /
+AGENTS 的逐轮记录全部归档到本目录，上一级只留当前有效状态。
 
 | 文件 | 内容 |
 |---|---|
+| [DEVLOG.md](DEVLOG.md) | 开发过程记录：第 1–77 轮做了什么 / 怎么验证 / 关键发现（原 `docs/DEVLOG.md`） |
+| [QT-PARITY-AUDIT.md](QT-PARITY-AUDIT.md) | Qt 版 / libqimen 与新前端的功能差距扫描（原 `docs/QT-PARITY-AUDIT.md`） |
+| [FRAMEWORK-NOTES.md](FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单（原 `docs/FRAMEWORK-NOTES.md`） |
+| [USAGE-NOTES.md](USAGE-NOTES.md) | 逐轮问题与结论（仍然有效的条目；原 `docs/USAGE-NOTES.md`） |
+| [HANDOVER-ROUNDS-60-77.md](HANDOVER-ROUNDS-60-77.md) | HANDOVER 第 60–77 轮的逐轮记录（原 §9–§23） |
+| [AGENTS-ROUNDS-60-77.md](AGENTS-ROUNDS-60-77.md) | AGENTS 第 64–77 轮的逐轮小节（原「第 X 轮」各节） |
 | [LIBLIUI-2026-12-21.md](LIBLIUI-2026-12-21.md) | libliui B-703…B-737 复验总表与旧坑状态（原 `docs/`） |
 | `LIBLIUI-2026-12-21-*.md`（31 篇） | 每条能力的应用采用记录（原 `docs/`，含 B-735 节点缩放、LAP host-only、本地存盘、运行时字体、HTTP 历史、异步化与设置面板、公共字体枚举、跨启动恢复、第 56 轮后端能力） |
 | [HANDOVER-ROUNDS-21-43.md](HANDOVER-ROUNDS-21-43.md) | HANDOVER 第 21–43 轮的逐轮追加（原 §5.1–§5.23） |

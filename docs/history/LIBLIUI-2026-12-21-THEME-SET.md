@@ -38,4 +38,4 @@ Theme 只有单个句柄；B-727 支持自定义 token 与主题文件，但不�
 ## 5. 相关记录
 
 - [`LIBLIUI-2026-12-21-THEME-FILE.md`](LIBLIUI-2026-12-21-THEME-FILE.md)：B-727；
-- [`DEVLOG.md`](../DEVLOG.md)：第 42 轮。
+- [`DEVLOG.md`](DEVLOG.md)：第 42 轮。
