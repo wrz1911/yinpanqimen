@@ -41,6 +41,7 @@
 | 19 | 性能测量（接 LayoutCache）、右栏滚动平滑、LAP 冒烟脚本；修命理步进器未接分发、输入后 World 滞后、configure 后不出帧 | `probe bench` + `--stats` + `scripts/lap_smoke.py` + 自测 | `act` 返回 ok ≠ 生效；LAP 截图慢在客户端 PNG 编码；实例别共用 socket 路径 |
 | 20 | 交接：写 `docs/HANDOVER.md`；README 按 libliui 的风格重写；C++26 硬基线（CMake + `src/baseline.hpp` 守卫 + 依赖脚本） | 故意用 `-std=c++20` 验证守卫报错；全量构建 + 自测 + 冒烟 | Clang 在 C++23 下也把 `__cpp_static_assert` 报成 C++26 的值，守卫只能用 `__cplusplus` |
 | 21 | 复验 libliui B-703…B-714；采用 `hit_transparent` 并删除 `palace_at` / `term_key_at`；回填 README / AGENTS / HANDOVER / FRAMEWORK-NOTES / USAGE-NOTES 的状态 | libliui Debug 11 项相关测试；yinpanqimen 重建 + `--selftest`（70 帧）+ `lap_smoke.py`（30 项） | 旧坑需要分"框架已修 / 应用已采用 / 应用未采用"三种状态，不能笼统写"已修"；LAP 动作后同步、time.control、缓存帧 freshness 是宿主责任 |
+| 22 | 采用 libliui B-715 公开动画原语：`src/motion.hpp` 转发 `libliui/ui/motion.hpp`，保留本应用 `pace` | `ui.core_state`（Debug/Release）+ 应用重建 + `--selftest` + `lap_smoke` | 公开曲线/弹簧不等于 Scene 动画值通道；颜色插值、宿主帧泵仍待解决 |
 
 ## 现在的规模
 
@@ -58,5 +59,5 @@
   span 已提供；未采用）；
 - 浮层 / 叠加层入口 → 术语弹层不用单独一个 Scene（`layout_exempt` 已提供；
   未采用）；
-- 动画值通道 → 过渡不用每帧重建 Scene（仍未提供）；
+- 动画值通道 → 过渡不用每帧重建 Scene（仍未提供；B-715 只公开曲线/弹簧）；
 - leaf 失败不中断整棵树 → 装饰性错误不会让整块界面消失（B-704 已提供）。

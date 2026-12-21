@@ -1,6 +1,6 @@
 # 交接心得：yinpanqimen 前端 → 后端
 
-> 前端功能到第 19 轮；第 21 轮按 libliui B-703…B-714 做了一次复验与文档回填。
+> 前端功能到第 19 轮；第 21 轮按 libliui B-703…B-714 做了一次复验与文档回填；第 22 轮采用 B-715 动画原语。
 > 剩下的没有一件是"画"的事，都是业务。
 
 这一页写给接手后端的人（或 Agent）：现在是什么状态、边界在哪、你要做什么、
@@ -17,7 +17,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 | 验证 | `--selftest` 23 项断言、`scripts/lap_smoke.py` 30 项、headless 性能基准、`--stats` 逐帧耗时 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则、历史、持久化都在后端 |
 | 后端待办 | 存盘 / 导出 / 历史、请求参数持久化、命理流月流日下钻、（需要先画界面的）Mini 模式与设置面板、释义补全 |
-| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21 轮复验 B-703…B-714，详见 [复验记录](LIBLIUI-2026-12-21.md) |
+| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21 轮复验 B-703…B-714；第 22 轮采用 B-715 动画原语；详见 [复验记录](LIBLIUI-2026-12-21.md) / [动画采用](LIBLIUI-2026-12-21-MOTION.md) |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径 |
 
 ## 1. 先跑通（十分钟）
@@ -139,6 +139,13 @@ layout_exempt、aspect、text_scale、shrink_text、LAP 截图编码优化与捕
 [LIBLIUI-2026-12-21.md](LIBLIUI-2026-12-21.md)。本轮验证：重建通过、
 `--selftest` PASS（70 帧）、`scripts/lap_smoke.py` 30 项 PASS。
 
+### 5.2 第 22 轮追加：B-715 动画原语
+
+libliui 在 `9766e4f` 公开了 header-only `libliui/ui/motion.hpp`
+（Bezier / Spring / ease）。yinpanqimen 的 `src/motion.hpp` 现在转发该头，
+保留本项目的 `pace` 常量；弹簧与帧泵仍由宿主推进。Scene 的自动动画值通道
+仍未实现，详见 [LIBLIUI-2026-12-21-MOTION.md](LIBLIUI-2026-12-21-MOTION.md)。
+
 ## 6. 接手时最容易踩的坑
 
 | 坑 | 一句话 | 条目 |
@@ -174,4 +181,5 @@ layout_exempt、aspect、text_scale、shrink_text、LAP 截图编码优化与捕
 | [DEVLOG.md](DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [FRAMEWORK-NOTES.md](FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
 | [LIBLIUI-2026-12-21.md](LIBLIUI-2026-12-21.md) | libliui B-703…B-714 复验、旧坑状态与验证命令 |
+| [LIBLIUI-2026-12-21-MOTION.md](LIBLIUI-2026-12-21-MOTION.md) | B-715 公开动画原语与 yinpanqimen 采用记录 |
 | [AGENTS.md](../AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |

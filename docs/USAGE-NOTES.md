@@ -5,8 +5,8 @@
 > 标注：**已验证** = 亲手复现并确认；**推测** = 读源码/文档得出，未复现；
 > **未验证** = 没跑过。
 >
-> **2026-12-21 晚更新**：libliui 补了 B-703…B-714；下面带"已修 / 部分修 /
-> 未采用"的标题是这一轮复验后的状态。完整对照与复现命令见
+> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语；
+> 下面带"已修 / 部分修 / 未采用"的标题是这一轮复验后的状态。完整对照与复现命令见
 > [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。
 
 复现工具：`./build/yinpanqimen_probe [fill|align|app]`（headless，只 solve 并打印
@@ -81,7 +81,7 @@
   `ImageRegistry`（L502）、`LayoutCache`（L1031）、`Kind::image`（L792）都有。
 - **影响**：只读公开材料的 Agent 会据此误判能力边界。
 
-### X-10 没有过渡 / 动画原语（已验证）
+### X-10 没有过渡 / 动画原语（已验证；B-715 公开曲线/弹簧，Scene 值通道仍未修）
 
 - 状态切换是瞬时的；hover / 选中 / 盘型切换的过渡要应用自己写帧泵。
 
@@ -358,7 +358,7 @@
 （standard / emphasized / exit）+ 以"到达 99% 的秒数"为 response 的 `Spring` +
 `pace` 常量。本项目在 `src/motion.hpp` 里按同样的思路重新实现了一份。
 
-### X-14 巽为风没有动画原语，Style 也表达不了插值（已验证，宿主绕路）
+### X-14 巽为风没有动画原语，Style 也表达不了插值（已验证；B-715 部分修，宿主仍逐帧写值）
 
 - **现象**：选中 / 悬停过渡要宿主自己做：按 id 存弹簧状态，每帧推进后**重建
   Scene 并重新 solve**。`Style` 的 `fill` / `text_color` 是主题色枚举，没有
@@ -811,3 +811,18 @@ libliui 重建后导出符号可见。验证：帧探针里边距区像素 alpha
 字号自适应、LAP `time.control`、AT-SPI、本应用复制的 frame helper 的
 `frame_generation` 回填。这些问题在复验表里保持了明确状态，不因为 libliui 提供
 了新原语就写成"已修"。
+
+---
+
+## 第 22 轮 · B-715 公开动画原语
+
+libliui 在 `9766e4f` 把内部 `Bezier` / `Spring` 变成公开 header-only 的
+`libliui/ui/motion.hpp`。本项目的 `src/motion.hpp` 不再复制实现，改为转发该
+头；`pace` 常量仍属于本项目。
+
+这次改动只解决"动画数学没有公开入口"，不解决 X-14 的完整缺口：Scene 仍没有
+自动动画值通道，`Style` 仍不能表达颜色插值，宿主仍按帧推进弹簧值、重建 Scene
+并写入 `opacity`。
+
+验证：编译通过；`--selftest` PASS（70 帧）；`scripts/lap_smoke.py` 30 项 PASS。
+详见 [`LIBLIUI-2026-12-21-MOTION.md`](LIBLIUI-2026-12-21-MOTION.md)。

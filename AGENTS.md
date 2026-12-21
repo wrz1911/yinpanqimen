@@ -20,7 +20,7 @@
 | 验证 | 在用户当前 Wayland 会话里跑并截图 |
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
-| 交接 | 前端功能到第 19 轮；第 21 轮做了 libliui B-703…B-714 的复验与文档回填；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21 轮做了 libliui B-703…B-714 的复验与文档回填；第 22 轮采用 B-715 动画原语；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -55,6 +55,8 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 - B-703…B-714 后新增：`hit_transparent`、`HitResult::chain`、`layout_exempt`、
   `Style::text_align`、`Node::spans`（仅颜色；不是完整字体 rich runs）、
   `Layout::aspect`、`Style::text_scale`、`Layout::shrink_text`。
+- B-715 后新增公开 header-only `libliui::ui::Bezier` / `Spring` / `ease`；
+  yinpanqimen 的 `src/motion.hpp` 已改为转发它，保留自己的 `pace`。
 - `draw_plan` 只用 `fill_rect` / `stroke_rect` / `draw_text_runs` / `push_clip`。
   质感靠 `Kind::custom` + `LeafRegistry`（本项目 `src/leaves.cpp`）。
 - 布局要点：
@@ -102,7 +104,8 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 对 libliui / LAP / 巽为风的看法与"前端还缺什么"的清单见
 [`docs/FRAMEWORK-NOTES.md`](docs/FRAMEWORK-NOTES.md)（含已验证 / 推测 / 未验证标
 注）；2026-12-21 这轮 libliui 更新的复验状态见
-[`docs/LIBLIUI-2026-12-21.md`](docs/LIBLIUI-2026-12-21.md)。
+[`docs/LIBLIUI-2026-12-21.md`](docs/LIBLIUI-2026-12-21.md)，动画原语采用记录见
+[`docs/LIBLIUI-2026-12-21-MOTION.md`](docs/LIBLIUI-2026-12-21-MOTION.md)。
 
 逐轮遇到的问题（现象 / 复现 / 定位 / 建议 / 本项目处理）见
 [`docs/USAGE-NOTES.md`](docs/USAGE-NOTES.md)。后端从
