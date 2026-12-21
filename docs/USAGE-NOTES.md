@@ -582,6 +582,8 @@
   路径上不一致——隔离测试（`yinpanqimen_frame_probe ssd out.png xform`）里
   `translate(100,50)` 之后 `fill_rect(10,10,40,40)` 落在 (110,60)–(149,99)，
   `draw_text(10, baseline 90)` 落在 x≈113、基线≈139，两者都正确。
-- 衬页让内容区少 28px 高，宫内行高差 2px（57 条 warning）；衬页模式下把宫内
-  上下 padding 从 4 收到 2 即可归零。
+- 衬页让内容区四周各少 14px：先是行高差 2px（57 条 warning），再是寄宫两字
+  宽度差 2px（9 条）。先后收紧宫内上下 padding（不够）、信息区 / 盘型条上下
+  padding 各 4px、宫内左右 padding 各 4px，才归零。这类"每加一层就重配预算"的
+  老问题在衬页模式又出现一次。
 

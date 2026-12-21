@@ -212,11 +212,13 @@ Node pillar(const std::string &id, const std::string &label,
 }
 
 // 顶部信息区：左 5 行 / 居中四柱 / 右 5 行。三块等宽，四柱永远落在正中。
-Node make_top(const qimen::ChartData &chart) {
+Node make_top(const ViewState &view, const qimen::ChartData &chart) {
     Node top = make_node("top", Kind::row);
     fill_width(top);
     top.layout.height = SizeSpec::hug();
-    pad(top, kTopPadX, kTopPadY, kTopPadX, kTopPadY);
+    // 衬页模式内容区少 28px：信息区与盘型条的上下 padding 各收 4px。
+    const float pad_y = view.sheet_inset > 0.0f ? kTopPadY - 4.0f : kTopPadY;
+    pad(top, kTopPadX, pad_y, kTopPadX, pad_y);
 
     const auto make_block = [&](const std::string &id, Align align) {
         Node block = make_node(id, Kind::column);
@@ -464,7 +466,9 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
     // 衬页模式内容区更矮：宫内上下 padding 再收 2px。
     const float pad_y =
         view.sheet_inset > 0.0f ? kPalacePadY - 2.0f : kPalacePadY;
-    pad(cell, kPalacePadX, pad_y, kPalacePadX, pad_y);
+    const float pad_x =
+        view.sheet_inset > 0.0f ? kPalacePadX - 4.0f : kPalacePadX;
+    pad(cell, pad_x, pad_y, pad_x, pad_y);
     cell.style.fill = ui::ThemeColor::surface;
     cell.state_style.hover = Style{.fill = ui::ThemeColor::elevated};
     cell.state_style.selected = Style{.fill = ui::ThemeColor::hover,
@@ -915,7 +919,9 @@ Node make_center_header(const ViewState &view, const qimen::ChartData &chart) {
 Node make_center(const ViewState &view, const qimen::ChartData &chart) {
     Node center = make_node("center", Kind::column);
     fill_size(center);
-    pad(center, kCenterPadX, kCenterPadY, kCenterPadX, kCenterPadY);
+    const float pad_y =
+        view.sheet_inset > 0.0f ? kCenterPadY - 4.0f : kCenterPadY;
+    pad(center, kCenterPadX, pad_y, kCenterPadX, pad_y);
     push(center, make_center_header(view, chart));
 
     // overlay：九宫 grid 与盘外标记（暗干、驿马）共享同一块区域，
@@ -1739,7 +1745,7 @@ xun::Scene build_scene(const ViewState &view, const qimen::ChartData &chart) {
     scene.root = std::move(root);
 
     push(scene.root, make_toolbar(view, chart));
-    push(scene.root, make_top(chart));
+    push(scene.root, make_top(view, chart));
 
     Node body = make_node("body", Kind::row);
     fill_size(body);
