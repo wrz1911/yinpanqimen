@@ -110,6 +110,7 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
    不要再排进待办。
 
 第 61 轮已完成原第 2/3 项：**心盘 overlay 跨启动**与**命理完整日期 / 流时选中**。
+Qt / libqimen 的后续功能差距与接口建议见 [QT-PARITY-AUDIT.md](QT-PARITY-AUDIT.md)。
 
 ## 5. libliui 侧：三个新接口（已提交 `be8f273`）
 
@@ -188,6 +189,7 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 | [history/README.md](history/README.md) | 已修条目、libliui B-703…B-737 采用记录（31 篇 + 总表 + 逐轮追加）、第 21–43 / 44–59 轮记录、AGENTS 逐轮小节、Mini 契约 |
 | [DEVLOG.md](DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [FRAMEWORK-NOTES.md](FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
+| [QT-PARITY-AUDIT.md](QT-PARITY-AUDIT.md) | Qt 版 / libqimen 与新前端的功能差距、可下沉后端的接口清单 |
 | [AGENTS.md](../AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |
 
 ## 9. 第 60 轮交接（2026-12-21，交回后端）
