@@ -6,12 +6,24 @@ if(NOT DEFINED CMAKE_CXX_COMPILER AND "$ENV{CXX}" STREQUAL "")
     set(CMAKE_CXX_COMPILER clang++ CACHE FILEPATH "C++ 编译器")
 endif()
 
+# 硬基线 C++26（用户决定，2026-12-21）：连编译器的可用性探测也用 C++26 做，
+# 与 libliui 的做法一致。
+set(CMAKE_REQUIRED_FLAGS "-std=c++26")
+
 project(yinpanqimen VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# 每个目标都要显式声明 cxx_std_26（编译器不支持就在配置阶段失败），并把
+# src/baseline.hpp 强制带进每一个翻译单元（标准不够就在第一行 #error）。
+function(yinpanqimen_target target)
+    target_compile_features(${target} PRIVATE cxx_std_26)
+    target_compile_options(${target} PRIVATE
+        "SHELL:-include ${CMAKE_SOURCE_DIR}/src/baseline.hpp")
+endfunction()
 
 # 编译基线（用户决定，2026-12-21）：本项目与领域依赖统一 -O3 -march=native。
 # 依赖侧同一基线见 scripts/build-deps.sh 的 YINPANQIMEN_BASELINE_FLAGS。
@@ -83,6 +95,7 @@ add_executable(yinpanqimen
     src/terms.cpp
     src/agency.cpp
 )
+yinpanqimen_target(yinpanqimen)
 target_compile_definitions(yinpanqimen PRIVATE
     YINPANQIMEN_HELP_DIR="${CMAKE_SOURCE_DIR}/assets/help")
 target_link_libraries(yinpanqimen PRIVATE
@@ -99,6 +112,7 @@ target_link_libraries(yinpanqimen PRIVATE
 
 # 窗口边框探针：客户端装饰 + 阴影边距下公开 API 的实际行为。
 add_executable(yinpanqimen_frame_probe tools/probe_frame.cpp)
+yinpanqimen_target(yinpanqimen_frame_probe)
 target_include_directories(yinpanqimen_frame_probe PRIVATE src)
 target_link_libraries(yinpanqimen_frame_probe PRIVATE
     libliui::core
@@ -107,6 +121,7 @@ target_link_libraries(yinpanqimen_frame_probe PRIVATE
 
 # headless 布局探针：不开窗口，只 solve 并打印节点 box。
 add_executable(yinpanqimen_probe tools/probe_layout.cpp)
+yinpanqimen_target(yinpanqimen_probe)
 target_sources(yinpanqimen_probe PRIVATE src/scene.cpp src/terms.cpp)
 target_include_directories(yinpanqimen_probe PRIVATE src)
 target_link_libraries(yinpanqimen_probe PRIVATE

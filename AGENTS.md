@@ -19,7 +19,8 @@
 | 交互 | 做一层最小状态（悬停 / 选中 / 切盘型 / 滚轮 / 意图回调），不含业务 |
 | 验证 | 在用户当前 Wayland 会话里跑并截图 |
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
-| 编译基线 | 本项目与领域依赖统一 `-O3 -march=native` |
+| 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
+| 交接 | 前端到此为止（2026-12-21，第 19 轮）；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -41,6 +42,9 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 - libqimen / tyme4cpp 用 GCC 16 构建（`-freflection -fcontracts`），本项目用 Clang 23
   链接它们：已验证可行。Clang 只是把 `-freflection` 当未使用参数警告；不要 include
   `qimen/reflect.h`（它需要真正的 reflection）。
+- C++26 是硬基线：`project()` 之前就用 `-std=c++26` 探测编译器，每个目标声明
+  `cxx_std_26`，`src/baseline.hpp` 被 `-include` 带进每个翻译单元（`__cplusplus <
+  202400L` 即 `#error`）。
 - 窗口捕获是预乘 BGRA8、物理像素（scale 1.5 → 1440×900 逻辑 = 2160×1350）。
 
 ## 巽为风能力边界（已验证，读 xun.hpp）
@@ -72,7 +76,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
    盖回窗口底色。
 6. **宫格圆角会让格线断开**：`gap=1` + 圆角只留下交叉点小圆点；宫格用直角。
 7. **窗口太矮时宫内文字溢出**（字号固定，巽为风没有按容器缩放字号）：设了
-   `set_min_size(1280, 760)`。
+   `set_min_size(1024, 680)`。
 
 ## libqimen 要点
 
@@ -91,9 +95,11 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 [`docs/FRAMEWORK-NOTES.md`](docs/FRAMEWORK-NOTES.md)（含已验证 / 推测 / 未验证标注）。
 
 逐轮遇到的问题（现象 / 复现 / 定位 / 建议 / 本项目处理）见
-[`docs/USAGE-NOTES.md`](docs/USAGE-NOTES.md)，后端直接按它接手。复现工具：
-`./build/yinpanqimen_probe [fill|align|app|terms]`（headless 布局探针）与
-`./build/yinpanqimen --selftest`（交互自测）。
+[`docs/USAGE-NOTES.md`](docs/USAGE-NOTES.md)。后端从
+[`docs/HANDOVER.md`](docs/HANDOVER.md) 接手。验证与复现工具：
+`./build/yinpanqimen --selftest`（23 项断言）、`python3 scripts/lap_smoke.py`
+（30 项 LAP 断言）、`./build/yinpanqimen_probe [fill|align|app|terms|bench]`、
+`./build/yinpanqimen --stats`。
 
 开发过程（每轮做了什么、怎么验证、关键发现）见
 [`docs/DEVLOG.md`](docs/DEVLOG.md)。

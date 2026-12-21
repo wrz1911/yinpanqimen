@@ -1,0 +1,160 @@
+# 交接心得：yinpanqimen 前端 → 后端
+
+> 前端到此为止。剩下的没有一件是"画"的事，都是业务。
+
+这一页写给接手后端的人（或 Agent）：现在是什么状态、边界在哪、你要做什么、
+libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄，指向
+[USAGE-NOTES.md](USAGE-NOTES.md)（19 轮、71 条）与源码。
+
+## 0. 一页纸
+
+| 项 | 现状 |
+|---|---|
+| 界面 | 六种盘型、顶部信息区、九宫、盘外带、工具列、右栏卡片、术语弹层、心盘布盘编辑器、移星换斗、命理与穿壬参数、主题切换、圆角窗口与外框阴影——都画完了 |
+| 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停、按压、选中、弹层进出场都有过渡 |
+| 验证 | `--selftest` 23 项断言、`scripts/lap_smoke.py` 30 项、headless 性能基准、`--stats` 逐帧耗时 |
+| 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则、历史、持久化都在后端 |
+| 后端待办 | 存盘 / 导出 / 历史、请求参数持久化、命理流月流日下钻、（需要先画界面的）Mini 模式与设置面板、释义补全 |
+| libliui 待复核 | `move` / `show_menu` / `set_transparent` 三个新公开接口，**未提交** |
+| 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图慢在客户端；实例别共用 socket 路径 |
+
+## 1. 先跑通（十分钟）
+
+```sh
+./scripts/build-deps.sh                      # tyme4cpp + libqimen → _prefix（C++26 / GCC 16）
+cmake -S . -B build -G Ninja && cmake --build build -j 8   # Clang 23，C++26 硬基线
+
+export WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000   # shell 不继承图形会话变量
+./build/yinpanqimen --selftest --quit-after-ms 25000     # 期望：selftest PASS
+python3 scripts/lap_smoke.py                              # 期望：全部通过（约 10 s）
+./build/yinpanqimen --pan 1 --select 4 --screenshot /tmp/out.png --quit-after-ms 8000
+```
+
+- 编译标准不够会在第一行报错（`src/baseline.hpp` 被强制包含进每个翻译单元）。
+- libliui 没有安装到系统，CMake 手工声明 imported target，只读引用
+  `~/jing/libliui/include` 与它 `build/` 下的 `.so`。libliui 哪天安装了，再换成
+  `find_package`。
+- 依赖 libqimen / tyme4cpp 用 GCC 16 构建，本项目用 Clang 23 链接：已验证可行。
+  不要 include `qimen/reflect.h`（它要真正的 reflection，Clang 下编不过）。
+
+## 2. 边界：谁做什么
+
+| 前端（已完成） | 后端（待接手） |
+|---|---|
+| `build_scene(view, chart)` 纯函数：只写作者值 | 排盘：`ChartSource::fetch` 产出 `qimen::ChartData` |
+| 命中 → `Intent`（19 种） | 响应意图：`IntentSink`，现在是 mock |
+| 术语弹层的壳、进场 / 离场 | 释义内容：`TermSource::lookup` |
+| 显式视图状态 `ViewState`（此刻长什么样） | 业务状态、会话、持久化 |
+| 过渡动画、主题、窗口装饰 | —— |
+
+`src/main.cpp` 里的 sink 是演示用 mock：收到意图只改 `ViewState`、不含业务；
+`activate`（存盘 / 导出 / 历史）只打印"后端未接"。`window_control` 不走 sink，
+由宿主直接调窗口接口。
+
+## 3. 三个接口
+
+### `ChartSource`（`src/backend.hpp`）
+
+```cpp
+virtual std::expected<qimen::ChartData, std::string>
+fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
+```
+
+- 只在 `request_key()` 变化时调用（盘型、时间、自选局、山向 / 穿壬 / 命理参数、
+  姓名、性别、金口诀地分）。`request_key` 的字段就是"一次排盘请求的全部身份"。
+- 默认实现包 `qimen::create_chart_data`，时盘 / 刻盘顺带 `create_jinkou_panel`。
+- **它在主线程上、帧回调或输入处理里被调用**。慢的排盘会卡住那一帧；真要慢，得
+  挪到工作线程，并给 `ViewState` 加一个"加载中"状态（现在没有）。
+- libqimen 的五个坑（USAGE-NOTES Q-01…Q-05）：
+  - `PalaceData` 的四维字 / 人八神 / 地八神 / 长生工厂**不填**，要从
+    `ChartData::xuan_nv_corners` / `human_deities` / `earth_deities` 取，长生用
+    `changsheng::for_stem`；
+  - 心盘 `palaces` 为空，原盘在 `background_palaces`；
+  - 没有公开的"单字 → 五行"查询，`src/palette.hpp` 的映射只用于着色；
+  - 无时区、无真太阳时；`now_year` 默认 2026，**必须显式传**；`custom_ju` 必须配
+    `custom_ju_yinyang`；
+  - `content::*` 表的键是显示名（八神 / 九星 / 八门要先换全名）。
+
+### `TermSource`（`src/terms.hpp`）
+
+`lookup(key)`，键形如 `shen:符` / `xing:任` / `men:杜` / `gan:己` / `gong:4` /
+`stage:旺衰` / `help:<name>`。默认实现查 libqimen 的 content 表，`help:` 读
+`assets/help/<name>.txt`（`#` 一级标题、`##` 小节）。宫内符号、详情里的值、
+"宫位详解"、工具列玄女按钮的右键都发 `show_term`。
+
+### `IntentSink`（`src/intent.hpp`）
+
+19 种 `Kind`，每种的 `target` / `value` 含义写在头文件的注释里。改枚举时注意：
+
+- `switch` 的 `case` 里声明变量要带花括号（踩过两次，P-21 / P-47）；
+- 鼠标点击与 LAP 的 `invoke` 共用 `dispatch_target()`，新节点要在那里加分支
+  ——命理步进器漏了一次，鼠标点它一直没反应（P-57）。
+
+## 4. 后端待办（建议顺序）
+
+1. **存盘 / 导出**。`ctl.action.<save|export|history>` 发 `Intent::activate`。
+   存盘要落的是 `ViewState::request`（`qimen::ChartDataOptions`）+ `jinkou_difen` +
+   `rotation` + 工具列开关 + 主题 + 选中宫。导出可以直接用宿主的帧捕获
+   （`--screenshot` / `render.snapshot` 已经在）。
+2. **历史**。前端只有按钮，没有列表。要先定一个 `HistorySource`（列表 + 读一条 +
+   删除），前端再画列表与恢复；恢复就是把第 1 条那份参数写回 `ViewState`。
+3. **命理流月 / 流日下钻**。libqimen 有现成的
+   `analysis::build_mingli_view(chart, dayun, year, month, …)`
+   （`include/qimen/analysis/mingli_view.h`）；前端现在只有四柱、大运、流年的静态表。
+4. **Mini 模式、设置面板**。界面还没画，需要前端先画，再接后端。
+5. **释义补全**。哪些键后端给不出内容，前端会显示"暂无释义"；玄女说明目前抄自
+   Qt 项目。
+6. **LAP 未接项**：`time.control`、AT-SPI、host-only 节点、事件订阅。
+
+## 5. libliui 侧：三个新接口待复核（未提交）
+
+应用默认的客户端装饰（圆角窗口 + 外框阴影 + 窗口按钮）依赖三个新公开接口。
+改动在 `~/jing/libliui` 的工作区里，**没有提交**，等作者复核：
+
+| 接口 | 作用 | 位置 |
+|---|---|---|
+| `libliui_core_window_move` | 交互式拖动（`xdg_toplevel.move`） | `src/core/window.cpp` |
+| `libliui_core_window_show_menu(window, x, y)` | 合成器窗口菜单，入参是内容坐标 | 同上 |
+| `libliui_core_window_set_transparent(window, bool)` | 帧清屏从 `{0,0,0,1}` 改成 `{0,0,0,0}`；默认仍不透明 | `src/core/window.cpp` 附近 |
+
+- `minimize()` / `toggle_maximize()` 公开 API 里本来就有。
+- C++ 封装在 `include/libliui/core/window.hpp`；`src/core/internal.hpp` 加了一个
+  `transparent` 字段；两份 ABI 快照与 `docs/LLM-API-INDEX.md` 已同步。
+- 已验证：libliui 重建通过；ABI 相关测试 13/13；帧探针里边距区像素 alpha 随阴影
+  衰减（`-6px` 处 34、`-14px` 处 8、`-27px` 处 1）。
+- 背景与 lyren 的做法见 USAGE-NOTES 的 L-08 及其补充。
+
+## 6. 接手时最容易踩的坑
+
+| 坑 | 一句话 | 条目 |
+|---|---|---|
+| `act` ok ≠ 生效 | LAP 验证要断言**效果**（值变没变、节点在不在），不能只看返回 | P-57 |
+| 回调装配时机 | 所有 `Window::Callbacks` 字段要在 `Window::create` 之前设好，否则没注册上 | P-43 |
+| key 名要自己解析 | `input.inject` 允许给 xkbcommon 的 keysym 名，宿主得用 `xkb_keysym_from_name` 转成数值 | P-44 |
+| 输入后同步 World | 注入 pointer / key / text 之后要 `refresh_world()`，否则紧跟的快照是上一帧 | P-58 |
+| configure 后请求一帧 | 窗口状态回调里只重建 Scene 不够，不请求帧就不 ack、不改 surface 几何 | P-59 |
+| 截图慢在客户端 | `lap` 的截图一步 3.5–4 s（纯 Python PNG 编码）；判断状态用 `observe.snapshot` | P-60 |
+| socket 路径 | 两个实例别共用同一个 `--agency` 路径，先退出的会把路径删掉 | P-61 |
+| `faint` 不是淡底色 | 它是文字 42%；悬停 / 按下底色用 `hover`（5%）/ `press`（9%） | P-50 |
+| 弹簧条目 | 收敛到非零的条目要留着（Scene 读它的值），目标全为 0 且收敛才能删 | P-53 |
+| 截图 / 自测不做过渡 | 否则截到中间态；动画期间每帧要重建 Scene + solve（约 3 ms） | P-54 / P-55 |
+| 透明窗口 | 窗口 surface 默认不透明；圆角与外框阴影依赖 `set_transparent` | L-08 |
+| 巽为风边界 | 22 个语义色、9 个 TextRole、字体族不可选；`custom` 节点两个轴都要显式尺寸；`row` 的 Fill 是"剩余空间"不是铺满 | AGENTS.md |
+
+## 7. 没验证过的
+
+- 最小化、工具栏空白处拖动、窗口菜单：与已验证的三个按钮同一条代码路径，但没有
+  自动化验证。
+- 真实 IME：只验证了注入文本与候选窗锚点。
+- 触屏 / 平板输入；scale ≠ 1.5 的会话。
+- 暗色主题只截了时盘一张。
+
+## 8. 文档地图
+
+| 文档 | 内容 |
+|---|---|
+| [README.md](../README.md) | 界面结构、构建、接口、稳定节点 id、LAP、验证 |
+| [USAGE-NOTES.md](USAGE-NOTES.md) | 19 轮、71 条：巽为风 / libliui / libqimen / 本项目的问题与结论 |
+| [DEVLOG.md](DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
+| [FRAMEWORK-NOTES.md](FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
+| [AGENTS.md](../AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |
