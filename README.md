@@ -255,6 +255,10 @@ python3 scripts/lap_smoke.py
 - 最小化、标题栏拖动、窗口菜单走的是与已验证按钮相同的代码路径，但没有自动化验证。
 - 只在 scale 1.5 的 Wayland 会话里验证过；触屏 / 平板输入与真实 IME 未验证。
 
+## 许可证
+
+MIT，见 [LICENSE](LICENSE)。
+
 ## 文档
 
 | 文档 | 内容 |
