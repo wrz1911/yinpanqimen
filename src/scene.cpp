@@ -340,15 +340,24 @@ Node make_top(const ViewState &view, const qimen::ChartData &chart) {
 
     const bool mini = view.mini;
     const float info_scale = mini ? 0.8f : 1.0f;
-    const float pillar_gap = mini ? 12.0f : kPillarGap;
+    const std::size_t pillar_count =
+        std::min(chart.pillar_labels.size(), chart.pillars.size());
+    // 四柱按实际列宽（干支 display 为 28px）算缩放，而不是按旧公式里
+    // 过宽的 56px 估；Mini 下放大后与左右信息块的上下沿基本持平。
+    const float pillar_gap = mini ? (pillar_count > 4 ? 16.0f : 22.0f)
+                                  : kPillarGap;
     float pillar_scale = 1.0f;
     if (mini) {
         const float block_width =
             (view.viewport_width - 2.0f * kTopPadX) / 3.0f;
-        const float available =
-            std::max(0.0f, block_width - 3.0f * pillar_gap);
-        pillar_scale = std::clamp(available / (4.0f * 56.0f), 0.55f,
-                                  0.9f);
+        const float gaps =
+            static_cast<float>(pillar_count > 1 ? pillar_count - 1 : 0) *
+            pillar_gap;
+        const float available = std::max(0.0f, block_width - gaps);
+        pillar_scale = std::clamp(
+            available / (static_cast<float>(std::max<std::size_t>(
+                              pillar_count, 1)) * 28.0f),
+            0.55f, pillar_count > 4 ? 0.96f : 1.05f);
     }
     const auto top_row = [&](const std::string &id, const std::string &label,
                              const std::string &value,
@@ -372,9 +381,7 @@ Node make_top(const ViewState &view, const qimen::ChartData &chart) {
     Node pillars = make_node("top.pillars.row", Kind::row);
     hug_size(pillars);
     gap_px(pillars, pillar_gap);
-    const std::size_t count =
-        std::min(chart.pillar_labels.size(), chart.pillars.size());
-    for (std::size_t index = 0; index < count; ++index) {
+    for (std::size_t index = 0; index < pillar_count; ++index) {
         push(pillars, pillar("top.pillar." + std::to_string(index),
                              chart.pillar_labels[index], chart.pillars[index],
                              pillar_scale, pillar_scale));
