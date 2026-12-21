@@ -4416,6 +4416,17 @@ int main(int argc, char **argv) {
                         xun::find_node(plan->root, "center.header.pan") ==
                             nullptr,
                     "Mini 盘型红字移到长生按钮右侧");
+                {
+                    const xun::SolvedNode *gan = xun::find_node(
+                        plan->root, "board.palace.4.heaven.chars.0");
+                    const xun::SolvedNode *star =
+                        xun::find_node(plan->root, "board.palace.4.star");
+                    selftest.expect(
+                        gan != nullptr && star != nullptr &&
+                            std::abs(gan->box.height - star->box.height) <
+                                0.5f,
+                        "Mini 天地盘干与星/门同字号");
+                }
                 selftest.expect(
                     xun::find_node(plan->root, "ctl.theme") == nullptr &&
                         xun::find_node(plan->root, "ctl.action.export") ==

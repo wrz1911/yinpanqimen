@@ -591,7 +591,7 @@ Node stem_symbols(const std::string &id, int palace, const std::string &text,
 
 Node palace_line(const std::string &id, std::optional<Node> left,
                  std::optional<Node> middle, std::optional<Node> right,
-                 Align vertical) {
+                 Align vertical, bool wide_sides = false) {
     Node line = make_node(id, Kind::row);
     fill_width(line);
     line.layout.height = SizeSpec::hug();
@@ -600,6 +600,11 @@ Node palace_line(const std::string &id, std::optional<Node> left,
     const auto fill_slot = [&](const char *suffix, Align align,
                                std::optional<Node> &content) {
         Node cell = slot(id + suffix, align);
+        if (wide_sides) {
+            // Mini 隐藏人/地八神后中槽为空；左右槽加宽给两字天/地盘干与
+            // 星/门，保证窗口最小时干字不小于其余符号。
+            cell.layout.width = SizeSpec::fill(suffix[1] == 'm' ? 1.0f : 4.0f);
+        }
         if (content) {
             push(cell, std::move(*content));
         }
@@ -677,8 +682,10 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
     // 衬页模式内容区更矮：宫内上下 padding 再收 2px。
     const float pad_y =
         view.sheet_inset > 0.0f ? kPalacePadY - 2.0f : kPalacePadY;
-    const float pad_x = view.sheet_inset > 0.0f ? kPalacePadX - 4.0f
-                                                 : kPalacePadX;
+    const float pad_x = view.mini
+                            ? 4.0f
+                            : (view.sheet_inset > 0.0f ? kPalacePadX - 4.0f
+                                                       : kPalacePadX);
     pad(inner, pad_x, pad_y, pad_x, pad_y);
 
     // 阴盘：中宫不写符号。
@@ -716,9 +723,8 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
         kong = std::move(holder);
     }
 
-    // Mini 的正方形板还要给暗干带留边；两字干在紧凑 0.9 字号下会溢出槽位。
-    const float stem_scale =
-        view.compact() ? (view.mini ? 0.6f : 0.9f) : 1.0f;
+    // Mini 左右槽加宽后，天/地盘干与神/星/门同字号；普通紧凑仍用 0.9。
+    const float stem_scale = view.compact() && !view.mini ? 0.9f : 1.0f;
 
     // inner 是 overlay：父 overlay 的 align_y 对所有子节点生效，不能给三个
     // 行分别指定 top/center/bottom。每行先包一层 fill 的 overlay，把行放在
@@ -738,7 +744,8 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                                 ? chart.xuan_nv_corners[index]
                                 : std::string(),
                             "ypq.palace.corner"),
-                     std::move(kong), Align::start), Align::start, "layer");
+                     std::move(kong), Align::start, true), Align::start,
+               "layer");
     place_row(palace_line(id + ".row2",
                      stem_symbols(id + ".heaven",
                                   number, palace.heaven_stem.value_or(""),
@@ -756,7 +763,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                                   : std::optional<ui::ThemeColor>(
                                         ui::ThemeColor::water)),
                      symbol(id + ".star", palace.star.value_or(""),
-                            symbol_role), Align::center),
+                            symbol_role), Align::center, true),
                Align::center, "layer");
     place_row(palace_line(id + ".row3",
                      stem_symbols(id + ".earth",
@@ -782,7 +789,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                              gate.style.custom_text_color = "sihai.po";
                          }
                          return gate;
-                     }(), Align::end),
+                     }(), Align::end, true),
                Align::end, "layer");
     push(cell, std::move(inner));
     return cell;
@@ -876,7 +883,7 @@ Node make_tool_column(const ViewState &view, const qimen::ChartData &chart) {
     tools.layout.width =
         SizeSpec::fixed(Length::px(view.mini ? 134.0f : 100.0f));
     tools.layout.height = SizeSpec::fill();
-    tools.layout.align_y = Align::center;
+    tools.layout.align_y = view.mini ? Align::start : Align::center;
     gap_px(tools, 5.0f);
     pad(tools, 4.0f, 8.0f, 4.0f, 8.0f);
     if (view.mini) {
