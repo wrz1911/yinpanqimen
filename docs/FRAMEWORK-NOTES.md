@@ -141,7 +141,6 @@
 |---|---|
 | 历史 / 存盘 / 导出 | 本地 `HistoryStore` 与 HTTP + SQLite `HttpHistorySource` 都已接；认证 / 多用户 / TLS / 离线合并 / 分页搜索仍缺 |
 | 请求参数持久化 / 恢复 | `ViewState::request` 等参数每次从头开始 |
-| 真太阳时 / 时区 | libqimen 不带 |
 | 心盘与命理的写回 | 目前只在 `ViewState` 里草稿 |
 | 命理流月 / 流日下钻 | libqimen 的 `analysis::build_mingli_view` 现成，未接 |
 

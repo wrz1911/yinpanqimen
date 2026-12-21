@@ -21,6 +21,7 @@
 | 验证 | 在用户当前 Wayland 会话里跑并截图 |
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
+| 时间口径 | 不做真太阳时 / 时区换算；直接用输入的时辰 / 本地时间 |
 | 交接 | 前端功能到第 19 轮；第 21–43 轮是 libliui B-703…B-734 的复验与采用（逐轮记录在 [`docs/history/`](docs/history/README.md)）；第 44 轮能力补齐、第 45 轮节点缩放、第 46 轮 LAP host-only 与事件订阅、第 47 轮本地存盘 / 历史 / 导出、第 48 轮 HistorySource 接口与导出目录、第 49 轮运行时字体切换、第 50 轮 HTTP + SQLite 服务端历史、第 51 轮异步历史与设置面板、第 52 轮公共字体枚举 API、第 53 轮后端小修、第 54 轮缺口盘点（HANDOVER §19 交回后端）；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
@@ -221,7 +222,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   四维字与人 / 地八神取 `ChartData::xuan_nv_corners` / `human_deities` / `earth_deities`。
 - 心盘 `palaces` 为空、原盘在 `background_palaces`（前端把空宫画成淡色底图）。
 - 没有公开的"单字 → 五行"查询；`src/palette.hpp` 里的映射只用于着色。
-- 无时区 / 真太阳时；`now_year` 要显式传；`custom_ju` 必须配 `custom_ju_yinyang`。
+- 无时区 / 真太阳时换算；本应用按用户输入的时辰 / 本地时间直接使用。`now_year` 要显式传；`custom_ju` 必须配 `custom_ju_yinyang`。
 
 ## 框架使用笔记
 
