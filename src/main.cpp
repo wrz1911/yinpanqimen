@@ -73,6 +73,7 @@ struct Options {
     qimen::CivilTime time{2026, 9, 23, 14, 0, 0};
     int selected_palace = 0;
     bool dark = false;
+    std::optional<libliui::core::Color> accent;
     bool selftest = false;
     float width = 1440.0f;
     float height = 900.0f;
@@ -86,6 +87,41 @@ bool parse_time(std::string_view text, qimen::CivilTime &time) {
     }
     time = qimen::CivilTime{year, month, day, hour, minute, 0};
     return true;
+}
+
+std::optional<libliui::core::Color> parse_hex_color(std::string_view text) {
+    if (!text.empty() && text.front() == '#') {
+        text.remove_prefix(1);
+    }
+    if (text.size() != 6) {
+        return std::nullopt;
+    }
+    const auto nibble = [](char c) -> int {
+        if (c >= '0' && c <= '9') {
+            return c - '0';
+        }
+        if (c >= 'a' && c <= 'f') {
+            return c - 'a' + 10;
+        }
+        if (c >= 'A' && c <= 'F') {
+            return c - 'A' + 10;
+        }
+        return -1;
+    };
+    int channels[3] = {};
+    for (int channel = 0; channel < 3; ++channel) {
+        const int high = nibble(text[static_cast<std::size_t>(channel * 2)]);
+        const int low =
+            nibble(text[static_cast<std::size_t>(channel * 2 + 1)]);
+        if (high < 0 || low < 0) {
+            return std::nullopt;
+        }
+        channels[channel] = high * 16 + low;
+    }
+    return libliui::core::Color{
+        static_cast<float>(channels[0]) / 255.0f,
+        static_cast<float>(channels[1]) / 255.0f,
+        static_cast<float>(channels[2]) / 255.0f, 1.0f};
 }
 
 bool parse_options(int argc, char **argv, Options &options) {
@@ -145,6 +181,17 @@ bool parse_options(int argc, char **argv, Options &options) {
                 std::fprintf(stderr, "--theme expects light|dark\n");
                 return false;
             }
+        } else if (argument == "--accent") {
+            const char *value = next();
+            const auto parsed =
+                value != nullptr
+                    ? parse_hex_color(std::string_view(value))
+                    : std::nullopt;
+            if (!parsed) {
+                std::fprintf(stderr, "--accent expects #RRGGBB\n");
+                return false;
+            }
+            options.accent = *parsed;
         } else if (argument == "--size") {
             const char *value = next();
             int width = 0, height = 0;
@@ -205,6 +252,7 @@ bool parse_options(int argc, char **argv, Options &options) {
             std::fprintf(stderr,
                          "usage: %s [--pan 1..6] [--time \"YYYY-MM-DD HH:MM\"]\n"
                          "          [--select 0..9] [--theme light|dark]\n"
+                         "          [--accent #RRGGBB]\n"
                          "          [--size WxH] [--screenshot PATH]\n"
                          "          [--term \"xing:任\"] [--agency SOCKET] [--sheet]\n"
                          "          [--ssd] [--stats]\n"
@@ -329,8 +377,23 @@ int main(int argc, char **argv) {
         std::fprintf(stderr, "application creation failed\n");
         return 1;
     }
-    auto theme_created = ui::Theme::create(options.dark ? ui::ThemeKind::dark
-                                                         : ui::ThemeKind::light);
+    const auto make_theme = [&options](bool dark) -> std::optional<ui::Theme> {
+        auto created = ui::Theme::create(dark ? ui::ThemeKind::dark
+                                              : ui::ThemeKind::light);
+        if (!created) {
+            return std::nullopt;
+        }
+        if (!options.accent) {
+            return std::move(*created);
+        }
+        auto custom = created->with_color(ui::ThemeColor::accent,
+                                          *options.accent);
+        if (!custom) {
+            return std::nullopt;
+        }
+        return std::move(*custom);
+    };
+    auto theme_created = make_theme(options.dark);
     if (!theme_created) {
         std::fprintf(stderr, "theme creation failed\n");
         return 1;
@@ -999,8 +1062,7 @@ int main(int argc, char **argv) {
         if (theme_dirty) {
             // 主题切换：重建 Theme 与依赖它的 leaf。
             theme_dirty = false;
-            if (auto fresh = ui::Theme::create(view.dark ? ui::ThemeKind::dark
-                                                         : ui::ThemeKind::light)) {
+            if (auto fresh = make_theme(view.dark)) {
                 theme = std::move(*fresh);
                 if (chart) {
                     register_leaves(resources, *theme, *chart, view);

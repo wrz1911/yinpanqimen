@@ -42,6 +42,7 @@
 | 20 | 交接：写 `docs/HANDOVER.md`；README 按 libliui 的风格重写；C++26 硬基线（CMake + `src/baseline.hpp` 守卫 + 依赖脚本） | 故意用 `-std=c++20` 验证守卫报错；全量构建 + 自测 + 冒烟 | Clang 在 C++23 下也把 `__cpp_static_assert` 报成 C++26 的值，守卫只能用 `__cplusplus` |
 | 21 | 复验 libliui B-703…B-714；采用 `hit_transparent` 并删除 `palace_at` / `term_key_at`；回填 README / AGENTS / HANDOVER / FRAMEWORK-NOTES / USAGE-NOTES 的状态 | libliui Debug 11 项相关测试；yinpanqimen 重建 + `--selftest`（70 帧）+ `lap_smoke.py`（30 项） | 旧坑需要分"框架已修 / 应用已采用 / 应用未采用"三种状态，不能笼统写"已修"；LAP 动作后同步、time.control、缓存帧 freshness 是宿主责任 |
 | 22 | 采用 libliui B-715 公开动画原语：`src/motion.hpp` 转发 `libliui/ui/motion.hpp`，保留本应用 `pace` | `ui.core_state`（Debug/Release）+ 应用重建 + `--selftest` + `lap_smoke` | 公开曲线/弹簧不等于 Scene 动画值通道；颜色插值、宿主帧泵仍待解决 |
+| 23 | 采用 libliui B-716 主题颜色覆盖：`--accent #RRGGBB` 通过 `Theme::with_color` 派生 accent | libliui `ui.theme_c`/`ui.theme_cpp`/ABI/API 索引；应用普通与自定义 accent 自测、LAP 冒烟、截图 | Theme 只能覆盖基础 token；派生 token 与主题文件仍不可写；字体族等剩余缺口未动 |
 
 ## 现在的规模
 

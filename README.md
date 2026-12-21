@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，业务待后端（2026-12，第 22 轮：libliui 动画原语采用）。前端不含排盘、规则、历史与持久化；接手清单见 [交接心得](docs/HANDOVER.md)。
+**阶段：** 界面完成，业务待后端（2026-12，第 23 轮：主题颜色覆盖采用）。前端不含排盘、规则、历史与持久化；接手清单见 [交接心得](docs/HANDOVER.md)。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -52,6 +52,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--time "YYYY-MM-DD HH:MM"` | 排盘时间 |
 | `--select 0..9` | 初始选中宫 |
 | `--theme light\|dark` | 主题（默认浅色 Paper） |
+| `--accent #RRGGBB` | 覆盖主题的 accent 色（其余 token 不变） |
 | `--size WxH` | 窗口逻辑尺寸（默认 1440×900，最小 1024×680；窄于 1180 进入紧凑布局） |
 | `--screenshot PATH` | 捕获一帧写 PNG 后退出 |
 | `--quit-after-ms N` | 超时退出 |
@@ -248,8 +249,9 @@ libliui B-712 已优化 `lap` 透明窗口的 PNG 编码（纯 Python 边带反�
 
 ## 已知限制
 
-- 颜色只有主题的 22 个语义色、字号只有 9 个 `TextRole`、字体族不可选（巽为风 Style
-  的边界）；阴影 / 渐变等质感由 custom leaf 用 Canvas 画。
+- 主题仍是 22 个语义色、字号仍是 9 个 `TextRole`、字体族不可选；基础颜色可通过
+  `Theme::with_color` / `--accent` 覆盖，派生 token 仍由框架计算。阴影 / 渐变等
+  质感由 custom leaf 用 Canvas 画。
 - 盘面符号字号仍由 `TextRole` 固定；巽为风已提供 `text_scale` / `shrink_text`，
   本应用尚未接入，最小尺寸仍为 1024×680。
 - 外圈竖排位只有 44px 高，五个字放不下，竖排时取前 3 字（月将全名 / 天将 + 地支）；
@@ -272,6 +274,7 @@ MIT，见 [LICENSE](LICENSE)。
 | [docs/USAGE-NOTES.md](docs/USAGE-NOTES.md) | 19 轮开发过程里的问题与结论，71 条，按轮次 |
 | [docs/DEVLOG.md](docs/DEVLOG.md) | 每轮做了什么、怎么验证的、踩到什么 |
 | [docs/FRAMEWORK-NOTES.md](docs/FRAMEWORK-NOTES.md) | 对巽为风 / libliui / LAP 的看法与缺口清单 |
-| [docs/LIBLIUI-2026-12-21.md](docs/LIBLIUI-2026-12-21.md) | libliui B-703…B-714 复验、已修 / 未修状态与验证命令 |
+| [docs/LIBLIUI-2026-12-21.md](docs/LIBLIUI-2026-12-21.md) | libliui B-703…B-716 复验、已修 / 未修状态与验证命令 |
 | [docs/LIBLIUI-2026-12-21-MOTION.md](docs/LIBLIUI-2026-12-21-MOTION.md) | B-715 公开动画原语与 yinpanqimen 的采用记录 |
+| [docs/LIBLIUI-2026-12-21-THEME.md](docs/LIBLIUI-2026-12-21-THEME.md) | B-716 主题颜色覆盖与 yinpanqimen 的 `--accent` 采用记录 |
 | [AGENTS.md](AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |

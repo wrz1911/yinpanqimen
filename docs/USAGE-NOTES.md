@@ -5,7 +5,7 @@
 > 标注：**已验证** = 亲手复现并确认；**推测** = 读源码/文档得出，未复现；
 > **未验证** = 没跑过。
 >
-> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语；
+> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖；
 > 下面带"已修 / 部分修 / 未采用"的标题是这一轮复验后的状态。完整对照与复现命令见
 > [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。
 
@@ -94,11 +94,14 @@
 
 ## B. libliui
 
-### L-01 Theme 不可写（已验证）
+### L-01 Theme 不可写（已验证；B-716 部分修，`--accent` 已采用）
 
-- 公开 API 只有 `create` / `high_contrast` / `color` / `metric`（`ui/theme.h`），没有
-  setter。22 个语义色之外的颜色只能在 leaf 里自己画，深浅两套都得自己维护。
-- `THEMING.md` 说"以后可以基于公共 token API 定义自己的主题"——这个 API 还没有。
+- 旧 API 只有 `create` / `high_contrast` / `color` / `metric`（`ui/theme.h`），
+  没有 setter；22 个语义色之外的颜色只能在 leaf 里自己画。
+- B-716 增加 `Theme::with_color` / `libliui_ui_theme_with_color`，可从内置
+  主题复制并覆盖一个基础颜色 token；派生 token 仍不可直接写。应用新增
+  `--accent #RRGGBB` 使用它；不传选项时视觉不变。
+- 仍没有主题文件、多套命名主题、新增 token 或从空主题开始的入口。
 
 ### L-02 字体族不可选（已验证）
 
@@ -826,3 +829,22 @@ libliui 在 `9766e4f` 把内部 `Bezier` / `Spring` 变成公开 header-only 的
 
 验证：编译通过；`--selftest` PASS（70 帧）；`scripts/lap_smoke.py` 30 项 PASS。
 详见 [`LIBLIUI-2026-12-21-MOTION.md`](LIBLIUI-2026-12-21-MOTION.md)。
+
+---
+
+## 第 23 轮 · B-716 主题颜色覆盖
+
+libliui 在 `c68adcb` 增加 `libliui_ui_theme_with_color` /
+`Theme::with_color`：复制内置主题并覆盖一个基础颜色 token，源主题不变；
+派生 token（`on_accent` / `faint` / `line` / `surface_edge` / `fill`）
+写入返回 `UNSUPPORTED`。
+
+应用新增 `--accent #RRGGBB`，初始主题与主题切换都通过 `with_color` 派生
+accent；不传选项时沿用 Light / Dark。它解决了 L-01 中“主题颜色不可写”的
+最小用例，但没有主题文件、多套命名主题、新 token，也没有让派生 token 独立
+可写。
+
+验证：重建通过；普通与 `--accent '#ff7a1a'` 的 `--selftest` 均 PASS（70 帧）；
+`scripts/lap_smoke.py` 30 项 PASS；`--accent bad` 报
+`--accent expects #RRGGBB`。详见
+[`LIBLIUI-2026-12-21-THEME.md`](LIBLIUI-2026-12-21-THEME.md)。
