@@ -1149,17 +1149,24 @@ Node make_toolbar(const ViewState &view, const qimen::ChartData &chart) {
         node.style.scale_channel = id + ".scale.press";
         return node;
     };
-    push(row, ui_chip("ctl.theme", view.dark ? "主题 深色" : "主题 浅色"));
+    // Mini 只留存盘 / 历史；主题、导出、设置让位给右侧三大金刚。
+    if (!view.mini) {
+        push(row, ui_chip("ctl.theme", view.dark ? "主题 深色" : "主题 浅色"));
+    }
     const bool history_busy =
         view.history_activity != HistoryActivity::idle;
     push(row, ui_chip("ctl.action.save",
                       view.history_activity == HistoryActivity::saving
                           ? "存盘中"
                           : "存盘"));
-    push(row, ui_chip("ctl.action.export", "导出"));
+    if (!view.mini) {
+        push(row, ui_chip("ctl.action.export", "导出"));
+    }
     push(row, ui_chip("ctl.action.history",
                       history_busy ? "历史…" : "历史"));
-    push(row, ui_chip("ctl.action.settings", "设置"));
+    if (!view.mini) {
+        push(row, ui_chip("ctl.action.settings", "设置"));
+    }
     // Mini / 完整：切换左右栏可见性（双击中宫也可以）。紧凑布局是减法：
     // 非 Mini 时只在非紧凑宽屏显示；Mini 时宽度 >= 1180 仍给一个「完整」出口
     //（Mini 默认尺寸 1200×680 走高度紧凑，按钮保留；1024 宽则只靠双击退出）。

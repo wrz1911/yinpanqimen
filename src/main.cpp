@@ -4411,6 +4411,16 @@ int main(int argc, char **argv) {
                 selftest.expect(
                     xun::find_node(plan->root, "top.left.jieqi") == nullptr,
                     "Mini 隐藏最长节气行");
+                selftest.expect(
+                    xun::find_node(plan->root, "ctl.theme") == nullptr &&
+                        xun::find_node(plan->root, "ctl.action.export") ==
+                            nullptr &&
+                        xun::find_node(plan->root, "ctl.action.settings") ==
+                            nullptr &&
+                        xun::find_node(plan->root, "win.min") != nullptr &&
+                        xun::find_node(plan->root, "win.max") != nullptr &&
+                        xun::find_node(plan->root, "win.close") != nullptr,
+                    "Mini 顶栏隐藏主题/导出/设置，保留三大金刚");
                 click("ctl.mini");
                 break;
             }
