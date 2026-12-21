@@ -718,13 +718,6 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
     const auto hidden = [&](int palace) {
         return chart.hidden_stems[static_cast<std::size_t>(palace - 1)];
     };
-    bool push_hidden_outward = false;
-    for (const std::string &stem : chart.hidden_stems) {
-        if (qimen::utf8::count(stem) > 1) {
-            push_hidden_outward = true;
-            break;
-        }
-    }
     float hidden_line_height = hidden_style->size * 1.2f;
     {
         const libliui_text_style c_style = to_c_text_style(*hidden_style);
@@ -794,14 +787,17 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
         }
         return LIBLIUI_RESULT_OK;
     };
-    const float top_y = push_hidden_outward
-                            ? node.box.y + ring + 1.0f +
-                                  hidden_line_height * 0.5f
-                            : top;
-    const float bottom_y = push_hidden_outward
-                               ? node.box.y + node.box.height - ring - 1.0f -
-                                     hidden_line_height * 0.5f
-                               : bottom;
+    // 单字暗干保持原来的带中心；双字（寄干）远离外框、往宫格一侧靠，
+    // 不按带中心居中。
+    const float old_center = ring + palette::kBoardBand * 0.5f;
+    const auto top_y = qimen::utf8::count(hidden(9)) > 1
+                           ? node.box.y + ring + inner - 2.0f -
+                                 hidden_line_height * 0.5f
+                           : node.box.y + old_center;
+    const auto bottom_y = qimen::utf8::count(hidden(1)) > 1
+                              ? node.box.y + node.box.height - ring - inner +
+                                    2.0f + hidden_line_height * 0.5f
+                              : node.box.y + node.box.height - old_center;
     libliui_result result = draw_hidden(9, column_center(1), top_y);
     if (result != LIBLIUI_RESULT_OK) {
         return result;
@@ -815,14 +811,14 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
     for (int row = 0; row < 3; ++row) {
         const int lp = left_palaces[static_cast<std::size_t>(row)];
         const int rp = right_palaces[static_cast<std::size_t>(row)];
-        const float lx = push_hidden_outward
-                             ? node.box.x + ring + 1.0f +
+        const float lx = qimen::utf8::count(hidden(lp)) > 1
+                             ? node.box.x + ring + inner - 2.0f -
                                    hidden_width(lp) * 0.5f
-                             : left;
-        const float rx = push_hidden_outward
-                             ? node.box.x + node.box.width - ring - 1.0f -
-                                   hidden_width(rp) * 0.5f
-                             : right;
+                             : node.box.x + ring + old_center;
+        const float rx = qimen::utf8::count(hidden(rp)) > 1
+                             ? node.box.x + node.box.width - ring - inner +
+                                   2.0f + hidden_width(rp) * 0.5f
+                             : node.box.x + node.box.width - ring - old_center;
         result = draw_hidden(lp, lx, row_center(row));
         if (result != LIBLIUI_RESULT_OK) {
             return result;
