@@ -240,6 +240,19 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 - 前端两处 `engine->solve` 恢复传 `&layout_cache`；`--stats` 有命中，真实启动盘面
   min L≈8；selftest / lap_smoke / probe golden 通过。
 
+## 第 75 轮（C2 剩余 + libliui B-741 自动时钟 + 验证）
+
+- C2：history server 删除写 tombstone，`?since=` 返回 `removed`；`HttpHistorySource`
+  增加 5s 后台 outbox 重试、内存读缓存回退（list/list_page/load）；TLS CA 环境变量
+  显式传给 libcurl；`async_history_smoke` 改为缓存回退语义。
+- C1：第二实例转发 `XDG_ACTIVATION_TOKEN`，最小化时激活请求在主循环直接处理；
+  KWin 实测未最小化可激活，最小化无桌面 token 不恢复（Wayland 无 unminimize）。
+- libliui B-741：`Scene::advance_to(now)` / `Engine::solve_animated`，前端改用自动时钟；
+  libliui 全量 160 项测试通过。
+- 验证：offline_outbox（含后台 flush）、auth_history、async_history、remote_history、
+  persistence、last_state、single_instance、tls_history；app selftest / lap / golden；
+  `build-asan` 下 selftest / probe golden / probe history 通过（detect_leaks=0）。
+
 ## 本项目踩过的坑
 
 1. ~~**`board.marks` 挡住命中**~~（已修，B-703）：盘外暗干 / 驿马 leaf 覆盖整个
@@ -282,7 +295,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 （77 项 LAP 断言）、`python3 scripts/persistence_smoke.py`、
 `python3 scripts/font_history_smoke.py`、`python3 scripts/remote_history_smoke.py`、
 `python3 scripts/async_history_smoke.py`、`python3 scripts/settings_smoke.py`、
-`python3 scripts/last_state_smoke.py`、`python3 scripts/auth_history_smoke.py`、`python3 scripts/xinpan_persist_smoke.py`、`python3 scripts/single_instance_smoke.py`、`python3 scripts/offline_outbox_smoke.py`、
+`python3 scripts/last_state_smoke.py`、`python3 scripts/auth_history_smoke.py`、`python3 scripts/xinpan_persist_smoke.py`、`python3 scripts/single_instance_smoke.py`、`python3 scripts/offline_outbox_smoke.py`、`python3 scripts/tls_history_smoke.py`、
 `./build/yinpanqimen_probe [fill|align|app|terms|mingli|xinpan|history|popups|bench]`、`./build/yinpanqimen --stats`。
 
 开发过程（每轮做了什么、怎么验证、关键发现）见

@@ -18,12 +18,12 @@
 
 ## A. 巽为风（`include/libliui/xun.hpp`）
 
-### X-10 没有过渡 / 动画原语（已验证；已修，只剩自动时钟）
+### X-10 没有过渡 / 动画原语（已验证；已修）
 
 - 原状：状态切换是瞬时的；hover / 选中 / 盘型切换的过渡要应用自己写帧泵。
 - 现在：曲线 / 弹簧 / `AnimatedValue`、`Style` ColorMix 与 Scene 动画值通道都有
-  了（B-715 / B-719 / B-726 / B-730 / B-731），本应用已采用。仍没有的是求解器
-  自动时钟：通道值仍由宿主每帧推进（`scene.advance(dt)` + 自己算曲线）。
+  了（B-715 / B-719 / B-726 / B-730 / B-731），本应用已采用。求解器自动时钟已在
+  libliui B-741 / 前端第 75 轮接入：`Scene::advance_to(now)` / `solve_animated`。
 
 ### X-11 未验证
 
@@ -270,7 +270,7 @@
 （standard / emphasized / exit）+ 以"到达 99% 的秒数"为 response 的 `Spring` +
 `pace` 常量。本项目在 `src/motion.hpp` 里按同样的思路重新实现了一份。
 
-### X-14 巽为风曾经没有动画原语，Style 也表达不了插值（已验证；已修，只剩自动时钟）
+### X-14 巽为风曾经没有动画原语，Style 也表达不了插值（已验证；已修）
 
 - **现象**：选中 / 悬停过渡要宿主自己做：按 id 存弹簧状态，每帧推进后**重建
   Scene 并重新 solve**。`Style` 的 `fill` / `text_color` 是主题色枚举，没有
@@ -279,7 +279,7 @@
   文字用两层叠放（普通色 + 强调色，强调层 `opacity` = 选中进度）。
 - **成本已测**：第 19 轮 P-55 量过（动画帧中位 3.1 ms）；第 43 轮改为 Scene 通道后
   纯动画帧不重建 Scene（实测中位 1.8 ms）。
-- **B-726**：`ui::AnimatedValue` 提供 target/当前值，宿主每帧 advance；Scene/leaf 读取 `value()`；仍没有求解器自动动画时钟。
+- **B-726**：`ui::AnimatedValue` 提供 target/当前值，宿主每帧 advance；Scene/leaf 读取 `value()`。**B-741** 起提供自动时钟入口，宿主只需传绝对单调秒。
 
 ### P-25 背景 leaf 不能当 row 的子节点（已验证）
 

@@ -3,8 +3,8 @@
 
 - 参考服务 --delay-ms 1500；act 调用应在 1s 内返回，LAP 快照仍可读；
 - 打开历史先看到 loading 弹层，再等到条目；
-- 服务在慢列表请求中途被终止：弹层出现重试，应用仍存活；
-- 服务离线时保存也快速返回并报错，应用继续可用。
+- 服务在慢列表请求中途被终止：列表回退到内存缓存，应用仍存活；
+- 服务离线时保存快速返回并报错（写 outbox），历史仍可读缓存。
 """
 
 from __future__ import annotations
@@ -151,28 +151,22 @@ def main(argv: list[str] | None = None) -> int:
         wait_for(client, lambda nodes: "ctl.history.close" not in nodes,
                  "close history")
 
-        # 3. 慢列表请求进行中终止服务：错误状态 + 重试按钮，应用不崩溃。
+        # 3. 慢列表请求进行中终止服务：回退缓存，应用不崩溃。
         client.act("ctl.action.history")
         wait_for(client, lambda nodes: "ctl.history.close" in nodes,
                  "second loading popup")
         server.terminate()
         server.wait(timeout=2)
         wait_for(client,
-                 lambda nodes: "ctl.history.retry" in nodes,
-                 "retry after server stopped")
+                 lambda nodes: f"ctl.history.item.{id_a}" in nodes,
+                 "cached history after server stopped")
         if app.poll() is not None:
             raise RuntimeError("app exited after server stopped")
-        client.act("ctl.history.retry")
-        time.sleep(1.0)
-        wait_for(client, lambda nodes: "ctl.history.retry" in nodes,
-                 "retry remains offline")
-        if app.poll() is not None:
-            raise RuntimeError("app exited after offline retry")
         client.act("ctl.history.close")
         wait_for(client, lambda nodes: "ctl.history.close" not in nodes,
-                 "close failed history")
+                 "close cached history")
 
-        # 4. 离线保存同样不阻塞；最终仍能打开历史并看到重试。
+        # 4. 离线保存不阻塞（写 outbox）；历史仍可用缓存读取。
         _, offline_save_latency = timed(lambda: client.act("ctl.action.save"))
         if offline_save_latency > 1.0:
             raise RuntimeError(
@@ -184,8 +178,8 @@ def main(argv: list[str] | None = None) -> int:
         if app.poll() is not None:
             raise RuntimeError("app exited after offline save")
         client.act("ctl.action.history")
-        wait_for(client, lambda nodes: "ctl.history.retry" in nodes,
-                 "offline history error")
+        wait_for(client, lambda nodes: f"ctl.history.item.{id_a}" in nodes,
+                 "offline cached history")
 
         client.call("session.close")
         app.terminate()
@@ -194,9 +188,9 @@ def main(argv: list[str] | None = None) -> int:
         except subprocess.TimeoutExpired:
             app.kill()
         log = app.stderr.read() if app.stderr else ""
-        if "save failed" not in log or "history list failed" not in log:
+        if "save failed" not in log:
             raise RuntimeError(
-                "missing failure logs:\n" + log[-2000:])
+                "missing save failure log:\n" + log[-2000:])
         print("async history smoke passed")
         return 0
     finally:

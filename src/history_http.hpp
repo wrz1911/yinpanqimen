@@ -3,6 +3,9 @@
 #include <filesystem>
 #include <mutex>
 #include <string>
+#include <thread>
+#include <unordered_map>
+#include <vector>
 
 #include "history.hpp"
 
@@ -15,6 +18,7 @@ public:
     explicit HttpHistorySource(std::string base_url,
                                std::string token = std::string{},
                                std::filesystem::path outbox_path = {});
+    ~HttpHistorySource() override;
 
     std::expected<HistoryEntry, std::string> save(
         const ViewSnapshot &snapshot) const override;
@@ -38,13 +42,22 @@ private:
     void enqueue_outbox(std::string operation_json) const;
     std::expected<void, std::string> replay_operation(
         std::string_view operation_json) const;
+    HistoryListPage cached_page(const HistoryListQuery &query) const;
+    void remember_entries(const std::vector<HistoryEntry> &entries) const;
+    void remember_snapshot(std::string_view id,
+                           const ViewSnapshot &snapshot) const;
 
     std::string base_url_;
     std::string token_;
     std::filesystem::path outbox_path_;
+    mutable std::recursive_mutex operation_mutex_;
     mutable std::mutex outbox_mutex_;
     mutable bool flushing_ = false;
     mutable bool replaying_ = false;
+    std::jthread retry_thread_;
+    mutable std::vector<HistoryEntry> cache_entries_;
+    mutable std::unordered_map<std::string, ViewSnapshot> cache_snapshots_;
+    mutable bool cache_loaded_ = false;
 };
 
 } // namespace yinpanqimen

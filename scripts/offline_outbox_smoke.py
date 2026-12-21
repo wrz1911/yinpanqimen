@@ -143,7 +143,7 @@ def main(argv: list[str] | None = None) -> int:
 
         server = start_server(port, db)
         wait_server(base_url)
-        client.act("ctl.action.history")
+        # 不触发任何历史请求：等待后台定时重试（5s 周期）自己 flush。
         deadline = time.monotonic() + 8.0
         while time.monotonic() < deadline:
             try:
@@ -153,7 +153,11 @@ def main(argv: list[str] | None = None) -> int:
                 pass
             time.sleep(0.1)
         else:
-            raise RuntimeError("outbox was not flushed after reconnect")
+            raise RuntimeError("outbox was not flushed by background retry")
+        client.act("ctl.action.history")
+        wait_for(client, lambda n: "ctl.history.close" in n,
+                 "history popup after background flush")
+        client.act("ctl.history.close")
         client.call("session.close")
         sock.close()
         print("offline outbox smoke passed")

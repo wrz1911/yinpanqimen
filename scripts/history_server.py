@@ -2,8 +2,10 @@
 """yinpanqimen 历史参考服务：HTTP JSON + SQLite。
 
 协议（v1）：
-  GET    /v1/history          -> {"entries": [...], "total", "limit", "offset"}
-                               支持 ?limit=&offset=&q=&pan_type=&from=&to=&since=；标题搜索、盘型、日期与增量过滤
+  GET    /v1/history          -> {"entries": [...], "total", "limit", "offset",
+                                  "removed": [...]}
+                               支持 ?limit=&offset=&q=&pan_type=&from=&to=&since=；
+                               标题搜索、盘型、日期与 since 增量；since 响应含删除 id
   POST   /v1/history          -> 请求 {"snapshot": {...}}；返回 {"entry": {...}}
   GET    /v1/history/<id>     -> {"entry": {...}, "snapshot": {...}}
   PATCH  /v1/history/<id>     -> 修改 title / note / favorite
@@ -11,10 +13,11 @@
   DELETE /v1/history          -> 204；可选 ?pan_type= 清空某一盘型
   GET    /health              -> {"status": "ok"}
 
-语义：服务端是权威存储；条目不可变，保存总是新建一条；删除是硬删除，
-没有离线队列或合并。客户端动作即时写穿，列表刷新即可看到其他客户端的变更。
+语义：服务端是权威存储；普通保存新建一条，`unique=1` 按签名事务替换并合并
+favorite / 空 note；删除写 tombstone，供 since 增量返回 removed。客户端 outbox、
+后台重试与读取缓存回退在 HttpHistorySource 侧。
 可选 --token 对所有 /v1/* 请求要求 Authorization: Bearer <token>；
-可选 --tls-cert/--tls-key 由本进程直接提供 TLS。
+可选 --tls-cert/--tls-key 由本进程直接提供 TLS（smoke 见 tls_history_smoke.py）。
 """
 
 from __future__ import annotations
@@ -44,6 +47,12 @@ CREATE TABLE IF NOT EXISTS history (
     signature TEXT NOT NULL DEFAULT ''
 )
 """
+REMOVED_SCHEMA = """
+CREATE TABLE IF NOT EXISTS deleted_history (
+    id TEXT PRIMARY KEY,
+    deleted_at TEXT NOT NULL
+)
+"""
 
 
 def utc_now() -> str:
@@ -58,6 +67,18 @@ def make_id() -> str:
 def valid_id(value: str) -> bool:
     return bool(value) and all(
         c.isascii() and (c.isalnum() or c in "-_.") for c in value
+    )
+
+
+def record_removed(connection: sqlite3.Connection, ids: list[str],
+                   stamp: str | None = None) -> None:
+    if not ids:
+        return
+    deleted_at = stamp or utc_now()
+    connection.executemany(
+        "INSERT INTO deleted_history (id, deleted_at) VALUES (?, ?) "
+        "ON CONFLICT(id) DO UPDATE SET deleted_at = excluded.deleted_at",
+        [(entry_id, deleted_at) for entry_id in ids],
     )
 
 
@@ -114,6 +135,7 @@ class HistoryHandler(BaseHTTPRequestHandler):
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.db_path)
         connection.execute(SCHEMA)
+        connection.execute(REMOVED_SCHEMA)
         columns = {row[1] for row in connection.execute(
             "PRAGMA table_info(history)")}
         for name, declaration in (
@@ -180,6 +202,11 @@ class HistoryHandler(BaseHTTPRequestHandler):
                 total = connection.execute(
                     "SELECT COUNT(*) FROM history" + where, args
                 ).fetchone()[0]
+                removed = []
+                if since:
+                    removed = [row[0] for row in connection.execute(
+                        "SELECT id FROM deleted_history WHERE deleted_at > ? "
+                        "ORDER BY deleted_at DESC, id DESC", (since,))]
                 rows = connection.execute(
                     "SELECT id, title, saved_at, note, favorite, pan_type, "
                     "updated_at FROM history" + where +
@@ -196,6 +223,7 @@ class HistoryHandler(BaseHTTPRequestHandler):
                 "total": total,
                 "limit": limit,
                 "offset": offset,
+                "removed": removed,
             })
             return
         prefix = "/v1/history/"
@@ -276,6 +304,8 @@ class HistoryHandler(BaseHTTPRequestHandler):
                             note = next((row[1] for row in existing if row[1]),
                                         note)
                         favorite = favorite or any(row[2] for row in existing)
+                        record_removed(connection,
+                                       [row[0] for row in existing])
                         connection.execute(
                             "DELETE FROM history WHERE signature = ?",
                             (signature,))
@@ -290,6 +320,11 @@ class HistoryHandler(BaseHTTPRequestHandler):
                      int(favorite), pan_type, saved_at, signature),
                 )
                 if unique:
+                    stale = [row[0] for row in connection.execute(
+                        "SELECT id FROM history WHERE id NOT IN "
+                        "(SELECT id FROM history ORDER BY saved_at DESC, id DESC "
+                        "LIMIT 50)")]
+                    record_removed(connection, stale)
                     connection.execute(
                         "DELETE FROM history WHERE id NOT IN "
                         "(SELECT id FROM history ORDER BY saved_at DESC, id DESC "
@@ -386,10 +421,16 @@ class HistoryHandler(BaseHTTPRequestHandler):
                 return
             with self._connect() as connection:
                 if pan_type is None:
+                    ids = [row[0] for row in connection.execute(
+                        "SELECT id FROM history")]
                     connection.execute("DELETE FROM history")
                 else:
+                    ids = [row[0] for row in connection.execute(
+                        "SELECT id FROM history WHERE pan_type = ?",
+                        (pan_type,))]
                     connection.execute(
                         "DELETE FROM history WHERE pan_type = ?", (pan_type,))
+                record_removed(connection, ids)
             self._send(204)
             return
         prefix = "/v1/history/"
@@ -405,6 +446,8 @@ class HistoryHandler(BaseHTTPRequestHandler):
                 "DELETE FROM history WHERE id = ?", (entry_id,)
             )
             deleted = cursor.rowcount
+            if deleted:
+                record_removed(connection, [entry_id])
         if deleted == 0:
             self._send(404, {"error": "not found"})
             return
@@ -429,6 +472,7 @@ def main(argv: list[str] | None = None) -> int:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(db_path) as connection:
         connection.execute(SCHEMA)
+        connection.execute(REMOVED_SCHEMA)
     HistoryHandler.db_path = str(db_path)
     HistoryHandler.delay_ms = max(0, args.delay_ms)
     HistoryHandler.token = args.token

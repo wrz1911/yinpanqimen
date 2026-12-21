@@ -100,8 +100,9 @@
 
 1. **Style 字段仍少**（已验证）：阴影、渐变、字重、字距、虚线边框仍没有；文字对齐、
    `text_scale`、ColorMix、rich runs 已提供。视觉自由仍主要靠 leaf。
-2. **自动动画时钟没有**（已验证）：Scene 通道（B-730 / B-731）有了，值仍由宿主每帧
-   推进（`scene.advance(dt)` + 自己算曲线），没有求解器自己走时钟的入口。
+2. **自动动画时钟**（B-741 已修）：Scene 通道（B-730 / B-731）仍可由宿主
+   `advance(dt)` 推进；B-741 新增 `advance_to(now)` / `Engine::solve_animated(..., now)`，
+   Scene 自己算帧差，宿主仍决定帧泵时机。
 3. **诊断会刷屏**（已验证）：小窗口下几十条 warning，缺少分级与聚合。
 4. **未验证**：`xun_json` 的 `run_tool` headless 流程（本应用一直直接用 C++）。
 
@@ -141,7 +142,7 @@ Mini 模式、设置弹层、历史弹层（搜索 + 分页）、存盘 / 导出
 
 | 缺口 | 影响 |
 |---|---|
-| 自动动画时钟 | 通道值仍由宿主推进；没有"求解器自己走时钟"的入口 |
+| 自动动画时钟 | **已修**：libliui B-741 提供 `Scene::advance_to(now)` / `Engine::solve_animated(..., now)`；前端第 75 轮接入自动时钟（宿主仍决定帧泵时机） |
 | 任意字体家族 / 每 glyph face | 只有 default / alternate 两个角色 |
 | 毛玻璃 | 没有 backdrop 模糊；节点级缩放已在第 45 轮通过 `Style::scale` 接入按压缩放 |
 | LayoutCache 与动画通道 | **已修**：libliui B-740 将引用通道的当前值纳入 key（opacity / mix / scale / scroll）；前端第 74 轮恢复传长期 cache，真实启动不再发灰 |
@@ -150,8 +151,8 @@ Mini 模式、设置弹层、历史弹层（搜索 + 分页）、存盘 / 导出
 
 | 项 | 现状 |
 |---|---|
-| 历史服务生产化剩余 | 本地 `HistoryStore` 与 HTTP + SQLite `HttpHistorySource`；元数据 / 筛选 / 分页 / 导入导出 / 存档 / 去重 / 50 条 / 日期过滤 / `updated_at`+`since` / 唯一签名 upsert / outbox / 写锁已做。剩余：删除 tombstone、真正多端合并、outbox 后台重试与读取回退、多写者读一致性、TLS 自动握手测试。**多用户隔离不做**（单人排盘应用） |
-| C1 单实例 | 第 69 轮已做 `state_dir/instance.sock` + `request_activation`；待第二实例参数转发与真实合成器最小化恢复手测 |
+| 历史服务生产化剩余 | 本地 `HistoryStore` 与 HTTP + SQLite `HttpHistorySource`；元数据 / 筛选 / 分页 / 导入导出 / 存档 / 去重 / 50 条 / 日期过滤 / `updated_at`+`since` / 唯一签名 upsert / tombstone / outbox+后台重试+离线读缓存 / 写锁已做；TLS 自签握手 smoke 通过。剩余：真正多端字段级合并、多写者读一致性。**多用户隔离不做**（单人排盘应用） |
+| C1 单实例 | 第 69 轮已做 `state_dir/instance.sock` + `request_activation`；第 75 轮转发 `XDG_ACTIVATION_TOKEN`，KWin 实测未最小化激活成功；最小化需桌面启动 token，普通命令行参数转发仍缺 |
 | C3 玄女/金口诀内容 | 用户 2026-12-21 决定采用 Qt 原文，`xuannv.txt` / `jinkou.txt` 已接入 `help:`；不再列为重写待办 |
 | 命理列式表格（B3） | 已完成：后端 `MingLiTable` + `MingLiSource::table`（第 68 轮）；前端第 71 轮改列式表（横向滚动，点列/流年复用 drill.pick）；旧网格已替换 |
 | Mini 模式 | 后端契约 + 前端界面完成；LAP 注入与用户真实合成器手测均通过；只剩可选右键菜单 / 命令入口 |

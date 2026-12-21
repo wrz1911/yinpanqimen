@@ -381,3 +381,11 @@ Mini 右键入口（真实合成器手测已由用户确认通过）。
 不传 layout_cache（solve ≈1.0 ms）。`--screenshot` / 自测原本不走动画路径不受影响。
 libliui 侧缓存与动画通道问题记在 FRAMEWORK-NOTES。Mini 真实合成器手测由用户确认通过。
 
+
+
+## 14. 第 75 轮：C2 剩余 + 自动时钟 + 验证
+
+- C2：删除 tombstone + since.removed、outbox 后台重试、离线读缓存；
+- C1：转发 `XDG_ACTIVATION_TOKEN`；KWin 未最小化激活成功，最小化无 token 不恢复；
+- libliui B-741 自动动画时钟；前端接入；
+- TLS 自签握手 smoke、ASan/UBSan selftest/probe 通过。

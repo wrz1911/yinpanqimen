@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面与后端接口均已补齐（2026-12，第 74 轮：libliui B-740 修 LayoutCache 动画通道缓存键，前端恢复长期缓存；第 71 轮接后端 B3 列式表格与 C2 日期范围筛选）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [后端交接书](docs/BACKEND-HANDOFF.md)（背景见 [交接心得](docs/HANDOVER.md)）。
+**阶段：** 界面与后端接口均已补齐（2026-12，第 75 轮：后端 C2 删除 tombstone / 后台 outbox / 离线读缓存；libliui B-741 自动动画时钟；TLS / ASan 验证）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [后端交接书](docs/BACKEND-HANDOFF.md)（背景见 [交接心得](docs/HANDOVER.md)）。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -18,7 +18,7 @@ yinpanqimen 是一个阴盘奇门的**前端**。它用 libliui 的巽为风（`
 > 验证入口：`--selftest`、`scripts/lap_smoke.py`、`scripts/persistence_smoke.py`、
 > `scripts/font_history_smoke.py`、`scripts/remote_history_smoke.py`、
 > `scripts/async_history_smoke.py`、`scripts/settings_smoke.py`、`scripts/last_state_smoke.py`、
-> `scripts/auth_history_smoke.py`、`scripts/xinpan_persist_smoke.py`、`scripts/single_instance_smoke.py`、`scripts/offline_outbox_smoke.py`、`yinpanqimen_probe mingli|xinpan|terms|history|popups|golden|bench`、`--stats`。改完先跑前两个与 persistence smoke。
+> `scripts/auth_history_smoke.py`、`scripts/xinpan_persist_smoke.py`、`scripts/single_instance_smoke.py`、`scripts/offline_outbox_smoke.py`、`scripts/tls_history_smoke.py`、`yinpanqimen_probe mingli|xinpan|terms|history|popups|golden|bench`、`--stats`。改完先跑前两个与 persistence smoke。
 
 ## 界面结构
 
@@ -88,6 +88,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `scripts/xinpan_persist_smoke.py` | 心盘 overlay 写入 last.json 并跨启动恢复冒烟 |
 | `scripts/single_instance_smoke.py` | 单实例注册、第二实例激活并退出的冒烟 |
 | `scripts/offline_outbox_smoke.py` | HTTP 历史断线 outbox 入队与重连 flush 冒烟 |
+| `scripts/tls_history_smoke.py` | 自签 CA 的 TLS 历史服务、错误 CA 拒绝与客户端存盘冒烟 |
 | `--stats` | 逐帧打印 solve / draw / scroll 耗时与 rebuild 次数，退出时汇总 |
 | `--term "xing:任"` | 启动时直接打开一条术语释义（演示用） |
 | `--ring none\|tianmen\|xuannv\|year\|month\|day\|hour` | 外圈模式 |
@@ -320,6 +321,10 @@ python3 scripts/auth_history_smoke.py
 
 # 10. 心盘 overlay 跨启动冒烟
 python3 scripts/xinpan_persist_smoke.py
+
+# 10.5 TLS 自签历史服务 / outbox 后台重试 / 离线缓存
+python3 scripts/offline_outbox_smoke.py
+python3 scripts/tls_history_smoke.py
 
 # 11. headless 性能基准 / 弹层诊断 / 应用内逐帧耗时
 ./build/yinpanqimen_probe bench

@@ -88,6 +88,7 @@ struct HistoryListQuery {
 struct HistoryListPage {
     std::vector<HistoryEntry> entries;
     int total = 0;
+    std::vector<std::string> removed; // 服务端 since 增量中的删除 id
 };
 
 // 历史弹层每页条数（前端与存储实现共用）。

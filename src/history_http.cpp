@@ -2,7 +2,11 @@
 
 #include <curl/curl.h>
 
+#include <algorithm>
+#include <cctype>
+#include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <mutex>
 #include <string_view>
@@ -72,6 +76,15 @@ std::expected<Response, std::string> request(std::string_view method,
         headers = curl_slist_append(headers, authorization.c_str());
     }
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    // 显式尊重常见的 CA 环境变量：某些 libcurl 构建不会自动读取它们，
+    // 也让本地自签证书测试可以注入测试 CA。
+    if (const char *ca_bundle = std::getenv("CURL_CA_BUNDLE");
+        ca_bundle != nullptr && *ca_bundle != '\0') {
+        curl_easy_setopt(curl, CURLOPT_CAINFO, ca_bundle);
+    } else if (const char *ca_file = std::getenv("SSL_CERT_FILE");
+               ca_file != nullptr && *ca_file != '\0') {
+        curl_easy_setopt(curl, CURLOPT_CAINFO, ca_file);
+    }
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 2000L);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 8000L);
@@ -227,6 +240,20 @@ std::expected<HistoryEntry, std::string> parse_entry(const Json &node) {
     return entry;
 }
 
+std::string lower_text(std::string_view text) {
+    std::string result;
+    result.reserve(text.size());
+    for (const unsigned char character : text) {
+        result.push_back(static_cast<char>(std::tolower(character)));
+    }
+    return result;
+}
+
+std::string entry_date(const HistoryEntry &entry) {
+    return entry.saved_at.size() >= 10 ? entry.saved_at.substr(0, 10)
+                                       : entry.saved_at;
+}
+
 } // namespace
 
 HttpHistorySource::HttpHistorySource(std::string base_url,
@@ -238,12 +265,33 @@ HttpHistorySource::HttpHistorySource(std::string base_url,
     while (!base_url_.empty() && base_url_.back() == '/') {
         base_url_.pop_back();
     }
+    if (!outbox_path_.empty()) {
+        retry_thread_ = std::jthread([this](std::stop_token stop) {
+            while (!stop.stop_requested()) {
+                for (int step = 0; step < 50 && !stop.stop_requested();
+                     ++step) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                }
+                if (!stop.stop_requested()) {
+                    flush_outbox();
+                }
+            }
+        });
+    }
+}
+
+HttpHistorySource::~HttpHistorySource() {
+    if (retry_thread_.joinable()) {
+        retry_thread_.request_stop();
+        retry_thread_.join();
+    }
 }
 
 void HttpHistorySource::flush_outbox() const {
     if (outbox_path_.empty()) {
         return;
     }
+    std::lock_guard operation_lock(operation_mutex_);
     std::lock_guard lock(outbox_mutex_);
     if (flushing_) {
         return;
@@ -345,8 +393,76 @@ std::expected<void, std::string> HttpHistorySource::replay_operation(
     return std::unexpected("unknown outbox operation: " + kind);
 }
 
+void HttpHistorySource::remember_entries(
+    const std::vector<HistoryEntry> &entries) const {
+    for (const HistoryEntry &entry : entries) {
+        const auto existing = std::find_if(
+            cache_entries_.begin(), cache_entries_.end(),
+            [&](const HistoryEntry &candidate) {
+                return candidate.id == entry.id;
+            });
+        if (existing == cache_entries_.end()) {
+            cache_entries_.push_back(entry);
+        } else {
+            *existing = entry;
+        }
+    }
+}
+
+void HttpHistorySource::remember_snapshot(std::string_view id,
+                                          const ViewSnapshot &snapshot) const {
+    cache_snapshots_[std::string(id)] = snapshot;
+}
+
+HistoryListPage HttpHistorySource::cached_page(
+    const HistoryListQuery &query) const {
+    std::vector<HistoryEntry> filtered;
+    const std::string needle = lower_text(query.query);
+    for (const HistoryEntry &entry : cache_entries_) {
+        if (query.pan_type && entry.pan_type != *query.pan_type) {
+            continue;
+        }
+        const std::string date = entry_date(entry);
+        if (!query.from.empty() && date < query.from) {
+            continue;
+        }
+        if (!query.to.empty() && date > query.to) {
+            continue;
+        }
+        const std::string &updated =
+            entry.updated_at.empty() ? entry.saved_at : entry.updated_at;
+        if (!query.since.empty() && updated <= query.since) {
+            continue;
+        }
+        if (!needle.empty() &&
+            lower_text(entry.title).find(needle) == std::string::npos) {
+            continue;
+        }
+        filtered.push_back(entry);
+    }
+    std::sort(filtered.begin(), filtered.end(),
+              [](const HistoryEntry &left, const HistoryEntry &right) {
+                  if (left.saved_at != right.saved_at) {
+                      return left.saved_at > right.saved_at;
+                  }
+                  return left.id > right.id;
+              });
+    HistoryListPage page;
+    page.total = static_cast<int>(filtered.size());
+    const int offset = std::max(0, query.offset);
+    const int limit = query.limit > 0 ? query.limit : 500;
+    for (int index = offset;
+         index < static_cast<int>(filtered.size()) &&
+         static_cast<int>(page.entries.size()) < limit;
+         ++index) {
+        page.entries.push_back(filtered[static_cast<std::size_t>(index)]);
+    }
+    return page;
+}
+
 std::expected<HistoryEntry, std::string> HttpHistorySource::save(
     const ViewSnapshot &snapshot) const {
+    std::lock_guard operation_lock(operation_mutex_);
     if (!replaying_) {
         flush_outbox();
     }
@@ -369,11 +485,17 @@ std::expected<HistoryEntry, std::string> HttpHistorySource::save(
     if (!parsed->contains("entry")) {
         return std::unexpected("server response has no entry");
     }
-    return parse_entry((*parsed)["entry"]);
+    auto entry = parse_entry((*parsed)["entry"]);
+    if (entry) {
+        remember_entries({*entry});
+        remember_snapshot(entry->id, snapshot);
+    }
+    return entry;
 }
 
 std::expected<HistoryEntry, std::string> HttpHistorySource::save_unique(
     const ViewSnapshot &snapshot) const {
+    std::lock_guard operation_lock(operation_mutex_);
     Json body;
     body["snapshot"] = Json::parse(snapshot_to_json(snapshot));
     body["signature"] = history_signature(snapshot);
@@ -397,11 +519,17 @@ std::expected<HistoryEntry, std::string> HttpHistorySource::save_unique(
     if (!parsed->contains("entry")) {
         return std::unexpected("server response has no entry");
     }
-    return parse_entry((*parsed)["entry"]);
+    auto entry = parse_entry((*parsed)["entry"]);
+    if (entry) {
+        remember_entries({*entry});
+        remember_snapshot(entry->id, snapshot);
+    }
+    return entry;
 }
 
 std::expected<std::vector<HistoryEntry>, std::string> HttpHistorySource::list()
     const {
+    std::lock_guard operation_lock(operation_mutex_);
     if (!replaying_) {
         flush_outbox();
     }
@@ -413,6 +541,9 @@ std::expected<std::vector<HistoryEntry>, std::string> HttpHistorySource::list()
                                 std::to_string(offset);
         const auto response = request("GET", url, "", token_);
         if (!response) {
+            if (cache_loaded_) {
+                return cache_entries_;
+            }
             return std::unexpected(response.error());
         }
         const auto parsed = parse_json(*response);
@@ -440,11 +571,18 @@ std::expected<std::vector<HistoryEntry>, std::string> HttpHistorySource::list()
             break;
         }
     }
+    cache_entries_ = entries;
+    cache_loaded_ = true;
+    for (const HistoryEntry &entry : entries) {
+        const auto cached = cache_snapshots_.find(entry.id);
+        (void)cached;
+    }
     return entries;
 }
 
 std::expected<HistoryListPage, std::string> HttpHistorySource::list_page(
     const HistoryListQuery &query) const {
+    std::lock_guard operation_lock(operation_mutex_);
     if (!replaying_) {
         flush_outbox();
     }
@@ -471,6 +609,9 @@ std::expected<HistoryListPage, std::string> HttpHistorySource::list_page(
     }
     const auto response = request("GET", url, "", token_);
     if (!response) {
+        if (cache_loaded_) {
+            return cached_page(query);
+        }
         return std::unexpected(response.error());
     }
     const auto parsed = parse_json(*response);
@@ -492,11 +633,21 @@ std::expected<HistoryListPage, std::string> HttpHistorySource::list_page(
     if (parsed->contains("total") && (*parsed)["total"].is_number_integer()) {
         page.total = (*parsed)["total"].get<int>();
     }
+    if (parsed->contains("removed") && (*parsed)["removed"].is_array()) {
+        for (const Json &removed : (*parsed)["removed"]) {
+            if (removed.is_string()) {
+                page.removed.push_back(removed.get<std::string>());
+            }
+        }
+    }
+    remember_entries(page.entries);
+    cache_loaded_ = true;
     return page;
 }
 
 std::expected<ViewSnapshot, std::string> HttpHistorySource::load(
     std::string_view id) const {
+    std::lock_guard operation_lock(operation_mutex_);
     if (!replaying_) {
         flush_outbox();
     }
@@ -507,6 +658,10 @@ std::expected<ViewSnapshot, std::string> HttpHistorySource::load(
         request("GET", base_url_ + "/v1/history/" + std::string(id), "",
             token_);
     if (!response) {
+        const auto cached = cache_snapshots_.find(std::string(id));
+        if (cached != cache_snapshots_.end()) {
+            return cached->second;
+        }
         return std::unexpected(response.error());
     }
     const auto parsed = parse_json(*response);
@@ -516,11 +671,16 @@ std::expected<ViewSnapshot, std::string> HttpHistorySource::load(
     if (!parsed->contains("snapshot")) {
         return std::unexpected("server response has no snapshot");
     }
-    return snapshot_from_json_text((*parsed)["snapshot"].dump());
+    auto snapshot = snapshot_from_json_text((*parsed)["snapshot"].dump());
+    if (snapshot) {
+        remember_snapshot(id, *snapshot);
+    }
+    return snapshot;
 }
 
 std::expected<void, std::string> HttpHistorySource::update_meta(
     std::string_view id, const HistoryMeta &meta) const {
+    std::lock_guard operation_lock(operation_mutex_);
     if (!replaying_) {
         flush_outbox();
     }
@@ -552,11 +712,19 @@ std::expected<void, std::string> HttpHistorySource::update_meta(
                                     ? std::string{}
                                     : ": " + response->body.substr(0, 200)));
     }
+    for (HistoryEntry &entry : cache_entries_) {
+        if (entry.id == id) {
+            entry.title = meta.title.empty() ? entry.title : meta.title;
+            entry.note = meta.note;
+            entry.favorite = meta.favorite;
+        }
+    }
     return {};
 }
 
 std::expected<void, std::string> HttpHistorySource::remove(
     std::string_view id) const {
+    std::lock_guard operation_lock(operation_mutex_);
     if (!replaying_) {
         flush_outbox();
     }
@@ -567,6 +735,17 @@ std::expected<void, std::string> HttpHistorySource::remove(
         request("DELETE", base_url_ + "/v1/history/" + std::string(id), "",
             token_);
     if (!response) {
+        if (!replaying_ && transport_error(response.error())) {
+            enqueue_outbox(Json{{"kind", "remove"},
+                                {"id", std::string(id)}}.dump());
+        }
+        cache_entries_.erase(
+            std::remove_if(cache_entries_.begin(), cache_entries_.end(),
+                           [&](const HistoryEntry &entry) {
+                               return entry.id == id;
+                           }),
+            cache_entries_.end());
+        cache_snapshots_.erase(std::string(id));
         return std::unexpected(response.error());
     }
     if (response->status < 200 || response->status >= 300) {
@@ -576,11 +755,19 @@ std::expected<void, std::string> HttpHistorySource::remove(
                                     ? std::string{}
                                     : ": " + response->body.substr(0, 200)));
     }
+    cache_entries_.erase(
+        std::remove_if(cache_entries_.begin(), cache_entries_.end(),
+                       [&](const HistoryEntry &entry) {
+                           return entry.id == id;
+                       }),
+        cache_entries_.end());
+    cache_snapshots_.erase(std::string(id));
     return {};
 }
 
 std::expected<void, std::string> HttpHistorySource::clear(
     std::optional<qimen::PanType> pan_type) const {
+    std::lock_guard operation_lock(operation_mutex_);
     if (!replaying_) {
         flush_outbox();
     }
@@ -606,6 +793,25 @@ std::expected<void, std::string> HttpHistorySource::clear(
                                (response->body.empty()
                                     ? std::string{}
                                     : ": " + response->body.substr(0, 200)));
+    }
+    if (!pan_type) {
+        cache_entries_.clear();
+        cache_snapshots_.clear();
+    } else {
+        std::vector<std::string> removed;
+        cache_entries_.erase(
+            std::remove_if(cache_entries_.begin(), cache_entries_.end(),
+                           [&](const HistoryEntry &entry) {
+                               if (entry.pan_type == *pan_type) {
+                                   removed.push_back(entry.id);
+                                   return true;
+                               }
+                               return false;
+                           }),
+            cache_entries_.end());
+        for (const std::string &id : removed) {
+            cache_snapshots_.erase(id);
+        }
     }
     return {};
 }

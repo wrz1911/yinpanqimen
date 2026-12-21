@@ -94,6 +94,7 @@
 | 72 | 修盘面发灰：帧内 solve 不再复用 LayoutCache（缓存键不含动画通道值，ResolvedStyle 被冻在首帧 opacity；hover/press/淡入/淡出随之恢复）；Mini 真实合成器手测由用户确认通过，文档移除该待办 | selftest 78 行（27 诊断）/ lap_smoke 77 项 / probe golden 18 cases / popups / mingli / history / xinpan / 12 个 smoke；真实启动 LAP 截图盘面 min L=21（修复前 104）、--stats 帧耗时约 1ms | libliui LayoutCache 与通道缓存问题记在 FRAMEWORK-NOTES，未改 libliui |
 | 73 | 交接记录写明 libliui LayoutCache 与动画通道问题（BACKEND-HANDOFF §3.6：根因行号、复现步骤、前端规避、建议修法与验收；HANDOVER §6 坑表加一行） | 文档核对 + 链接检查（无代码改动） | 待 libliui / 巽为风侧修复缓存键后，前端可再评估恢复传 layout_cache |
 | 74 | libliui B-740 修复 LayoutCache：cache_key 纳入节点 / 状态样式 / role recipe 引用的动画通道当前值；前端恢复帧内 solve / refresh_world 传 layout_cache；补 B-740 文档与 core.xun 回归 | libliui 全量 160 项 ctest；app selftest / lap_smoke / probe golden；--stats 616 entries / 210 hits；真实启动截图盘面 min L≈8 | 动画通道多时会按节点引用值失效缓存；仍有自动动画时钟等 D 组缺口 |
+| 75 | 后端 C2 收尾：删除 tombstone + since.removed；outbox 5s 后台重试 + 离线读缓存回退；C1 转发 XDG 激活 token 并在最小化时主循环处理；libliui B-741 自动动画时钟并由前端接入；TLS smoke + CA 环境变量；ASan/UBSan 自测/探针 | libliui 160 项 ctest；app selftest/lap/golden；offline_outbox/auth/async/remote/persistence/last_state/single_instance/tls smoke；ASan selftest + probe golden/history | C1 最小化且无桌面 token 时 KWin 不恢复；多端字段级合并/多写者读一致性未做；ASan 关了 leak 检测 |
 
 ## 现在的规模
 

@@ -1095,8 +1095,12 @@ int main(int argc, char **argv) {
         } else {
             view.xinpan_kun2_options = {};
         }
+        const bool previous_clock_started = scene.animation_clock_started;
+        const double previous_clock_time = scene.animation_time;
         auto previous_channels = std::move(scene.animations);
         scene = build_scene(view, *chart);
+        scene.animation_clock_started = previous_clock_started;
+        scene.animation_time = previous_clock_time;
         for (auto &[name, channel] : previous_channels) {
             if (!scene.animations.contains(name)) {
                 scene.animations.emplace(std::move(name),
@@ -3593,6 +3597,16 @@ int main(int argc, char **argv) {
                     .value = palace});
     }
 
+    const auto apply_instance_activation = [&]() {
+        std::string activation_token;
+        if (!window || !instance ||
+            !instance->take_activation(&activation_token)) {
+            return;
+        }
+        (void)window->request_activation(activation_token);
+        std::fprintf(stderr, "instance: activation requested\n");
+    };
+
     Window::Callbacks callbacks;
     callbacks.frame = [&](Canvas &canvas) {
         const auto size = canvas.size();
@@ -3600,10 +3614,7 @@ int main(int argc, char **argv) {
             return;
         }
         ++frame_count;
-        if (window && instance && instance->take_activation()) {
-            (void)window->request_activation();
-            std::fprintf(stderr, "instance: activation requested\n");
-        }
+        apply_instance_activation();
 
         if (theme_dirty) {
             // 主题切换：重建 Theme 与依赖它的 leaf。
@@ -3656,7 +3667,7 @@ int main(int argc, char **argv) {
                 animating = true;
             }
         }
-        scene.advance(dt);
+        scene.advance_to(now);
         for (std::size_t index = 0; index < palette::pan_types.size();
              ++index) {
             const std::string channel_name =
@@ -3866,7 +3877,8 @@ int main(int argc, char **argv) {
             }
         }
         const auto t_frame = std::chrono::steady_clock::now();
-        auto solved = engine->solve(*theme, scene, last_viewport, &layout_cache);
+        auto solved = engine->solve_animated(*theme, scene, last_viewport, now,
+                                             &layout_cache);
         if (!solved) {
             return;
         }
@@ -4878,6 +4890,8 @@ int main(int argc, char **argv) {
     if (instance) {
         instance->set_wake([&] {
             auto *task = new std::function<void()>([&] {
+                // 窗口最小化时可能没有帧回调；激活请求必须直接在主循环处理。
+                apply_instance_activation();
                 if (window) {
                     (void)window->request_frame();
                 }

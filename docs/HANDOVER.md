@@ -17,7 +17,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 | 交互 | 鼠标 / 键盘 / 滚轮 / 文本输入（IME 锚点）/ LAP 注入；悬停（含胶囊 fill_mix）、按压、选中、弹层进出场、盘型切换交叉淡化都有过渡；小窗口字号自适应（1100×720 / 1024×680 诊断归零）；HTTP 历史操作异步化；Mini 可双击中宫或点工具栏按钮切换 |
 | 验证 | `--selftest` 78 行 ok（含 27 项场景诊断）、`scripts/lap_smoke.py` 77 项、`persistence/font/remote/async/settings/last_state/xinpan_persist/auth/atspi/lap_events smoke`、`probe mingli|xinpan|terms|history|popups|golden`、headless 性能基准、`--stats` 逐帧耗时；LAP `time.control` 暂停 / step 实测过 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则在后端；存盘 / 历史有本地 `HistoryStore` 与 HTTP + SQLite 实现 |
-| 后端待办 | 完整交接清单见 [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md)（第 67 轮；第 68–70 轮：B3、C1 单实例、C2 日期/增量/唯一签名/outbox/本地锁、C3 已做）。仍待：C2 删除 tombstone / 后台重试 / 读取离线缓存回退、C1 参数转发与真实合成器手测、TLS 自动握手测试 |
+| 后端待办 | 完整交接清单见 [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md)（第 67 轮；第 68–75 轮：B3、C1 单实例 + token、C2 日期/增量/唯一签名/tombstone/outbox/离线缓存/本地锁、C3 已做）。仍待：C2 真正多端合并 / 多写者读一致性、C1 参数转发与 KWin 最小化恢复（无桌面 token 时）、libliui 其余 D 组 |
 | libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21–56 轮采用 libliui B-703…B-737，逐轮记录在 [history/](history/README.md)（总表 [LIBLIUI-2026-12-21.md](history/LIBLIUI-2026-12-21.md)） |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径；LAP 开启后动画时钟是 World 时间 |
 
@@ -103,19 +103,20 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
    `update_meta` / `clear` / 历史 JSON 导入导出 / `.qimen` 存档、`save_unique` 去重与
    50 条 trim；第 69 轮加日期范围过滤（`from`/`to`，本地 + HTTP）；第 70 轮加
    `updated_at` / `since` 增量查询、HTTP 唯一签名 upsert、离线 outbox（传输失败入队，
-   下次请求 flush）和本地历史写文件锁。仍有限制：无删除 tombstone（增量只报改/增）、
-   离线写入失败仍先回报错误、outbox 仅在下一次请求时重试、锁只保护本地写不提供多写者
-   的读一致性。前端历史 UI 已有元数据/筛选/清空/导出导入/存档；日期范围 UI 可直接用
-   `HistoryListQuery.from/to`。**多用户隔离 / 多租户不做**：用户明确这是单用户排盘程序。
+   下次请求 flush）和本地历史写文件锁；第 75 轮删除写 tombstone（`since` 返回
+   `removed`）、outbox 5s 后台重试、断线时列表 / 打开历史回退内存缓存。仍缺真正的
+   多端字段级合并与多写者读一致性；离线写入失败仍先回报调用方。前端历史 UI 已有
+   元数据/筛选/清空/导出导入/存档及日期范围；**多用户隔离 / 多租户不做**：用户明确
+   这是单用户排盘程序。
 2. **释义/详解**。第 62 轮已扩展 `TermSource`（geju / wu_cheng / shi_shen /
    na_yin / shen_sha / blocks / help:jinkou）；前端第 64 / 66 轮已接完整详解、十神/纳音/
    神煞点击。`xuannv.txt` / `jinkou.txt` 按用户 2026-12-21 决定使用 Qt 原文，视为完成。
 3. **Mini 模式**。契约 `src/mini_mode.hpp` + 前端界面（第 58 轮）都已就位；双击中宫 /
    工具栏按钮切换已用 LAP 注入验证（第 59 轮）；**用户 2026-12-21 已在真实合成器上
    手测双击 / 切换 / 还原，没有问题，手测项关闭**。剩下只有可选的右键菜单 / 命令入口。
-4. **桌面服务**：第 69 轮已加单实例激活（`state_dir/instance.sock` + 窗口
-   `request_activation()`）；窗口尺寸恢复已有前端 `window.json`；剩余为真实合成器手测
-   与激活参数转发。
+4. **桌面服务**：第 69 轮已加单实例激活（`state_dir/instance.sock`）；第 75 轮转发
+   `XDG_ACTIVATION_TOKEN`，KWin 实测未最小化可激活、最小化时需桌面启动 token；窗口
+   尺寸恢复已有 `window.json`；普通命令行参数转发仍缺。
 5. **时间口径**：用户明确**不做真太阳时 / 时区换算**，直接用输入的时辰 / 本地时间；
    不要再排进待办。
 6. **命理「大运 · 流年」列式表格（B3，2026-12-21 用户决定交后端）**。**第 68 轮
@@ -196,11 +197,13 @@ fetch(const qimen::ChartDataOptions &options, int jinkou_difen = -1) = 0;
 - Mini：双击中宫 / 工具栏按钮用 LAP 注入验证；**真实合成器上用户 2026-12-21 已手测
   通过，不再列为未验证项**。
 - 交叉淡化没截到中间态截图（只有日志 + 冒烟）。
-- TLS 历史服务：服务端实现了 `--tls-cert/--tls-key`，但 smoke 没覆盖 TLS 握手
-  （只测了 token / 分页 / 搜索）。
-- 历史日期范围过滤：后端第 69 轮 + 前端第 71 轮已接入；未做的是删除 tombstone /
-  后台定时重试 / 读取离线回退。
-- `xun_json` 工具面未验证；ASan/UBSan 未重测。
+- TLS 历史服务：第 75 轮由 `scripts/tls_history_smoke.py` 覆盖自签 CA、错误 CA 拒绝与
+  应用存盘（仅本机自签，不代替公网 CA）。
+- 历史删除 tombstone / 后台 outbox 重试 / 离线读缓存已于第 75 轮实现；仍缺真正多端
+  字段级合并与多写者读一致性。
+- C1 在 KWin 上：未最小化激活成功；最小化且没有桌面启动 token 时不会恢复（需要合成器
+  activation token 或桌面启动器注入的 `XDG_ACTIVATION_TOKEN`）。
+- `xun_json` 工具面未验证；ASan/UBSan 第 75 轮重测通过（ASAN detect_leaks=0，Wayland 会话）。
 
 ## 8. 文档地图
 
@@ -240,7 +243,7 @@ Mini 契约在 [history/MINI-MODE.md](history/MINI-MODE.md)。这一轮只做归
 
 | # | 项 | 现在 | 要做什么 |
 |---|---|---|---|
-| 1 | 历史服务生产化 | 本地 `HistoryStore` + HTTP + SQLite 参考服务；token / TLS / 分页 / 搜索 + 前端搜索分页已接 | 离线队列、冲突合并、增量同步；日期范围过滤（服务端 `from/to`，前端再加 UI）；本地目录并发 / 损坏容忍度（多用户隔离不做——单人应用） |
+| 1 | 历史服务生产化 | 本地 `HistoryStore` + HTTP + SQLite 参考服务；元数据、分页、搜索、日期、增量、唯一签名、tombstone、outbox、离线缓存、写锁已接；TLS 自签 smoke 通过 | 仍缺真正多端字段级合并 / 多写者读一致性（多用户隔离不做——单人应用） |
 | 2 | 心盘 overlay 跨启动 | 会话级 `ChartSession`；命理 request 随 `last.json` | 已应用的心盘写进 `last.json`（或后端会话），跨启动恢复 |
 | 3 | 命理数据补全 | `MingLiSource` 已给大运 / 流年 / 流月 / 流日 / 流时；前端下钻已画 | `MingLiHourView` 加选中项；流日按完整日期（y/m/d）而非只日号 |
 | 4 | 释义补全 | 中宫 `gong:5` 与 14 个长生别名已补 | 重写玄女说明；其余 content 键按前端反馈补 |
@@ -254,7 +257,7 @@ Mini 契约在 [history/MINI-MODE.md](history/MINI-MODE.md)。这一轮只做归
 
 ### libliui / 巽为风剩余
 
-自动动画时钟；任意字体家族 / 每 glyph face；毛玻璃；诊断分级 / 聚合。
+任意字体家族 / 每 glyph face；毛玻璃；诊断分级 / 聚合。
 
 
 
@@ -501,3 +504,30 @@ A16）：
   通过；`--stats` 616 entries / 210 hits；真实启动 LAP 截图盘面 min L≈8。
 - libliui 文档：B-740 已记入 DECISIONS / TESTING §324 / IMPLEMENTATION-STATUS；
   FRAMEWORK-NOTES 的 LayoutCache 缺口标记为已修。
+
+
+## 21. 第 75 轮完成（2026-12-21，C2 剩余 + libliui B-741 自动时钟 + 验证）
+
+- **C2 删除 tombstone**：`history_server.py` 新增 `deleted_history`，单删 / 按盘型清空 /
+  unique 替换与 trim 都写 tombstone；`GET /v1/history?since=` 响应增加 `removed`；
+  `HistoryListPage` 增加 `removed`。
+- **outbox 后台重试**：`HttpHistorySource` 增加 5s 周期的 `std::jthread`；每次看到磁盘
+  outbox 就尝试 flush；后台与前台操作由递归互斥串行化。`offline_outbox_smoke` 改为
+  重启服务后不触发历史请求，等后台自己 flush。
+- **离线读缓存**：成功 list / list_page / load / save / meta 操作写入内存缓存；断线时
+  list / list_page 用缓存过滤分页，load 用快照缓存；`async_history_smoke` 改为验证
+  缓存回退（不再要求 retry 按钮）。写失败仍返回调用方。
+- **C1 token**：第二实例转发 `XDG_ACTIVATION_TOKEN`；主实例用该 token 请求激活；
+  激活请求现在也在主循环任务里直接处理（最小化时也能收到）。KWin 实测：未最小化
+  激活成功；最小化且无桌面 token 时 KWin 不恢复（Wayland 无 unminimize 请求）。
+- **libliui B-741**：`Scene::advance_to(now)` / `advance_now()` / `animating()`；
+  `Engine::solve_animated(..., now)` / `solve_animated_now`；前端帧内 solve 改用
+  `solve_animated`，`scene.advance(dt)` 改为 `scene.advance_to(now)` 并跨 rebuild 保留
+  时钟状态。
+- **TLS**：`tls_history_smoke.py` 用自签 CA 验证服务端握手、错误 CA 拒绝、应用通过
+  `CURL_CA_BUNDLE` 存盘；libcurl 显式设置 `CURLOPT_CAINFO`。
+- **ASan/UBSan**：`build-asan` 下 `--selftest`、`probe golden`、`probe history` 通过
+  （`ASAN_OPTIONS=detect_leaks=0`；Wayland 会话）。
+- **验证**：libliui 全量 160 项 ctest；app selftest / lap / golden；offline_outbox /
+  auth_history / async_history / remote_history / persistence / last_state /
+  single_instance / tls_history smoke；`probe history/mingli`。

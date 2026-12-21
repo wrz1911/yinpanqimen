@@ -44,6 +44,14 @@ B1/B2/B4/B5 已对齐、B6 保留我们的、B3 交后端）。剩下的待办�
 > C2 日期范围 UI 已接（`ctl.history.date.from/to` 编辑 + `ctl.history.date.clear`，
 > 校验 YYYY-MM-DD，写进 `HistoryListQuery.from/to`）；C1 单实例 / C3 文案无需前端改动，
 > `single_instance_smoke` / `offline_outbox_smoke` 通过。前端侧已无待接项。
+>
+> **第 75 轮后端 / libliui 进展**：C2 删除写 tombstone 并在 `since` 响应返回 `removed`；
+> `HttpHistorySource` outbox 增加 5s 后台重试，读写增加内存缓存回退（断线时列表 / 打开
+> 历史仍可用），`CURL_CA_BUNDLE` / `SSL_CERT_FILE` 显式传给 libcurl；C1 第二实例转发
+> `XDG_ACTIVATION_TOKEN`，最小化时也直接在主循环处理激活。libliui B-741 增加
+> `Scene::advance_to(now)` / `Engine::solve_animated`，前端帧内 solve 已改用自动时钟。
+> C1 在 KWin 实测：未最小化激活成功；最小化且无桌面启动 token 时不恢复（需合成器
+> activation token），仍列为限制。
 
 ### P0 — B3：命理「大运 · 流年」列式表格模块（用户 2026-12-21 明确交后端）
 
@@ -89,9 +97,11 @@ struct MingLiTable {
 ### P1 — C1：单实例 / 桌面激活
 
 现状：第 69 轮已加 `src/instance.{hpp,cpp}`：`state_dir/instance.sock` 首实例监听，
-第二实例发送 `activate` 后退出；主实例用 `window->request_activation()`（libliui 已有
-公开接口）激活窗口。`--selftest` / `--screenshot` 不参与单实例。第二个实例的命令行
-参数暂不转发；真实合成器 / 最小化恢复待手测。
+第二实例发送 `activate` 后退出；第 75 轮转发 `XDG_ACTIVATION_TOKEN`，主实例用
+`window->request_activation(token)`；`--selftest` / `--screenshot` 不参与单实例。
+KWin 实测未最小化激活成功；最小化且没有桌面启动 token 时 `request_activation` 不恢复
+（Wayland 无 unminimize 请求），需从桌面/任务栏启动带来的 token。第二个实例的普通
+命令行参数暂不转发。
 
 ### P1 — C2：历史服务生产化剩余项
 
@@ -102,11 +112,11 @@ struct MingLiTable {
 1. **日期范围过滤**：第 69 轮已加 `HistoryListQuery.from/to` 与 HTTP
    `GET /v1/history?from=&to=`（含首尾日期，YYYY-MM-DD）；前端第 71 轮已加历史弹层
    日期范围 UI（`ctl.history.date.from/to/clear`，校验 YYYY-MM-DD）。
-2. **增量同步 / 冲突合并**：第 70 轮加 `updated_at` + `since` 查询；同一签名由服务端
-   `unique=1` 原子替换并保留 favorite / 空 note 回退。尚无删除 tombstone 与真正的
-   多端合并。
-3. **离线队列**：第 70 轮 `HttpHistorySource` 持久化 outbox；传输失败写入入队，下一次
-   list/load/写操作先 flush。失败仍返回给调用方；无后台定时重试与读取缓存回退。
+2. **增量同步 / 冲突合并**：第 70 轮加 `updated_at` + `since` 查询；第 75 轮删除写
+   `deleted_history` tombstone，`since` 响应返回 `removed`；同一签名由服务端
+   `unique=1` 原子替换并保留 favorite / 空 note 回退。仍无真正的多端字段级合并。
+3. **离线队列**：第 70 轮 `HttpHistorySource` 持久化 outbox；第 75 轮增加后台 5s
+   重试与内存读缓存回退（列表 / 打开历史断线可用）。写失败仍返回调用方。
 4. **本地目录并发 / 损坏容忍度**：第 70 轮写路径加 `flock`；原子 rename；损坏 JSON
    跳过。仍非完整多写者读一致性方案。
 5. 参考服务：`scripts/history_server.py`（HTTP + SQLite）；`HistorySource` 接口在
@@ -259,7 +269,8 @@ python3 scripts/lap_smoke.py                            # 期望 77 项 PASS
 ./build/yinpanqimen_probe popups                        # 0 诊断
 ./build/yinpanqimen_probe terms                         # TermSource 键
 for s in persistence settings last_state xinpan_persist font_history \
-         remote_history auth_history async_history atspi lap_events; do
+         remote_history auth_history async_history offline_outbox tls_history \
+         atspi lap_events; do
   python3 scripts/${s}_smoke.py
 done
 ```
@@ -287,8 +298,8 @@ done
 - `Layout::shrink_text` 字号自适应未接（libliui 侧能力确认后前端可加，最小尺寸仍 1024×680）。
 - 历史 / 存档导入导出是固定文件名（`qimen-history.json` / `chart.qimen`），没有文件选择框。
 - 时间字段是「值 + ▾」chip，选项面板是居中弹层（不是贴字段的 popover）。
-- D 组 libliui 缺口（需框架侧）：自动动画时钟、任意字体族 / 每 glyph face、毛玻璃、
-  更多 ui 控件。
+- D 组 libliui 缺口（需框架侧）：任意字体族 / 每 glyph face、毛玻璃、更多 ui 控件；
+  自动动画时钟已在 B-741 补齐（前端第 75 轮接入）。
 - 坑（前车之鉴，详见 HANDOVER §6）：`act` 返回 ok ≠ 生效；LAP 截图可能滞后（以
   `observe.snapshot` 为准）；多实例别共用 `--agency` socket；LAP 下动画时钟是 World 时间；
   **agency 泵此前每 16ms 无脑 `post(agency_tick)` 会饿死主循环（帧 / 窗口事件 / 退出）——

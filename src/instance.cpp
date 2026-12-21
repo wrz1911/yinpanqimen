@@ -1,6 +1,7 @@
 #include "instance.hpp"
 
 #include <cerrno>
+#include <cstdlib>
 #include <cstring>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -64,8 +65,13 @@ bool InstanceService::activate_existing() {
         ::connect(fd, reinterpret_cast<sockaddr *>(&address),
                   sizeof(address)) == 0;
     if (connected) {
-        const char message[] = "activate\n";
-        (void)write_all(fd, message, sizeof(message) - 1);
+        std::string message = "activate\n";
+        if (const char *token = std::getenv("XDG_ACTIVATION_TOKEN");
+            token != nullptr && *token != '\0') {
+            message += token;
+            message.push_back('\n');
+        }
+        (void)write_all(fd, message.data(), message.size());
     }
     ::close(fd);
     return connected;
@@ -121,11 +127,24 @@ std::expected<bool, std::string> InstanceService::start() {
                 }
                 break;
             }
-            char input[64]{};
+            char input[1024]{};
             const ssize_t size = ::recv(client, input, sizeof(input) - 1, 0);
             (void)::close(client);
             if (size <= 0) {
                 continue;
+            }
+            std::string message(input, static_cast<std::size_t>(size));
+            const std::size_t first = message.find('\n');
+            const std::size_t token_start =
+                first == std::string::npos ? message.size() : first + 1;
+            std::string token = message.substr(token_start);
+            while (!token.empty() &&
+                   (token.back() == '\n' || token.back() == '\r')) {
+                token.pop_back();
+            }
+            {
+                std::lock_guard lock(activation_mutex_);
+                activation_token_ = std::move(token);
             }
             activation_.store(true, std::memory_order_release);
             std::function<void()> wake;
@@ -141,8 +160,16 @@ std::expected<bool, std::string> InstanceService::start() {
     return true;
 }
 
-bool InstanceService::take_activation() noexcept {
-    return activation_.exchange(false, std::memory_order_acq_rel);
+bool InstanceService::take_activation(std::string *token) noexcept {
+    if (!activation_.exchange(false, std::memory_order_acq_rel)) {
+        return false;
+    }
+    if (token != nullptr) {
+        std::lock_guard lock(activation_mutex_);
+        *token = activation_token_;
+        activation_token_.clear();
+    }
+    return true;
 }
 
 void InstanceService::set_wake(std::function<void()> wake) {

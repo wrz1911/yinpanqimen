@@ -204,6 +204,16 @@ def main(argv: list[str] | None = None) -> int:
             base_url + "/v1/history?since=2099-01-01T00:00:00Z", token=token)
         if status != 200 or since_page.get("total") != 0:
             raise RuntimeError(f"since filter failed: {status} {since_page}")
+        status, _ = request_json(
+            base_url + f"/v1/history/{unique['id']}", "DELETE", token=token)
+        if status != 204:
+            raise RuntimeError(f"delete unique failed: {status}")
+        status, tombstone_page = request_json(
+            base_url + "/v1/history?since=2000-01-01T00:00:00Z", token=token)
+        if (status != 200 or unique["id"] not in
+                tombstone_page.get("removed", [])):
+            raise RuntimeError(f"delete tombstone missing: {status} "
+                               f"{tombstone_page}")
         print("auth history smoke passed")
         return 0
     finally:
