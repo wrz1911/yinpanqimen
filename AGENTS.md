@@ -89,23 +89,24 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   - `grid` 高度 exact 时子节点高度 `Fill` 才按行分配。
   - `scroll` 的偏移是显式输入，滚轮由应用写入。
   - 解析顺序：role recipe → recipe 的 state_style → node.style → node.state_style。
-- `text_align` 已可用，但本项目仍未采用；多色混排仍用逐字节点（当前实现保留
-  字距与逐字命中）；顶部四柱已改用 B-717 的 rich runs，宫内干仍拆节点。
-- `layout_exempt` 已可用；弹层仍是独立 Scene，未重构进主 Scene。
+- `text_align` 已采用（工具按钮、窗口按钮的标签居中）；多色混排用 B-717 的
+  rich runs（顶部四柱已改），宫内干因术语命中 id 仍拆逐字节点。
+- `layout_exempt` 已采用：第 31 轮起术语弹层是主 Scene 的 layout_exempt 子节点，
+  不再单独 solve / draw（见 `src/scene.hpp`）。
 - `hit_transparent` 已用于 `board.marks` / `board.fade`；几何命中兜底已删除。
 
 ## 本项目踩过的坑
 
 1. ~~**`board.marks` 挡住命中**~~（已修，B-703）：盘外暗干 / 驿马 leaf 覆盖整个
    盘面；现在 `board.marks` / `board.fade` 设 `hit_transparent`，原 `palace_at` /
-   `term_key_at` 几何兜底已删除。详见 `docs/LIBLIUI-2026-12-21.md`。
+   `term_key_at` 几何兜底已删除。详见 `docs/history/LIBLIUI-2026-12-21.md`。
 2. **稳定 id 前缀长度**：`"board.palace."` 是 13 字符、`"side.actions."` 是 13 字符，
    写错会让命中归不到可交互节点（自测抓到）。
 3. **`add_compile_options` 要拆分**：把 `"-O3 -march=native"` 整串传进去会被当成一个
    带空格的参数；用 `separate_arguments`。
 4. **编译器要在 `project()` 之前定**：否则 CMake 先用默认 `c++` 探测。
-5. **grid 底色会染到 padding**：`grid.style.fill` 画的是整个 box；盘外带要由 marks leaf
-   盖回窗口底色。
+5. ~~**grid 底色会染到 padding**~~（B-724 已修：`grid.style.fill` 只画内容盒）；盘外带
+   仍由 marks leaf 画。
 6. **宫格圆角会让格线断开**：`gap=1` + 圆角只留下交叉点小圆点；宫格用直角。
 7. **窗口太矮时宫内文字溢出**（字号固定）：设了 `set_min_size(1024, 680)`。巽为风
    现在有 `Style::text_scale`（B-711）和高度有界的 `Layout::shrink_text`（B-713），

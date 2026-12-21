@@ -198,6 +198,7 @@
 
 - `board.marks` 把盘外带盖回 `bg`，而宫格是 `surface`，于是盘面呈现"灰底白格"，
   比之前"盘外带 = 卡片底色"更有层次。保留。
+- 第 18 轮起外带改为 `bg` 与 `surface` 的中间色（更淡一点），让九宫更浮起来。
 
 ### P-15 lyren 的层次可以直接用 libliui 的 22 色（已验证）
 
@@ -426,7 +427,8 @@
 - 弹层是独立 Scene，最初只有 `popup.scrim` / `popup.card.close` 的 id 规则，
   节点没有进 World，Agent 只能靠坐标注入去关。现在投影成
   `popup.card`（dialog）+ `popup.scrim`（button）+ `popup.card.close`（button），
-  都支持 `invoke`。
+  都支持 `invoke`。（第 31 轮起弹层改为主 Scene 的 `layout_exempt` 子节点，
+  不再是独立 Scene；投影不变。）
 
 ### P-42 主题切换要重建 Theme 与 leaf（已验证）
 
@@ -529,6 +531,9 @@
   46–53 ms：字形图集、着色器、缓存全 miss），之后不再出现。
 - `LayoutCache` 已接进主循环与 `refresh_world`：静态帧的 solve 从约 1.4 ms 降到
   0.45 ms。测量时机器同时跑着 Firefox（load≈3），数字有噪声，量级不变。
+- **第 43 轮通道化之后复测**：悬停 / 滚动动画帧中位 1.8 ms、p90 2.2 ms；静态帧
+  solve 0.4–0.5 ms；纯动画帧不重建 Scene（`--stats` 里 `rebuilds 1/0 needs`）。
+  `--stats` 现在也打印 rebuild 次数。
 
 ### P-56 右栏滚动：指数逼近（已验证）
 
@@ -567,11 +572,12 @@
 
 ### 验证工具
 
-- `python3 scripts/lap_smoke.py`：启动应用 → 经 LAP 走 31 项断言（节点、移星换斗、
+- `python3 scripts/lap_smoke.py`：启动应用 → 经 LAP 走 30 项断言（节点、移星换斗、
   宫位、弹层、穿壬、命理、姓名、窗口最大化 / 还原 / 关闭）→ 约 10 s。
   图形会话变量没继承时自动探测。
-- `./build/yinpanqimen --stats`：逐帧打印 solve / draw / scroll，退出时汇总。
+- `./build/yinpanqimen --stats`：逐帧打印 solve / draw / scroll 与 rebuild 次数，退出时汇总。
 - `./build/yinpanqimen_probe bench`：headless 性能基准。
+- `./build/yinpanqimen --selftest`：34 行 ok（含 11 项场景诊断）。
 
 ### P-49 底色填充也要用圆角（已验证）
 
