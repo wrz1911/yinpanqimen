@@ -5,7 +5,7 @@
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面完成，业务待后端（2026-12，第 30 轮：text_align / aspect 采用与诊断修正）。前端不含排盘、规则、历史与持久化；接手清单见 [交接心得](docs/HANDOVER.md)。
+**阶段：** 界面完成，业务待后端（2026-12，第 31 轮：术语弹层改用 layout_exempt 单 Scene）。前端不含排盘、规则、历史与持久化；接手清单见 [交接心得](docs/HANDOVER.md)。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
@@ -285,4 +285,5 @@ MIT，见 [LICENSE](LICENSE)。
 | [docs/LIBLIUI-2026-12-21-UIBRIDGE.md](docs/LIBLIUI-2026-12-21-UIBRIDGE.md) | B-721 custom leaf 到 ui::Canvas 的帧内桥接 |
 | [docs/LIBLIUI-2026-12-21-FONTS.md](docs/LIBLIUI-2026-12-21-FONTS.md) | B-722 字体族公开入口与 yinpanqimen 采用 |
 | [docs/LIBLIUI-2026-12-21-ADOPTION.md](docs/LIBLIUI-2026-12-21-ADOPTION.md) | B-723 text_align / aspect 采用与诊断修正 |
+| [docs/LIBLIUI-2026-12-21-POPUP.md](docs/LIBLIUI-2026-12-21-POPUP.md) | 术语弹层改用 layout_exempt 单 Scene 记录 |
 | [AGENTS.md](AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |

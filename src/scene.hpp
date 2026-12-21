@@ -24,7 +24,7 @@ namespace yinpanqimen {
 libliui::xun::Scene build_scene(const ViewState &view,
                                 const qimen::ChartData &chart);
 
-// 术语释义弹层：独立的 Scene（root 就是浮层），由宿主单独 solve 并叠加绘制。
-// 巽为风没有"不参与布局"的节点，浮层放进主 Scene 会分走主布局的高度。
+// 术语释义弹层：返回弹层根节点；build_scene 会把它作为 layout_exempt 子节点
+// 追加到主 Scene，交给同一个 Plan 求解、绘制与命中。
 libliui::xun::Scene build_term_scene(const ViewState &view);
 } // namespace yinpanqimen

@@ -1,6 +1,6 @@
 # 交接心得：yinpanqimen 前端 → 后端
 
-> 前端功能到第 19 轮；第 21 轮按 libliui B-703…B-714 做了一次复验与文档回填；第 22 轮采用 B-715 动画原语；第 23 轮采用 B-716 主题颜色覆盖；第 24 轮采用 B-717 rich runs；第 25 轮采用 B-718 rich 省略号/shrink；第 26 轮采用 B-719 ColorMix 颜色插值；第 27 轮采用 B-720 Theme 全 token 覆盖；第 28 轮采用 B-721 custom leaf→ui::Canvas 桥接；第 29 轮采用 B-722 字体族公开入口；第 30 轮采用 text_align / aspect 与诊断修正。
+> 前端功能到第 19 轮；第 21 轮按 libliui B-703…B-714 做了一次复验与文档回填；第 22 轮采用 B-715 动画原语；第 23 轮采用 B-716 主题颜色覆盖；第 24 轮采用 B-717 rich runs；第 25 轮采用 B-718 rich 省略号/shrink；第 26 轮采用 B-719 ColorMix 颜色插值；第 27 轮采用 B-720 Theme 全 token 覆盖；第 28 轮采用 B-721 custom leaf→ui::Canvas 桥接；第 29 轮采用 B-722 字体族公开入口；第 30 轮采用 text_align / aspect 与诊断修正；第 31 轮弹层改用 layout_exempt 单 Scene。
 > 剩下的没有一件是"画"的事，都是业务。
 
 这一页写给接手后端的人（或 Agent）：现在是什么状态、边界在哪、你要做什么、
@@ -17,7 +17,7 @@ libliui 那边还欠着什么、哪些地方最容易踩坑。细节不重复抄
 | 验证 | `--selftest` 23 项断言、`scripts/lap_smoke.py` 30 项、headless 性能基准、`--stats` 逐帧耗时 |
 | 边界 | 前端只做"画"和"把输入翻译成意图"；排盘、规则、历史、持久化都在后端 |
 | 后端待办 | 存盘 / 导出 / 历史、请求参数持久化、命理流月流日下钻、（需要先画界面的）Mini 模式与设置面板、释义补全 |
-| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21 轮复验 B-703…B-714；第 22 轮采用 B-715 动画原语；第 23 轮采用 B-716 主题颜色覆盖；第 24 轮采用 B-717 rich runs；第 25 轮采用 B-718 rich 省略号/shrink；第 26 轮采用 B-719 ColorMix 颜色插值；第 27 轮采用 B-720 Theme 全 token 覆盖；第 28 轮采用 B-721 custom leaf→ui::Canvas 桥接；第 29 轮采用 B-722 字体族公开入口；第 30 轮采用 text_align / aspect 与诊断修正；详见 [复验记录](LIBLIUI-2026-12-21.md) / [动画采用](LIBLIUI-2026-12-21-MOTION.md) / [主题采用](LIBLIUI-2026-12-21-THEME.md) / [rich runs](LIBLIUI-2026-12-21-RICH.md) / [颜色插值](LIBLIUI-2026-12-21-COLORMIX.md) |
+| libliui 改动 | 第 17 轮：`move` / `show_menu` / `set_transparent`（`be8f273`）；第 21 轮复验 B-703…B-714；第 22 轮采用 B-715 动画原语；第 23 轮采用 B-716 主题颜色覆盖；第 24 轮采用 B-717 rich runs；第 25 轮采用 B-718 rich 省略号/shrink；第 26 轮采用 B-719 ColorMix 颜色插值；第 27 轮采用 B-720 Theme 全 token 覆盖；第 28 轮采用 B-721 custom leaf→ui::Canvas 桥接；第 29 轮采用 B-722 字体族公开入口；第 30 轮采用 text_align / aspect 与诊断修正；第 31 轮弹层改用 layout_exempt 单 Scene；详见 [复验记录](LIBLIUI-2026-12-21.md) / [动画采用](LIBLIUI-2026-12-21-MOTION.md) / [主题采用](LIBLIUI-2026-12-21-THEME.md) / [rich runs](LIBLIUI-2026-12-21-RICH.md) / [颜色插值](LIBLIUI-2026-12-21-COLORMIX.md) |
 | 最大的坑 | `act` 返回 ok ≠ 生效；LAP 截图可能滞后；实例别共用 socket 路径 |
 
 ## 1. 先跑通（十分钟）
@@ -205,6 +205,13 @@ libliui 在 `5da6c31` 修正 custom leaf 无界尺寸诊断并复核头注释；
 固定宽推导高。详见
 [LIBLIUI-2026-12-21-ADOPTION.md](LIBLIUI-2026-12-21-ADOPTION.md)。
 
+### 5.11 第 31 轮：术语弹层改用 layout_exempt 单 Scene
+
+`build_scene` 把弹层 root 作为根的最后一个 `layout_exempt` 子节点；删除独立
+`popup_scene` / `popup_cache` / `popup_plan` 与二次 draw/hit。非 sheet 截图与
+之前一致；`--sheet` 下弹层位于衬页内。LAP 仍用主 Plan 找到 popup 节点投影
+dialog/button。详见 [LIBLIUI-2026-12-21-POPUP.md](LIBLIUI-2026-12-21-POPUP.md)。
+
 ## 6. 接手时最容易踩的坑
 
 | 坑 | 一句话 | 条目 |
@@ -249,4 +256,5 @@ libliui 在 `5da6c31` 修正 custom leaf 无界尺寸诊断并复核头注释；
 | [LIBLIUI-2026-12-21-UIBRIDGE.md](LIBLIUI-2026-12-21-UIBRIDGE.md) | B-721 custom leaf 到 ui::Canvas 的帧内桥接 |
 | [LIBLIUI-2026-12-21-FONTS.md](LIBLIUI-2026-12-21-FONTS.md) | B-722 字体族公开入口与 yinpanqimen 采用 |
 | [LIBLIUI-2026-12-21-ADOPTION.md](LIBLIUI-2026-12-21-ADOPTION.md) | B-723 text_align / aspect 采用与诊断修正 |
+| [LIBLIUI-2026-12-21-POPUP.md](LIBLIUI-2026-12-21-POPUP.md) | 术语弹层改用 layout_exempt 单 Scene 记录 |
 | [AGENTS.md](../AGENTS.md) | 项目记忆：用户决定、环境、巽为风能力边界 |

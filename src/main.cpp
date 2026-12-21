@@ -480,13 +480,10 @@ int main(int argc, char **argv) {
     QimenTermSource terms;
     std::optional<qimen::ChartData> chart;
     xun::Scene scene;
-    xun::Scene popup_scene;
     // 布局缓存：悬停 / 按下等只改少数节点的帧不必全量重算。
     xun::LayoutCache layout_cache;
-    xun::LayoutCache popup_cache;
     xun::DrawResources resources;
     std::optional<xun::Plan> plan;
-    std::optional<xun::Plan> popup_plan;
     SelfTest selftest;
     selftest.enabled = options.selftest;
     int selftest_birth_year = 0;
@@ -573,7 +570,6 @@ int main(int argc, char **argv) {
             }
         }
         scene = build_scene(view, *chart);
-        popup_scene = view.term ? build_term_scene(view) : xun::Scene{};
     };
     rebuild();
     if (!chart) {
@@ -1075,14 +1071,8 @@ int main(int argc, char **argv) {
         if (!solved) {
             return;
         }
-        std::optional<xun::Plan> overlay;
-        if (view.term) {
-            if (auto popup = engine->solve(*theme, popup_scene, last_viewport,
-                                           &popup_cache)) {
-                overlay = std::move(*popup);
-            }
-        }
-        agency.sync(*solved, view, *chart, overlay ? &*overlay : nullptr);
+        agency.sync(*solved, view, *chart,
+                    view.term ? &*solved : nullptr);
     };
     std::optional<std::jthread> agency_pump;
     const auto agency_tick = [](void *userdata) {
@@ -1333,24 +1323,13 @@ int main(int argc, char **argv) {
         }
         (void)xun::draw_plan(canvas.native_handle(), *solved, resources);
 
-        // 浮层是独立的 Scene：单独 solve，叠加绘制在主场景之上。
-        std::optional<xun::Plan> overlay_plan;
-        if (view.term) {
-            auto overlay = engine->solve(*theme, popup_scene, last_viewport,
-                                         &popup_cache);
-            if (overlay) {
-                (void)xun::draw_plan(canvas.native_handle(), *overlay,
-                                     resources);
-                overlay_plan = std::move(*overlay);
-            }
-        }
         if (clipped) {
             (void)libliui::core::pop_clip_path(canvas);
         }
 
         if (agency.active()) {
             agency.sync(*solved, view, *chart,
-                        overlay_plan ? &*overlay_plan : nullptr);
+                        view.term ? &*solved : nullptr);
             if (agency.take_want() && window) {
                 const auto requested = window->capture_next(
                     [&agency](std::uint32_t width, std::uint32_t height,
@@ -1363,7 +1342,6 @@ int main(int argc, char **argv) {
             }
         }
         plan = std::move(*solved);
-        popup_plan = std::move(overlay_plan);
         if (options.stats) {
             const auto t_end = std::chrono::steady_clock::now();
             const auto ms = [](auto a, auto b) {
@@ -1404,11 +1382,7 @@ int main(int argc, char **argv) {
             ++selftest.frame;
             (void)window->request_frame();
             const auto center_of = [&](std::string_view id) {
-                const xun::SolvedNode *node =
-                    popup_plan ? xun::find_node(popup_plan->root, id) : nullptr;
-                if (node == nullptr) {
-                    node = xun::find_node(plan->root, id);
-                }
+                const xun::SolvedNode *node = xun::find_node(plan->root, id);
                 return node == nullptr
                            ? std::optional<std::pair<float, float>>{}
                            : std::optional<std::pair<float, float>>{
@@ -1510,14 +1484,12 @@ int main(int argc, char **argv) {
                                     view.term->title.starts_with("天"),
                                 "点击宫内九星 → show_term 意图 → 弹层显示九星释义");
                 // 遮罩的中心被卡片盖住，点它的左上角。
-                if (popup_plan) {
-                    if (const xun::SolvedNode *scrim =
-                            xun::find_node(popup_plan->root, "popup.scrim")) {
-                        const float x = scrim->box.x + 4.0f;
-                        const float y = scrim->box.y + 4.0f;
-                        pointer(PointerEventType::press, x, y);
-                        pointer(PointerEventType::release, x, y);
-                    }
+                if (const xun::SolvedNode *scrim =
+                        xun::find_node(plan->root, "popup.scrim")) {
+                    const float x = scrim->box.x + 4.0f;
+                    const float y = scrim->box.y + 4.0f;
+                    pointer(PointerEventType::press, x, y);
+                    pointer(PointerEventType::release, x, y);
                 }
                 break;
             case 31:
@@ -1631,12 +1603,9 @@ int main(int argc, char **argv) {
             return;
         }
         if (view.term) {
-            // 弹层打开：只命中浮层 Scene，下层不响应。
-            if (!popup_plan) {
-                return;
-            }
+            // 弹层是主 Scene 的 layout_exempt 子节点，命中优先落在它上面。
             const xun::HitResult hit =
-                engine->hit_test(*popup_plan, event.x, event.y);
+                engine->hit_test(*plan, event.x, event.y);
             const std::string target = interactive_id(hit.hit ? hit.node : "");
             if (event.type == PointerEventType::press &&
                 event.button == PointerButton::left &&

@@ -50,6 +50,7 @@
 | 28 | 采用 libliui B-721 Canvas 桥接：hairline leaf 改用 ui::Canvas::draw_separator | libliui `core.xun_draw` + 应用重建 / selftest / lap smoke | leaf 内可用 ui::*；ui 控件仍未进入 Scene/World，font/自动动画/LAP host 仍待 |
 | 29 | 采用 libliui B-722 字体族入口：`--font-*` 同时设置窗口与 Engine | libliui core/ABI/API + 应用默认/自定义字体 selftest / lap smoke / 截图 | 应用级四族可用；每节点 face、字重轴、字体文件仍未做 |
 | 30 | 采用 text_align（工具/窗口按钮）与 aspect（弹层卡片）；B-723 修正 custom 诊断并复核头注释 | libliui `core.xun` + 应用重建/selftest/lap smoke/截图 | X-03/X-06/X-08/X-09 已采用/已修；X-05/X-12/X-14 等仍待 |
+| 31 | 术语弹层改用主 Scene 的 layout_exempt 子节点，去掉独立 popup Scene/Plan | 应用重建/selftest/lap smoke/普通与 sheet 弹层截图 | X-12 已采用；非 sheet 视觉一致，sheet 弹层改在衬页内；X-05/X-14 等仍待 |
 
 ## 现在的规模
 

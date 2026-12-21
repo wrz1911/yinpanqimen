@@ -1870,6 +1870,11 @@ xun::Scene build_scene(const ViewState &view, const qimen::ChartData &chart) {
     push(body, make_panel("panel.side", make_side(view, display),
                           SizeSpec::fixed(Length::px(side_width(view)))));
     push(scene.root, std::move(body));
+    if (view.term) {
+        xun::Scene popup = build_term_scene(view);
+        push(scene.root, std::move(popup.root));
+        scene.root.children.back().layout_exempt = true;
+    }
     return scene;
 }
 

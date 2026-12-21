@@ -286,12 +286,13 @@
 
 ## 第 8 轮 · 术语释义弹层 / 心盘布盘编辑器
 
-### X-12 巽为风没有"不参与布局"的节点（已验证，宿主绕路；B-708 已修，未采用）
+### X-12 巽为风没有"不参与布局"的节点（已验证，宿主绕路；B-708 已修，第 31 轮已采用）
 
 - **现象**：把弹层 overlay 放进主 Scene 的 root，它按 `Fill` 分走了主布局的高度，
   盘面被压扁（一次报 117 条溢出）。
-- **处理**：弹层是独立的 Scene（`build_term_scene`），宿主单独 `solve`、单独
-  `draw_plan` 叠加，命中测试先查浮层再查主场景。
+- B-708 后可用 `layout_exempt`；第 31 轮已将弹层 root 作为主 Scene 的
+  `layout_exempt` 子节点，去掉独立 `popup_scene` / `popup_cache` / `popup_plan`，
+  主 Plan 同时负责绘制、命中与 LAP 投影。
 - **建议**：这是 X-01（装饰节点）的延伸，但影响更大——浮层、抽屉、拖动中的
   指示器都要宿主自己叠一层 Scene。建议给节点一个"脱离布局"模式，或提供
   `solve` 的"叠加层"入口。
@@ -958,3 +959,18 @@ libliui 在 `5da6c31` 修正 `custom_leaf_needs_size`，消息指明明宽/高/�
 验证：应用重建通过；`--selftest` PASS（70 帧）；`lap_smoke.py` 30 项 PASS；
 普通截图与 `--term "xing:任"` 截图检查正常。libliui `core.xun` 与 Debug 8 项
 通过。详见 [`LIBLIUI-2026-12-21-ADOPTION.md`](LIBLIUI-2026-12-21-ADOPTION.md)。
+
+---
+
+## 第 31 轮 · 术语弹层改用 layout_exempt 单 Scene
+
+`build_scene` 在 `view.term` 时把 `build_term_scene(view).root` 作为主 Scene
+根的最后一个 `layout_exempt` 子节点追加。删除独立的 `popup_scene` /
+`popup_cache` / `popup_plan`、二次 `draw_plan` 和二次 `hit_test`；主 Plan 同时
+负责主界面与弹层。LAP `AgencyRuntime::sync` 仍能在主 Plan 中找到
+`popup.card` / `popup.card.close` / `popup.scrim` 并保留 dialog/button 投影。
+
+验证：应用重建通过；`--selftest` PASS（70 帧，术语弹层显示/关闭断言通过）；
+`scripts/lap_smoke.py` 30 项 PASS；普通弹层截图 hash 与改动前一致；
+`--sheet --term` 截图检查正常（弹层位于衬页内）。详见
+[`LIBLIUI-2026-12-21-POPUP.md`](LIBLIUI-2026-12-21-POPUP.md)。
