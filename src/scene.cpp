@@ -1,0 +1,1599 @@
+#include "scene.hpp"
+
+#include <algorithm>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "libliui/ui/canvas.hpp"
+#include "libliui/ui/theme.hpp"
+
+#include <qimen/constants/changsheng.h>
+#include <qimen/constants/names.h>
+#include <qimen/constants/wuxing.h>
+#include <qimen/utf8.h>
+
+#include "palette.hpp"
+
+namespace yinpanqimen {
+namespace {
+
+namespace ui = libliui::ui;
+namespace xun = libliui::xun;
+
+using xun::Align;
+using xun::Insets;
+using xun::Kind;
+using xun::Length;
+using xun::Node;
+using xun::SizeSpec;
+using xun::SpaceToken;
+using xun::State;
+using xun::Style;
+
+// ---- 布局常量（逻辑像素）-------------------------------------------------
+
+constexpr float kNavWidth = 196.0f;
+constexpr float kSideWidth = 336.0f;
+constexpr float kTopPadX = 28.0f;
+constexpr float kTopPadY = 12.0f;
+constexpr float kInfoLabelWidth = 44.0f;
+constexpr float kInfoRowGap = 5.0f;
+constexpr float kPillarGap = 22.0f;
+constexpr float kNavItemHeight = 40.0f;
+constexpr float kCompactNavWidth = 72.0f;
+constexpr float kCompactSideWidth = 288.0f;
+constexpr float kCompactBreakpoint = 1180.0f;
+constexpr float kCenterPadX = 24.0f;
+constexpr float kCenterPadY = 14.0f;
+constexpr float kPalacePadX = 8.0f;
+constexpr float kPalacePadY = 4.0f;
+
+// ---- 小工具 ---------------------------------------------------------------
+
+std::string join(const std::vector<std::string> &items, const char *separator) {
+    std::string result;
+    for (std::size_t index = 0; index < items.size(); ++index) {
+        if (index != 0) {
+            result += separator;
+        }
+        result += items[index];
+    }
+    return result;
+}
+
+Node make_node(std::string id, Kind kind) {
+    Node node;
+    node.id = std::move(id);
+    node.kind = kind;
+    return node;
+}
+
+Node make_text(std::string id, std::string text, std::string role_name) {
+    Node node = make_node(std::move(id), Kind::text);
+    node.role_name = std::move(role_name);
+    node.text = std::move(text);
+    return node;
+}
+
+Node make_leaf(std::string id, std::string leaf) {
+    Node node = make_node(std::move(id), Kind::custom);
+    node.leaf = std::move(leaf);
+    return node;
+}
+
+void fill_width(Node &node) { node.layout.width = SizeSpec::fill(); }
+
+void fill_size(Node &node) {
+    node.layout.width = SizeSpec::fill();
+    node.layout.height = SizeSpec::fill();
+}
+
+void hug_size(Node &node) {
+    node.layout.width = SizeSpec::hug();
+    node.layout.height = SizeSpec::hug();
+}
+
+void pad(Node &node, float left, float top, float right, float bottom) {
+    node.layout.padding = Insets{Length::px(left), Length::px(top),
+                                 Length::px(right), Length::px(bottom)};
+}
+
+void gap_px(Node &node, float value) { node.layout.gap = Length::px(value); }
+
+void single_line(Node &node) {
+    node.layout.max_lines = 1;
+    node.layout.overflow = xun::TextOverflow::ellipsis;
+}
+
+void push(Node &parent, Node child) {
+    parent.children.push_back(std::move(child));
+}
+
+// ---- role recipe ----------------------------------------------------------
+//
+// 巽为风没有全局 role registry，role recipe 是 Scene 的值。名字用 ypq. 前缀，
+// 颜色只用主题语义色。
+
+std::vector<xun::RoleRecipe> make_roles() {
+    const auto recipe = [](std::string name, Style style,
+                           xun::StateStyle state_style = {}) {
+        return xun::RoleRecipe{.name = std::move(name),
+                               .style = style,
+                               .state_style = state_style};
+    };
+    const auto text = [](ui::TextRole role, ui::ThemeColor color) {
+        return Style{.text_role = role, .text_color = color};
+    };
+    return {
+        recipe("ypq.label", text(ui::TextRole::caption, ui::ThemeColor::text_dim)),
+        recipe("ypq.value", text(ui::TextRole::body, ui::ThemeColor::text)),
+        recipe("ypq.value.accent",
+               text(ui::TextRole::body, ui::ThemeColor::accent)),
+        recipe("ypq.section",
+               text(ui::TextRole::caption, ui::ThemeColor::text_dim)),
+        recipe("ypq.pillar.label",
+               text(ui::TextRole::caption, ui::ThemeColor::text_dim)),
+        recipe("ypq.pillar.char",
+               text(ui::TextRole::heading, ui::ThemeColor::text)),
+        recipe("ypq.nav.item", text(ui::TextRole::label, ui::ThemeColor::text),
+               xun::StateStyle{
+                   .hover = Style{.text_color = ui::ThemeColor::accent},
+                   .selected = Style{.text_color = ui::ThemeColor::accent}}),
+        // 盘面：八神 / 九星 / 八门 / 天盘干 / 地盘干
+        recipe("ypq.palace.symbol",
+               text(ui::TextRole::display, ui::ThemeColor::text)),
+        // 盘面：四维字（玄女）
+        recipe("ypq.palace.corner",
+               text(ui::TextRole::body, ui::ThemeColor::accent)),
+        // 盘面：人八神 / 地八神
+        recipe("ypq.palace.minor",
+               text(ui::TextRole::body, ui::ThemeColor::text_dim)),
+        // 心盘底图：原盘符号的淡色影子
+        recipe("ypq.palace.ghost",
+               text(ui::TextRole::display, ui::ThemeColor::text_dim)),
+        // 天盘干 / 地盘干上方的十二长生注音
+        recipe("ypq.palace.stage",
+               text(ui::TextRole::micro, ui::ThemeColor::text_dim)),
+        // 顶部控件文字
+        recipe("ypq.control",
+               text(ui::TextRole::caption, ui::ThemeColor::text),
+               xun::StateStyle{
+                   .hover = Style{.text_color = ui::ThemeColor::accent}}),
+    };
+}
+
+// ---- 顶部信息区 -----------------------------------------------------------
+
+Node make_rule(const std::string &id, bool horizontal);
+
+// 一行"标签 + 值"。
+Node info_row(const std::string &id, std::string label, std::string value,
+              const char *value_role = "ypq.value") {
+    Node row = make_node(id, Kind::row);
+    fill_width(row);
+    gap_px(row, 10.0f);
+    row.layout.align_y = Align::center;
+
+    Node label_node = make_text(id + ".label", std::move(label), "ypq.label");
+    label_node.layout.width = SizeSpec::fixed(Length::px(kInfoLabelWidth));
+    push(row, std::move(label_node));
+
+    Node value_node = make_text(id + ".value", std::move(value), value_role);
+    fill_width(value_node);
+    single_line(value_node);
+    push(row, std::move(value_node));
+    return row;
+}
+
+// 一柱：柱标签 + 干支。干支逐字拆开，各取五行色。
+Node pillar(const std::string &id, const std::string &label,
+            const std::string &gan_zhi) {
+    Node column = make_node(id, Kind::column);
+    hug_size(column);
+    gap_px(column, 6.0f);
+    column.layout.align_x = Align::center;
+    push(column, make_text(id + ".label", label, "ypq.pillar.label"));
+
+    Node chars = make_node(id + ".chars", Kind::row);
+    hug_size(chars);
+    gap_px(chars, 3.0f);
+    const std::size_t count = qimen::utf8::count(gan_zhi);
+    for (std::size_t index = 0; index < count; ++index) {
+        const std::string ch = qimen::utf8::at_str(gan_zhi, index);
+        Node char_node = make_text(id + ".char." + std::to_string(index), ch,
+                                   "ypq.pillar.char");
+        char_node.style.text_color = palette::wuxing_color(ch);
+        push(chars, std::move(char_node));
+    }
+    push(column, std::move(chars));
+    return column;
+}
+
+// 顶部信息区：左 5 行 / 居中四柱 / 右 5 行。三块等宽，四柱永远落在正中。
+Node make_top(const qimen::ChartData &chart) {
+    Node top = make_node("top", Kind::row);
+    fill_width(top);
+    top.layout.height = SizeSpec::hug();
+    pad(top, kTopPadX, kTopPadY, kTopPadX, kTopPadY);
+
+    const auto make_block = [&](const std::string &id, Align align) {
+        Node block = make_node(id, Kind::column);
+        fill_width(block);
+        block.layout.height = SizeSpec::hug();
+        block.layout.align_x = align;
+        gap_px(block, kInfoRowGap);
+        return block;
+    };
+
+    Node left = make_block("top.left", Align::start);
+    push(left, info_row("top.left.solar", "公历", chart.solar_text));
+    push(left, info_row("top.left.lunar", "农历", chart.lunar_text_full));
+    push(left, info_row("top.left.jieqi", "节气", chart.jie_qi_text));
+    push(left, info_row("top.left.ju", "局数", chart.ju_label(),
+                        "ypq.value.accent"));
+    push(left, info_row("top.left.yuejiang", "月将", chart.moon_general));
+    push(top, std::move(left));
+
+    Node middle = make_block("top.pillars", Align::center);
+    Node pillars = make_node("top.pillars.row", Kind::row);
+    hug_size(pillars);
+    gap_px(pillars, kPillarGap);
+    const std::size_t count =
+        std::min(chart.pillar_labels.size(), chart.pillars.size());
+    for (std::size_t index = 0; index < count; ++index) {
+        push(pillars, pillar("top.pillar." + std::to_string(index),
+                             chart.pillar_labels[index], chart.pillars[index]));
+    }
+    push(middle, std::move(pillars));
+    push(top, std::move(middle));
+
+    Node right = make_block("top.right", Align::end);
+    push(right, info_row("top.right.xunshou", "旬首", chart.xun_shou));
+    push(right, info_row("top.right.zhifu", "值符", chart.zhi_fu));
+    push(right, info_row("top.right.zhishi", "值使", chart.zhi_shi));
+    push(right, info_row("top.right.maxing", "马星", chart.ma_xing));
+    push(right, info_row("top.right.kongwang", "空亡", chart.kong_wang));
+    push(top, std::move(right));
+    return top;
+}
+
+// ---- 左栏：六种盘型 -------------------------------------------------------
+
+float nav_width(const ViewState &view) {
+    return view.compact() ? kCompactNavWidth : kNavWidth;
+}
+
+float side_width(const ViewState &view) {
+    return view.compact() ? kCompactSideWidth : kSideWidth;
+}
+
+Node make_nav(const ViewState &view) {
+    const bool compact = view.compact();
+    Node nav = make_node("nav", Kind::column);
+    nav.layout.width = SizeSpec::fixed(Length::px(nav_width(view)));
+    nav.layout.height = SizeSpec::fill();
+    pad(nav, compact ? 8.0f : 14.0f, 18.0f, compact ? 8.0f : 14.0f, 18.0f);
+    gap_px(nav, 4.0f);
+
+    if (!compact) {
+        Node title = make_text("nav.title", "盘型", "ypq.section");
+        pad(title, 10.0f, 0.0f, 0.0f, 6.0f);
+        push(nav, std::move(title));
+    }
+
+    for (std::size_t index = 0; index < palette::pan_types.size(); ++index) {
+        const qimen::PanType pan = palette::pan_types[index];
+        const std::string id =
+            "nav.pan." + std::string(qimen::pan_type_save_mode(pan));
+        const float select =
+            std::clamp(view.nav_anim[index].select.value, 0.0, 1.0);
+
+        // item = overlay：下层是背景 leaf（铺满整行），上层是内容 row。
+        // 背景不能直接当 row 的子节点——row 的 Fill 只分"剩余空间"。
+        Node item = make_node(id, Kind::overlay);
+        fill_width(item);
+        item.layout.height = SizeSpec::fixed(Length::px(kNavItemHeight));
+
+        Node background = make_leaf(id + ".bg", "ypq.nav.bg");
+        fill_size(background);
+        background.style.radius = 10.0f;
+        push(item, std::move(background));
+
+        Node content = make_node(id + ".content", Kind::row);
+        fill_size(content);
+        content.layout.align_y = Align::center;
+        pad(content, compact ? 8.0f : 10.0f, 0.0f, compact ? 8.0f : 10.0f,
+            0.0f);
+        gap_px(content, 10.0f);
+        if (compact) {
+            content.layout.align_x = Align::center;
+        }
+
+        if (select > 0.01f) {
+            Node indicator = make_leaf(id + ".indicator", "ypq.nav.indicator");
+            indicator.layout.width = SizeSpec::fixed(Length::px(3.0f));
+            indicator.layout.height = SizeSpec::fixed(Length::px(16.0f));
+            indicator.style.opacity = select;
+            push(content, std::move(indicator));
+        }
+
+        if (!compact) {
+            // 文字两层：普通色与强调色叠放，强调层按选中进度淡入。
+            Node label = make_node(id + ".label", Kind::overlay);
+            hug_size(label);
+            push(label, make_text(id + ".label.plain", palette::pan_name(pan),
+                                  "ypq.nav.item"));
+            Node accent = make_text(id + ".label.accent", palette::pan_name(pan),
+                                    "ypq.nav.item");
+            accent.style.text_color = ui::ThemeColor::accent;
+            accent.style.opacity = select;
+            push(label, std::move(accent));
+            push(content, std::move(label));
+        }
+
+        Node keycap = make_text(id + ".key", std::to_string(index + 1),
+                                "ypq.label");
+        push(content, std::move(keycap));
+        push(item, std::move(content));
+        push(nav, std::move(item));
+    }
+    return nav;
+}
+
+// ---- 中间：九宫盘面 -------------------------------------------------------
+
+// 一行里的一个槽：等宽，按 align 决定子项贴左 / 居中 / 贴右。
+Node slot(const std::string &id, Align align) {
+    Node column = make_node(id, Kind::column);
+    fill_width(column);
+    column.layout.height = SizeSpec::hug();
+    column.layout.align_x = align;
+    return column;
+}
+
+// 盘面符号：一个字一个节点，方便逐字着色。
+Node symbol(const std::string &id, const std::string &text, const char *role,
+            std::optional<ui::ThemeColor> color = std::nullopt) {
+    Node node = make_text(id, text, role);
+    if (color) {
+        node.style.text_color = *color;
+    }
+    return node;
+}
+
+// 天盘干 / 地盘干：上方一行十二长生注音，下面 1–2 字逐字取五行色；带四害的字
+// 改用 danger。
+Node stem_symbols(const std::string &id, int palace, const std::string &text,
+                  const char *role, qimen::SiHai first_state,
+                  qimen::SiHai second_state, bool with_stage,
+                  std::optional<ui::ThemeColor> uniform_color = std::nullopt) {
+    Node column = make_node(id, Kind::column);
+    hug_size(column);
+    gap_px(column, 1.0f);
+    column.layout.align_x = Align::start;
+    if (with_stage) {
+        const std::string stage =
+            std::string(qimen::changsheng::for_stem(palace, text));
+        if (!stage.empty()) {
+            Node note = make_text(id + ".stage", stage, "ypq.palace.stage");
+            single_line(note);
+            push(column, std::move(note));
+        }
+    }
+
+    Node row = make_node(id + ".chars", Kind::row);
+    hug_size(row);
+    gap_px(row, 2.0f);
+    const std::size_t count = qimen::utf8::count(text);
+    for (std::size_t index = 0; index < count; ++index) {
+        const std::string ch = qimen::utf8::at_str(text, index);
+        const qimen::SiHai state = index == 0 ? first_state : second_state;
+        const ui::ThemeColor color =
+            uniform_color ? *uniform_color
+                          : (state != qimen::SiHai::None
+                                 ? ui::ThemeColor::danger
+                                 : palette::wuxing_color(ch));
+        push(row, symbol(id + ".chars." + std::to_string(index), ch,
+                         role, color));
+    }
+    push(column, std::move(row));
+    return column;
+}
+
+Node palace_line(const std::string &id, std::optional<Node> left,
+                 std::optional<Node> middle, std::optional<Node> right) {
+    Node line = make_node(id, Kind::row);
+    fill_width(line);
+    line.layout.height = SizeSpec::fill();
+    const auto fill_slot = [&](const char *suffix, Align align,
+                               std::optional<Node> &content) {
+        Node cell = slot(id + suffix, align);
+        if (content) {
+            push(cell, std::move(*content));
+        }
+        push(line, std::move(cell));
+    };
+    fill_slot(".l", Align::start, left);
+    fill_slot(".m", Align::center, middle);
+    fill_slot(".r", Align::end, right);
+    return line;
+}
+
+// 一宫三行：
+//   八神 | 四维字 | 空亡圈
+//   天盘干 | 人八神 | 九星
+//   地盘干 | 地八神 | 八门
+Node make_palace(const ViewState &view, const qimen::ChartData &chart,
+                 int number) {
+    const std::string id = "board.palace." + std::to_string(number);
+    const std::size_t index = static_cast<std::size_t>(number - 1);
+    // 心盘未布的宫：palaces 为空，原盘在 background_palaces。空宫用淡色画
+    // 底图，让"空白待布"看起来是有意的，而不是坏掉。
+    const bool ghost = !chart[number].has_any_symbol() &&
+                       chart.background_palaces.has_value();
+    const qimen::PalaceData &palace =
+        ghost ? (*chart.background_palaces)[index] : chart[number];
+    const char *symbol_role =
+        ghost ? "ypq.palace.ghost" : "ypq.palace.symbol";
+    const std::optional<ui::ThemeColor> stem_color =
+        ghost ? std::optional<ui::ThemeColor>(ui::ThemeColor::text_dim)
+              : std::nullopt;
+
+    // 三宫通气：选中宫标"本"，同时标出它的先天宫与后天宫。
+    std::string relation;
+    ui::ThemeColor relation_color = ui::ThemeColor::accent;
+    if (view.selected_palace != 0 &&
+        chart.pan_type != qimen::PanType::ShanXiang) {
+        if (number == view.selected_palace) {
+            relation = "本";
+        } else if (number == qimen::names::xian_tian_palace(
+                                 view.selected_palace)) {
+            relation = "先";
+            relation_color = ui::ThemeColor::water;
+        } else if (number == qimen::names::hou_tian_palace(
+                                 view.selected_palace)) {
+            relation = "后";
+            relation_color = ui::ThemeColor::fire;
+        }
+    }
+
+    Node cell = make_node(id, Kind::column);
+    fill_size(cell);
+    pad(cell, kPalacePadX, kPalacePadY, kPalacePadX, kPalacePadY);
+    cell.style.fill = ui::ThemeColor::surface;
+    cell.state_style.hover = Style{.fill = ui::ThemeColor::elevated};
+    cell.state_style.selected = Style{.fill = ui::ThemeColor::hover,
+                                      .border = ui::ThemeColor::accent,
+                                      .border_width = 2.0f};
+    if (view.selected_palace == number) {
+        cell.state = State::selected;
+    } else if (view.hovered_palace == number) {
+        cell.state = State::hover;
+    }
+    if (!relation.empty() && relation != "本") {
+        // 先天 / 后天宫：换成各自的边框色。
+        cell.style.border = relation_color;
+        cell.style.border_width = 1.5f;
+    }
+
+    // 阴盘：中宫不写符号。
+    if (palace.is_center()) {
+        return cell;
+    }
+
+    std::optional<Node> kong;
+    if (palace.is_kong) {
+        Node ring = make_leaf(id + ".kong", "ypq.ring");
+        ring.layout.width = SizeSpec::fixed(Length::px(14.0f));
+        ring.layout.height = SizeSpec::fixed(Length::px(14.0f));
+        ring.style.border = ui::ThemeColor::text_dim;
+        ring.style.border_width = 1.5f;
+        kong = std::move(ring);
+    }
+
+    if (!relation.empty()) {
+        // 角标与空亡圈同在第 1 行右槽，不额外占一行。
+        Node holder = make_node(id + ".row1.r", Kind::column);
+        hug_size(holder);
+        holder.layout.align_x = Align::end;
+        Node row = make_node(id + ".row1.r.row", Kind::row);
+        hug_size(row);
+        gap_px(row, 4.0f);
+        row.layout.align_y = Align::center;
+        Node tag = make_text(id + ".relation", relation, "ypq.palace.stage");
+        tag.style.text_color = relation_color;
+        push(row, std::move(tag));
+        if (kong) {
+            push(row, std::move(*kong));
+        }
+        push(holder, std::move(row));
+        kong = std::move(holder);
+    }
+
+    push(cell,
+         palace_line(id + ".row1",
+                     symbol(id + ".deity", palace.deity.value_or(""),
+                            symbol_role),
+                     symbol(id + ".corner",
+                            view.ring_mode == RingMode::xuannv
+                                ? chart.xuan_nv_corners[index]
+                                : std::string(),
+                            "ypq.palace.corner"),
+                     std::move(kong)));
+    push(cell,
+         palace_line(id + ".row2",
+                     stem_symbols(id + ".heaven",
+                                  number, palace.heaven_stem.value_or(""),
+                                  symbol_role, palace.heaven_state,
+                                  palace.heaven_state2,
+                                  !ghost && !view.compact() &&
+                                      view.show_life_stage,
+                                  stem_color),
+                     symbol(id + ".human",
+                            view.show_human_deity ? chart.human_deities[index]
+                                                  : std::string(),
+                            "ypq.palace.minor"),
+                     symbol(id + ".star", palace.star.value_or(""),
+                            symbol_role)));
+    push(cell,
+         palace_line(id + ".row3",
+                     stem_symbols(id + ".earth",
+                                  number, palace.earth_stem.value_or(""),
+                                  symbol_role, palace.earth_state,
+                                  palace.earth_state2,
+                                  !ghost && !view.compact() &&
+                                      view.show_life_stage,
+                                  stem_color),
+                     symbol(id + ".earth_deity",
+                            view.show_earth_deity ? chart.earth_deities[index]
+                                                  : std::string(),
+                            "ypq.palace.minor"),
+                     symbol(id + ".gate", palace.gate.value_or(""),
+                            symbol_role,
+                            palace.is_gate_po()
+                                ? std::optional<ui::ThemeColor>(
+                                      ui::ThemeColor::danger)
+                                : std::nullopt)));
+    return cell;
+}
+
+// 盘型条：盘型全名 + 一句盘型专属摘要。
+std::string pan_summary(const ViewState &view, const qimen::ChartData &chart) {
+    switch (chart.pan_type) {
+    case qimen::PanType::Xin: {
+        int filled = 0;
+        for (int number = 1; number <= 9; ++number) {
+            if (chart[number].has_any_symbol()) {
+                ++filled;
+            }
+        }
+        return filled == 0 ? "空白待布 · 淡色为原盘底图"
+                           : "已布 " + std::to_string(filled) + " 宫";
+    }
+    case qimen::PanType::ShanXiang:
+        if (chart.shan_xiang) {
+            return chart.shan_xiang->mountain_name + " " +
+                   std::to_string(chart.shan_xiang->degree) + "° · 黄泉 " +
+                   chart.shan_xiang->huang_quan;
+        }
+        break;
+    case qimen::PanType::ChuanRen:
+        if (chart.chuan_ren) {
+            return "贵人 " + chart.chuan_ren->gui_ren + " · 用神 " +
+                   chart.chuan_ren->yong_shen + " · 年命 " +
+                   chart.chuan_ren->nian_ming;
+        }
+        break;
+    case qimen::PanType::MingLi:
+        if (chart.ming_li) {
+            return chart.ming_li->gender + " " + chart.ming_li->name + " · 生肖 " +
+                   chart.ming_li->zodiac;
+        }
+        break;
+    default:
+        break;
+    }
+    if (chart.outer_ring_mode.empty() || view.compact() ||
+        view.ring_mode == RingMode::none) {
+        return {};
+    }
+    switch (view.ring_mode) {
+    case RingMode::tianmen:
+        return "外圈 · " + chart.outer_ring_mode;
+    case RingMode::xuannv:
+        return "外圈 · 玄女";
+    case RingMode::general_year:
+        return "外圈 · 年神将";
+    case RingMode::general_month:
+        return "外圈 · 月神将";
+    case RingMode::general_day:
+        return "外圈 · 日神将";
+    case RingMode::general_hour:
+        return "外圈 · 时神将";
+    case RingMode::none:
+        break;
+    }
+    return {};
+}
+
+// 工具列的胶囊按钮（开关态）。
+Node make_tool_button(const ViewState &view, const std::string &id,
+                      const std::string &label, bool selected, float width) {
+    Node button = make_node(id, Kind::column);
+    button.layout.width = SizeSpec::fixed(Length::px(width));
+    button.layout.height = SizeSpec::fixed(Length::px(30.0f));
+    button.layout.align_x = Align::center;
+    button.layout.align_y = Align::center;
+    button.style.radius = 15.0f;
+    button.style.fill =
+        selected ? ui::ThemeColor::accent : ui::ThemeColor::elevated;
+    button.style.border =
+        selected ? ui::ThemeColor::accent : ui::ThemeColor::surface_edge;
+    button.style.border_width = 1.0f;
+    button.state_style.hover =
+        Style{.fill = selected ? ui::ThemeColor::accent : ui::ThemeColor::faint};
+    if (view.hovered_id == id) {
+        button.state = State::hover;
+    }
+    Node text = make_text(id + ".label", label, "ypq.control");
+    if (selected) {
+        text.style.text_color = ui::ThemeColor::on_accent;
+    }
+    push(button, std::move(text));
+    return button;
+}
+
+// 盘面右侧的工具列：盘面工具 / 神将 / 八神·诀。显隐矩阵与 Qt 版一致。
+Node make_tool_column(const ViewState &view, const qimen::ChartData &chart) {
+    Node tools = make_node("tools", Kind::column);
+    tools.layout.width = SizeSpec::fixed(Length::px(100.0f));
+    tools.layout.height = SizeSpec::fill();
+    tools.layout.align_y = Align::center;
+    gap_px(tools, 5.0f);
+    pad(tools, 4.0f, 8.0f, 4.0f, 8.0f);
+
+    const auto section = [&tools](const std::string &id, const char *text) {
+        Node label = make_text(id, text, "ypq.section");
+        pad(label, 0.0f, 4.0f, 0.0f, 2.0f);
+        push(tools, std::move(label));
+    };
+    const bool chuanren = chart.pan_type == qimen::PanType::ChuanRen;
+    const bool shanxiang = chart.pan_type == qimen::PanType::ShanXiang;
+    const RingMode ring = view.ring_mode;
+
+    section("tools.section.board", "盘面工具");
+    if (!chuanren && !shanxiang) {
+        push(tools, make_tool_button(view, "ctl.tool.tianmen", "天门地户",
+                                     ring == RingMode::tianmen, 90.0f));
+    }
+    if (!shanxiang) {
+        push(tools, make_tool_button(view, "ctl.tool.life", "长生状态",
+                                     view.show_life_stage, 90.0f));
+    }
+    if (chart.pan_type == qimen::PanType::Xin) {
+        push(tools, make_tool_button(view, "ctl.tool.clear", "清除布盘", false,
+                                     90.0f));
+    }
+
+    section("tools.section.general", "神将");
+    Node grid = make_node("tools.general", Kind::grid);
+    grid.layout.width = SizeSpec::fixed(Length::px(90.0f));
+    grid.layout.height = SizeSpec::hug();
+    grid.layout.columns = 2;
+    gap_px(grid, 6.0f);
+    struct General {
+        const char *id;
+        const char *label;
+        RingMode mode;
+    };
+    static constexpr std::array<General, 4> generals{{
+        {"ctl.tool.general_year", "年", RingMode::general_year},
+        {"ctl.tool.general_month", "月", RingMode::general_month},
+        {"ctl.tool.general_day", "日", RingMode::general_day},
+        {"ctl.tool.general_hour", "时", RingMode::general_hour},
+    }};
+    for (const General &general : generals) {
+        push(grid, make_tool_button(view, general.id, general.label,
+                                    ring == general.mode, 42.0f));
+    }
+    push(tools, std::move(grid));
+
+    section("tools.section.deity", "八神 · 诀");
+    if (!chuanren && !shanxiang) {
+        push(tools, make_tool_button(view, "ctl.tool.xuannv", "玄女十六诀",
+                                     ring == RingMode::xuannv, 90.0f));
+    }
+    push(tools, make_tool_button(view, "ctl.tool.earth", "地八神",
+                                 view.show_earth_deity, 90.0f));
+    push(tools, make_tool_button(view, "ctl.tool.human", "人八神",
+                                 view.show_human_deity, 90.0f));
+    return tools;
+}
+
+// 顶部控件：小圆角按钮，只画；点击经 Intent 交给后端。
+Node make_chip(const ViewState &view, const std::string &id,
+               const std::string &label, float pad_x = 10.0f) {
+    Node chip = make_node(id, Kind::column);
+    chip.layout.width = SizeSpec::hug();
+    chip.layout.height = SizeSpec::fixed(Length::px(28.0f));
+    pad(chip, pad_x, 0.0f, pad_x, 0.0f);
+    chip.layout.align_x = Align::center;
+    chip.layout.align_y = Align::center;
+    chip.style.fill = ui::ThemeColor::elevated;
+    chip.style.border = ui::ThemeColor::surface_edge;
+    chip.style.border_width = 1.0f;
+    chip.style.radius = 8.0f;
+    chip.state_style.hover =
+        Style{.fill = ui::ThemeColor::faint, .border = ui::ThemeColor::accent};
+    if (view.hovered_id == id) {
+        chip.state = State::hover;
+    }
+    Node text = make_text(id + ".label", label, "ypq.control");
+    if (view.hovered_id == id) {
+        text.state = State::hover;
+    }
+    push(chip, std::move(text));
+    return chip;
+}
+
+// 时间字段步进器：‹ 值 ›。值本身不可点，id 不带 ctl 前缀。
+Node make_stepper(const ViewState &view, const std::string &id,
+                  const std::string &value, float value_width) {
+    Node group = make_node(id, Kind::row);
+    hug_size(group);
+    gap_px(group, 2.0f);
+    group.layout.align_y = Align::center;
+    push(group, make_chip(view, id + ".prev", "‹", 7.0f));
+
+    const std::string field = id.substr(4); // 去掉 "ctl."
+    Node holder = make_node("field." + field + ".holder", Kind::column);
+    holder.layout.width = SizeSpec::fixed(Length::px(value_width));
+    holder.layout.height = SizeSpec::hug();
+    holder.layout.align_x = Align::center;
+    push(holder, make_text("field." + field + ".value", value, "ypq.control"));
+    push(group, std::move(holder));
+
+    push(group, make_chip(view, id + ".next", "›", 7.0f));
+    return group;
+}
+
+Node make_separator(const std::string &id, const char *text) {
+    Node node = make_text(id, text, "ypq.label");
+    node.layout.width = SizeSpec::hug();
+    return node;
+}
+
+// 顶部工具栏（参考 Qt 版的顶栏）：时间选择器 + 此刻 + 自选局 / 盘型参数，
+// 右侧是功能按钮。
+Node make_toolbar(const ViewState &view, const qimen::ChartData &chart) {
+    Node bar = make_node("toolbar", Kind::column);
+    fill_width(bar);
+    bar.layout.height = SizeSpec::hug();
+    bar.style.fill = ui::ThemeColor::surface;
+
+    Node row = make_node("toolbar.row", Kind::row);
+    fill_width(row);
+    row.layout.height = SizeSpec::hug();
+    row.layout.align_y = Align::center;
+    pad(row, 20.0f, 10.0f, 20.0f, 10.0f);
+    gap_px(row, 6.0f);
+
+    const auto chip = [&row, &view](const std::string &id,
+                                    const std::string &label) {
+        push(row, make_chip(view, id, label));
+    };
+    const auto caption = [&row](const std::string &id,
+                                const std::string &label) {
+        Node node = make_text(id, label, "ypq.value");
+        node.layout.width = SizeSpec::hug();
+        push(row, std::move(node));
+    };
+    const auto two = [](int value) {
+        return (value < 10 ? "0" : "") + std::to_string(value);
+    };
+
+    const qimen::CivilTime &time = view.request.time;
+    push(row, make_stepper(view, "ctl.field.year",
+                           std::to_string(time.year), 38.0f));
+    push(row, make_separator("toolbar.sep.year", "-"));
+    push(row, make_stepper(view, "ctl.field.month", two(time.month), 24.0f));
+    push(row, make_separator("toolbar.sep.month", "-"));
+    push(row, make_stepper(view, "ctl.field.day", two(time.day), 24.0f));
+    push(row, make_separator("toolbar.sep.day", " "));
+    push(row, make_stepper(view, "ctl.field.hour", two(time.hour), 24.0f));
+    push(row, make_separator("toolbar.sep.hour", ":"));
+    push(row, make_stepper(view, "ctl.field.minute", two(time.minute), 24.0f));
+    chip("ctl.time.now", "此刻");
+
+    switch (view.compact() ? qimen::PanType::Xin : chart.pan_type) {
+    case qimen::PanType::Shi:
+    case qimen::PanType::Ke: {
+        const int index = palette::custom_ju_index(view.request);
+        chip("ctl.ju.prev", "‹");
+        caption("toolbar.ju.label",
+                "自选局 " +
+                    std::string(qimen::names::kCustomJuOptions[static_cast<
+                        std::size_t>(index)]));
+        chip("ctl.ju.next", "›");
+        break;
+    }
+    case qimen::PanType::ShanXiang:
+        chip("ctl.degree.prev", "‹");
+        caption("toolbar.degree.label",
+                "向度 " +
+                    std::to_string(chart.shan_xiang
+                                       ? chart.shan_xiang->degree
+                                       : view.request.degree) +
+                    "°");
+        chip("ctl.degree.next", "›");
+        chip("ctl.year.prev", "‹");
+        caption("toolbar.year.label",
+                "年份 " +
+                    std::to_string(chart.shan_xiang
+                                       ? chart.shan_xiang->year
+                                       : view.request.shanxiang_year));
+        chip("ctl.year.next", "›");
+        break;
+    case qimen::PanType::ChuanRen:
+        chip("ctl.shike", view.request.shi_ke);
+        chip("ctl.guiren", "贵人 " + view.request.gui_ren);
+        break;
+    case qimen::PanType::MingLi:
+        chip("ctl.gender", view.request.gender);
+        break;
+    default:
+        break;
+    }
+
+    Node spacer = make_node("toolbar.spacer", Kind::column);
+    fill_width(spacer);
+    spacer.layout.height = SizeSpec::hug();
+    push(row, std::move(spacer));
+
+    chip("ctl.action.save", "存盘");
+    chip("ctl.action.export", "导出");
+    chip("ctl.action.history", "历史");
+
+    push(bar, std::move(row));
+    push(bar, make_rule("toolbar.rule", true));
+    return bar;
+}
+
+Node make_center_header(const ViewState &view, const qimen::ChartData &chart) {
+    Node header = make_node("center.header", Kind::row);
+    fill_width(header);
+    header.layout.height = SizeSpec::hug();
+    header.layout.align_y = Align::center;
+    gap_px(header, 12.0f);
+    pad(header, 2.0f, 0.0f, 2.0f, 10.0f);
+    push(header, make_text("center.header.pan",
+                           std::string(qimen::pan_type_full_name(chart.pan_type)),
+                           "ypq.value.accent"));
+    Node summary =
+        make_text("center.header.summary", pan_summary(view, chart),
+                  "ypq.label");
+    fill_width(summary);
+    single_line(summary);
+    push(header, std::move(summary));
+    return header;
+}
+
+Node make_center(const ViewState &view, const qimen::ChartData &chart) {
+    Node center = make_node("center", Kind::column);
+    fill_size(center);
+    pad(center, kCenterPadX, kCenterPadY, kCenterPadX, kCenterPadY);
+    push(center, make_center_header(view, chart));
+
+    // overlay：九宫 grid 与盘外标记（暗干、驿马）共享同一块区域，
+    // 标记由 custom leaf 画在 grid 之上。
+    Node board = make_node("board", Kind::overlay);
+    fill_size(board);
+
+    Node grid = make_node("board.grid", Kind::grid);
+    fill_size(grid);
+    grid.layout.columns = 3;
+    gap_px(grid, palette::kBoardGap);
+    // 盘外带：内层暗干带；有外圈（天门地户 / 穿壬十二位）时再加一层外圈带。
+    // 紧凑布局没有盘外带：外圈与暗干都让位给盘面。
+    const bool has_ring =
+        chart.chuan_ren.has_value() || view.ring_mode != RingMode::none;
+    const float band =
+        view.compact() ? 0.0f
+                       : palette::kBoardBand +
+                             (has_ring ? palette::kBoardRing : 0.0f);
+    pad(grid, band, band, band, band);
+    grid.style.fill = ui::ThemeColor::line;
+    for (const int number : palette::palace_grid) {
+        push(grid, make_palace(view, chart, number));
+    }
+    push(board, std::move(grid));
+
+    if (!view.compact()) {
+        Node marks = make_leaf("board.marks", "ypq.board.marks");
+        fill_size(marks);
+        push(board, std::move(marks));
+    }
+
+    // 盘面淡入遮罩：盘型 / 时间 / 局数变化后从 1 淡到 0。
+    Node fade = make_leaf("board.fade", "ypq.board.fade");
+    fill_size(fade);
+    fade.style.opacity = 1.0f - std::clamp(view.board_fade, 0.0f, 1.0f);
+    push(board, std::move(fade));
+
+    Node body = make_node("center.body", Kind::row);
+    fill_size(body);
+    gap_px(body, 8.0f);
+    push(body, std::move(board));
+    if (!view.compact()) {
+        push(body, make_tool_column(view, chart));
+    }
+    push(center, std::move(body));
+    return center;
+}
+
+// ---- 右栏：信息显示 + 功能区 ---------------------------------------------
+
+// 卡片：淡灰的安静容器（lyren 的 fill：text @4.5%），高度由内容决定。
+Node make_card(const std::string &id, std::vector<Node> content) {
+    Node card = make_node(id, Kind::column);
+    fill_width(card);
+    card.layout.height = SizeSpec::hug();
+    pad(card, 16.0f, 14.0f, 16.0f, 14.0f);
+    gap_px(card, 8.0f);
+    card.style.fill = ui::ThemeColor::fill;
+    card.style.radius = 10.0f;
+    for (Node &node : content) {
+        push(card, std::move(node));
+    }
+    return card;
+}
+
+// 选中宫的详情。未选中时只给一句提示。
+Node make_detail_card(const ViewState &view, const qimen::ChartData &chart) {
+    const std::string id = "side.detail";
+    std::vector<Node> content;
+    if (view.selected_palace == 0) {
+        content.push_back(
+            make_text(id + ".hint", "点选宫位查看详情", "ypq.label"));
+    } else {
+        // 心盘未布的宫：详情回退到原盘底图。
+        const qimen::PalaceData &live = chart[view.selected_palace];
+        const qimen::PalaceData &palace =
+            !live.has_any_symbol() && chart.background_palaces
+                ? (*chart.background_palaces)[static_cast<std::size_t>(
+                      view.selected_palace - 1)]
+                : live;
+        Node title = make_text(id + ".title",
+                               palace.display_name() + " · " +
+                                   std::string(palace.element()),
+                               "ypq.pillar.char");
+        content.push_back(std::move(title));
+        content.push_back(
+            info_row(id + ".deity", "八神",
+                     std::string(qimen::names::deity_full_name(
+                         palace.deity.value_or("")))));
+        content.push_back(
+            info_row(id + ".star", "九星",
+                     std::string(qimen::names::star_full_name(
+                         palace.star.value_or("")))));
+        content.push_back(
+            info_row(id + ".gate", "八门",
+                     std::string(qimen::names::gate_full_name(
+                         palace.gate.value_or("")))));
+        content.push_back(info_row(id + ".heaven", "天盘",
+                                   palace.heaven_stem.value_or("—")));
+        content.push_back(info_row(id + ".earth", "地盘",
+                                   palace.earth_stem.value_or("—")));
+        content.push_back(info_row(id + ".hidden", "暗干",
+                                   palace.hidden_stem.value_or("—")));
+
+        std::string marks;
+        const auto add_mark = [&marks](std::string_view text) {
+            if (text.empty()) {
+                return;
+            }
+            if (!marks.empty()) {
+                marks += " · ";
+            }
+            marks += text;
+        };
+        add_mark(qimen::wuxing::si_hai_display_name(palace.heaven_state));
+        add_mark(qimen::wuxing::si_hai_display_name(palace.heaven_state2));
+        add_mark(qimen::wuxing::si_hai_display_name(palace.earth_state));
+        add_mark(qimen::wuxing::si_hai_display_name(palace.earth_state2));
+        if (palace.is_gate_po()) {
+            add_mark("门迫");
+        }
+        if (palace.is_kong) {
+            add_mark("空亡");
+        }
+        if (palace.is_ma) {
+            add_mark("驿马");
+        }
+        if (!marks.empty()) {
+            content.push_back(
+                info_row(id + ".marks", "标记", marks, "ypq.value.accent"));
+        }
+    }
+    return make_card(id, std::move(content));
+}
+
+// 图例：五行文字色与四害标记。
+Node make_legend_card() {
+    const std::string id = "side.legend";
+    std::vector<Node> content;
+    content.push_back(make_text(id + ".title", "图例", "ypq.section"));
+
+    Node row = make_node(id + ".wuxing", Kind::row);
+    hug_size(row);
+    gap_px(row, 14.0f);
+    struct Entry {
+        const char *name;
+        ui::ThemeColor color;
+    };
+    static constexpr std::array<Entry, 5> entries{{
+        {"木", ui::ThemeColor::wood},
+        {"火", ui::ThemeColor::fire},
+        {"土", ui::ThemeColor::earth},
+        {"金", ui::ThemeColor::metal},
+        {"水", ui::ThemeColor::water},
+    }};
+    for (const Entry &entry : entries) {
+        const std::string item_id =
+            id + "." + std::to_string(static_cast<int>(entry.color));
+        Node item = make_node(item_id, Kind::row);
+        hug_size(item);
+        gap_px(item, 5.0f);
+        item.layout.align_y = Align::center;
+        Node swatch = make_leaf(item_id + ".swatch", "ypq.swatch");
+        swatch.layout.width = SizeSpec::fixed(Length::px(10.0f));
+        swatch.layout.height = SizeSpec::fixed(Length::px(10.0f));
+        swatch.style.fill = entry.color;
+        push(item, std::move(swatch));
+        push(item, make_text(item_id + ".label", entry.name, "ypq.value"));
+        push(row, std::move(item));
+    }
+    content.push_back(std::move(row));
+
+    Node note = make_text(id + ".note",
+                          "红字：击刑、入墓、门迫；圈：空亡；角标：驿马",
+                          "ypq.label");
+    fill_width(note);
+    content.push_back(std::move(note));
+    return make_card(id, std::move(content));
+}
+
+// 盘型专属信息：山向 / 穿壬 / 命理 / 心盘 / 外圈。
+Node make_pan_card(const ViewState &view, const qimen::ChartData &chart) {
+    const std::string id = "side.pan";
+    std::vector<Node> content;
+    switch (chart.pan_type) {
+    case qimen::PanType::ShanXiang:
+        if (chart.shan_xiang) {
+            content.push_back(make_text(id + ".title", "山向", "ypq.section"));
+            content.push_back(info_row(id + ".degree", "向度",
+                                       std::to_string(chart.shan_xiang->degree) +
+                                           "°"));
+            content.push_back(info_row(id + ".year", "年份",
+                                       std::to_string(chart.shan_xiang->year)));
+            content.push_back(
+                info_row(id + ".mountain", "山名", chart.shan_xiang->mountain_name));
+            content.push_back(
+                info_row(id + ".huangquan", "黄泉", chart.shan_xiang->huang_quan));
+        }
+        break;
+    case qimen::PanType::ChuanRen:
+        if (chart.chuan_ren) {
+            content.push_back(make_text(id + ".title", "穿壬", "ypq.section"));
+            content.push_back(
+                info_row(id + ".guiren", "贵人", chart.chuan_ren->gui_ren));
+            content.push_back(
+                info_row(id + ".yongshen", "用神", chart.chuan_ren->yong_shen));
+            content.push_back(
+                info_row(id + ".nianming", "年命", chart.chuan_ren->nian_ming));
+            std::string san_chuan;
+            for (std::size_t index = 1; index <= 4; ++index) {
+                if (index > 1) {
+                    san_chuan += "  ";
+                }
+                san_chuan += chart.chuan_ren->san_chuan_stems[index] +
+                             chart.chuan_ren->san_chuan_branches[index];
+            }
+            content.push_back(info_row(id + ".sanchuan", "三传", san_chuan));
+
+            // 外圈十二位：支 / 干 / 天将 / 建除。
+            content.push_back(
+                make_text(id + ".ring.title", "外圈十二位", "ypq.section"));
+            Node ring = make_node(id + ".ring", Kind::grid);
+            fill_width(ring);
+            ring.layout.height = SizeSpec::hug();
+            ring.layout.columns = 2;
+            gap_px(ring, 4.0f);
+            for (std::size_t at = 0; at < 12; ++at) {
+                Node item = make_text(
+                    id + ".ring." + std::to_string(at),
+                    chart.chuan_ren->ring_branches[at] +
+                        chart.chuan_ren->ring_stems[at] + " " +
+                        chart.chuan_ren->ring_generals[at] + " " +
+                        chart.chuan_ren->ring_duty[at],
+                    "ypq.value");
+                single_line(item);
+                push(ring, std::move(item));
+            }
+            content.push_back(std::move(ring));
+        }
+        break;
+    case qimen::PanType::MingLi:
+        if (chart.ming_li) {
+            const qimen::MingLiData &ming = *chart.ming_li;
+            content.push_back(make_text(id + ".title", "命理", "ypq.section"));
+            content.push_back(info_row(id + ".name", "姓名", ming.name));
+            content.push_back(info_row(id + ".gender", "性别", ming.gender));
+            content.push_back(info_row(id + ".zodiac", "生肖", ming.zodiac));
+
+            // 四柱表：行 = 年/月/日/时，列 = 十神 / 藏干 / 纳音 / 地势 / 自坐 / 空亡。
+            static constexpr std::array<const char *, 4> pillar_names{
+                "年", "月", "日", "时"};
+            Node table = make_node(id + ".pillars", Kind::grid);
+            fill_width(table);
+            table.layout.height = SizeSpec::hug();
+            table.layout.columns = 2;
+            gap_px(table, 4.0f);
+            for (std::size_t at = 0; at < pillar_names.size(); ++at) {
+                Node label = make_text(id + ".pillar." + std::to_string(at),
+                                       std::string(pillar_names[at]) + " " +
+                                           (at < chart.pillars.size()
+                                                ? chart.pillars[at]
+                                                : std::string()),
+                                       "ypq.value");
+                single_line(label);
+                push(table, std::move(label));
+                Node detail = make_text(
+                    id + ".pillar." + std::to_string(at) + ".detail",
+                    join({ming.ten_gods[at], ming.hidden_stems[at],
+                          ming.na_yin[at], ming.stage[at], ming.self_sit[at],
+                          ming.kong[at]},
+                         " "),
+                    "ypq.label");
+                // 详情列很长，允许折行（右栏可滚动）。
+                push(table, std::move(detail));
+            }
+            content.push_back(std::move(table));
+
+            content.push_back(info_row(id + ".taiyuan", "胎元", ming.tai_yuan));
+            content.push_back(info_row(id + ".minggong", "命宫", ming.ming_gong));
+            content.push_back(info_row(id + ".shengong", "身宫", ming.shen_gong));
+            content.push_back(
+                info_row(id + ".wangxiang", "旺相", ming.wang_xiang));
+            if (!ming.qi_yun_desc.empty()) {
+                Node qi = make_text(id + ".qiyun", ming.qi_yun_desc, "ypq.label");
+                fill_width(qi);
+                content.push_back(std::move(qi));
+            }
+
+            // 大运：起始年 / 干支 / 十神。
+            if (!ming.da_yun.empty()) {
+                content.push_back(
+                    make_text(id + ".dayun.title", "大运", "ypq.section"));
+                Node dayun = make_node(id + ".dayun", Kind::grid);
+                fill_width(dayun);
+                dayun.layout.height = SizeSpec::hug();
+                dayun.layout.columns = 3;
+                gap_px(dayun, 4.0f);
+                for (std::size_t at = 0; at < ming.da_yun.size(); ++at) {
+                    const qimen::DaYunItem &item = ming.da_yun[at];
+                    Node cell = make_text(
+                        id + ".dayun." + std::to_string(at),
+                        std::to_string(item.start_year) + " " + item.gan_zhi +
+                            " " + item.ten_god,
+                        "ypq.value");
+                    single_line(cell);
+                    push(dayun, std::move(cell));
+                }
+                content.push_back(std::move(dayun));
+            }
+            // 流年：前 12 个。
+            if (!ming.liu_nian.empty()) {
+                content.push_back(
+                    make_text(id + ".liunian.title", "流年", "ypq.section"));
+                Node liunian = make_node(id + ".liunian", Kind::grid);
+                fill_width(liunian);
+                liunian.layout.height = SizeSpec::hug();
+                liunian.layout.columns = 3;
+                gap_px(liunian, 4.0f);
+                const std::size_t count =
+                    std::min<std::size_t>(ming.liu_nian.size(), 12);
+                for (std::size_t at = 0; at < count; ++at) {
+                    const qimen::LiuNianItem &item = ming.liu_nian[at];
+                    Node cell = make_text(
+                        id + ".liunian." + std::to_string(at),
+                        std::to_string(item.year) + " " + item.gan_zhi,
+                        "ypq.value");
+                    single_line(cell);
+                    push(liunian, std::move(cell));
+                }
+                content.push_back(std::move(liunian));
+            }
+        }
+        break;
+    case qimen::PanType::Xin:
+        content.push_back(make_text(id + ".title", "心盘", "ypq.section"));
+        content.push_back(make_text(id + ".note",
+                                    "点选宫位布盘；未布的宫显示原盘底图。",
+                                    "ypq.label"));
+        break;
+    default: {
+        content.push_back(
+            make_text(id + ".title", pan_summary(view, chart),
+                      "ypq.section"));
+        Node ring = make_node(id + ".ring", Kind::grid);
+        fill_width(ring);
+        ring.layout.height = SizeSpec::hug();
+        ring.layout.columns = 3;
+        gap_px(ring, 6.0f);
+        // 卡片列的是当前外圈模式的 12 位文本。
+        const std::array<std::string, 12> general =
+            view.ring_mode == RingMode::general_year
+                ? palette::general_ring(chart, 0)
+            : view.ring_mode == RingMode::general_month
+                ? palette::general_ring(chart, 1)
+            : view.ring_mode == RingMode::general_day
+                ? palette::general_ring(chart, 2)
+            : view.ring_mode == RingMode::general_hour
+                ? palette::general_ring(chart, 3)
+                : std::array<std::string, 12>{};
+        const bool has_general =
+            view.ring_mode == RingMode::general_year ||
+            view.ring_mode == RingMode::general_month ||
+            view.ring_mode == RingMode::general_day ||
+            view.ring_mode == RingMode::general_hour;
+        const bool xuannv = view.ring_mode == RingMode::xuannv;
+        for (std::size_t index = 0; index < chart.outer_ring.size(); ++index) {
+            Node item = make_text(
+                id + ".ring." + std::to_string(index),
+                has_general ? general[index]
+                            : (xuannv ? chart.xuan_nv_ring[index]
+                                      : chart.outer_ring[index]),
+                "ypq.value");
+            fill_width(item);
+            single_line(item);
+            push(ring, std::move(item));
+        }
+        content.push_back(std::move(ring));
+        break;
+    }
+    }
+    if (content.empty()) {
+        return make_node(id, Kind::column);
+    }
+    return make_card(id, std::move(content));
+}
+
+Node make_xinpan_card(const ViewState &view, const qimen::ChartData &chart);
+Node make_jinkou_card(const ViewState &view, const qimen::ChartData &chart);
+Node make_subchart_card(const ViewState &view);
+
+Node make_side(const ViewState &view, const qimen::ChartData &chart) {
+    Node side = make_node("side", Kind::column);
+    side.layout.width = SizeSpec::fixed(Length::px(side_width(view)));
+    side.layout.height = SizeSpec::fill();
+    pad(side, 20.0f, 18.0f, 24.0f, 18.0f);
+    gap_px(side, 12.0f);
+    push(side, make_text("side.title", "盘面信息", "ypq.section"));
+
+    Node scroller = make_node("side.scroll", Kind::scroll);
+    fill_size(scroller);
+    scroller.layout.scroll_axis = xun::ScrollAxis::vertical;
+    scroller.layout.scroll_y = view.side_scroll;
+    gap_px(scroller, 12.0f);
+    if (view.xinpan) {
+        push(scroller, make_xinpan_card(view, chart));
+    }
+    push(scroller, make_pan_card(view, chart));
+    if (chart.jin_kou) {
+        push(scroller, make_jinkou_card(view, chart));
+    }
+    if (chart.pan_type == qimen::PanType::ShanXiang && !view.subcharts.empty()) {
+        push(scroller, make_subchart_card(view));
+    }
+    push(scroller, make_detail_card(view, chart));
+    push(scroller, make_legend_card());
+    push(side, std::move(scroller));
+    return side;
+}
+
+
+// 金口诀：当前课的四位、五动三动，以及十二课（点选切换地分）。
+Node make_jinkou_card(const ViewState &view, const qimen::ChartData &chart) {
+    const qimen::JinKouPan &pan = *chart.jin_kou;
+    const std::string id = "side.jinkou";
+    std::vector<Node> content;
+    content.push_back(make_text(id + ".title", "金口诀", "ypq.section"));
+    content.push_back(info_row(id + ".yuejiang", "月将",
+                               pan.yue_jiang_name + " " + pan.yue_jiang));
+    content.push_back(info_row(id + ".daynight", "昼夜",
+                               pan.day_night + " · 贵人 " + pan.gui_ren_zhi +
+                                   " " + pan.gui_ren_dir));
+
+    const qimen::JinKouCourse &course = pan.current();
+    content.push_back(
+        info_row(id + ".renyuan", "人元", course.ren_yuan, "ypq.value.accent"));
+    content.push_back(info_row(id + ".guishen", "贵神", course.gui_shen));
+    content.push_back(info_row(id + ".jiangshen", "将神", course.jiang_shen));
+    content.push_back(info_row(id + ".difen", "地分", course.di_fen_zhi));
+    if (!pan.wu_dong.empty()) {
+        content.push_back(
+            info_row(id + ".wudong", "五动", join(pan.wu_dong, " ")));
+    }
+    if (!pan.san_dong.empty()) {
+        content.push_back(
+            info_row(id + ".sandong", "三动", join(pan.san_dong, " ")));
+    }
+
+    Node grid = make_node(id + ".houses", Kind::grid);
+    fill_width(grid);
+    grid.layout.height = SizeSpec::hug();
+    grid.layout.columns = view.compact() ? 2 : 3;
+    gap_px(grid, 6.0f);
+    for (std::size_t index = 0; index < pan.houses.size(); ++index) {
+        const qimen::JinKouCourse &house = pan.houses[index];
+        const bool selected =
+            static_cast<int>(index) == pan.current_index;
+        Node cell = make_node("ctl.jinkou." + std::to_string(index),
+                              Kind::column);
+        fill_width(cell);
+        cell.layout.height = SizeSpec::fixed(Length::px(30.0f));
+        cell.layout.align_x = Align::center;
+        cell.layout.align_y = Align::center;
+        cell.style.fill = ui::ThemeColor::elevated;
+        cell.style.border = ui::ThemeColor::surface_edge;
+        cell.style.border_width = 1.0f;
+        cell.style.radius = 8.0f;
+        cell.state_style.hover =
+            Style{.fill = ui::ThemeColor::faint,
+                  .border = ui::ThemeColor::accent};
+        cell.state_style.selected = Style{.fill = ui::ThemeColor::hover,
+                                          .border = ui::ThemeColor::accent,
+                                          .border_width = 1.5f};
+        cell.state = selected ? State::selected : State::none;
+        Node text = make_text("jinkou." + std::to_string(index) + ".label",
+                              house.di_fen_zhi + " " + house.ren_yuan +
+                                  house.gui_shen + house.jiang_shen,
+                              "ypq.control");
+        single_line(text);
+        text.state = selected ? State::selected : State::none;
+        push(cell, std::move(text));
+        push(grid, std::move(cell));
+    }
+    content.push_back(std::move(grid));
+    return make_card(id, std::move(content));
+}
+
+// 山向副盘：13 张缩略图，点选切换 shanxiang_variant。
+Node make_subchart_card(const ViewState &view) {
+    const std::string id = "side.sub";
+    std::vector<Node> content;
+    content.push_back(
+        make_text(id + ".title", "副盘 · 向度选局", "ypq.section"));
+
+    Node grid = make_node(id + ".grid", Kind::grid);
+    fill_width(grid);
+    grid.layout.height = SizeSpec::hug();
+    grid.layout.columns = 4;
+    gap_px(grid, 8.0f);
+    for (std::size_t index = 0; index < view.subcharts.size(); ++index) {
+        const qimen::ShanXiangItem &item = view.subcharts[index];
+        const bool selected =
+            static_cast<int>(index) == view.request.shanxiang_variant;
+        const std::string cell_id = "ctl.sub." + std::to_string(index);
+
+        Node cell = make_node(cell_id, Kind::column);
+        fill_width(cell);
+        cell.layout.height = SizeSpec::hug();
+        cell.layout.align_x = Align::center;
+        gap_px(cell, 4.0f);
+
+        Node mini = make_leaf(id + ".mini." + std::to_string(index),
+                              "ypq.mini_board");
+        mini.layout.width = SizeSpec::fixed(Length::px(56.0f));
+        mini.layout.height = SizeSpec::fixed(Length::px(56.0f));
+        mini.style.border = selected ? ui::ThemeColor::accent
+                                     : ui::ThemeColor::line;
+        mini.style.border_width = selected ? 2.0f : 1.0f;
+        mini.style.radius = 6.0f;
+        push(cell, std::move(mini));
+
+        Node label = make_text(id + ".label." + std::to_string(index),
+                               std::to_string(item.deg) + "°", "ypq.label");
+        single_line(label);
+        push(cell, std::move(label));
+        push(grid, std::move(cell));
+    }
+    content.push_back(std::move(grid));
+    return make_card(id, std::move(content));
+}
+
+// 心盘布盘编辑器：五个字段各带 ‹ ›，底部三个动作。全部只发意图。
+Node make_xinpan_card(const ViewState &view, const qimen::ChartData &chart) {
+    const XinPanDraft &draft = *view.xinpan;
+    const std::string id = "side.xinpan";
+    std::vector<Node> content;
+    content.push_back(
+        make_text(id + ".title", "布盘 · " + chart[draft.palace].display_name(),
+                  "ypq.section"));
+
+    struct Field {
+        const char *key;
+        const char *label;
+        std::string value;
+    };
+    const std::array<Field, 5> fields{{
+        {"deity", "八神", draft.cell.deity},
+        {"star", "九星", draft.cell.star},
+        {"gate", "八门", draft.cell.gate},
+        {"heaven_stem", "天盘干", draft.cell.heaven_text()},
+        {"earth_stem", "地盘干", draft.cell.earth_text()},
+    }};
+    for (const Field &field : fields) {
+        const std::string row_id = std::string("ctl.xinpan.") + field.key;
+        Node row = make_node(std::string("xinpan.") + field.key + ".row",
+                             Kind::row);
+        fill_width(row);
+        row.layout.height = SizeSpec::hug();
+        row.layout.align_y = Align::center;
+        gap_px(row, 6.0f);
+        Node label = make_text(std::string("xinpan.") + field.key + ".label",
+                               field.label, "ypq.label");
+        label.layout.width = SizeSpec::fixed(Length::px(48.0f));
+        push(row, std::move(label));
+        push(row, make_chip(view, row_id + ".prev", "‹", 7.0f));
+        Node value = make_text(std::string("xinpan.") + field.key + ".value",
+                               field.value.empty() ? "—" : field.value,
+                               "ypq.value");
+        fill_width(value);
+        single_line(value);
+        push(row, std::move(value));
+        push(row, make_chip(view, row_id + ".next", "›", 7.0f));
+        content.push_back(std::move(row));
+    }
+
+    Node actions = make_node("xinpan.actions.row", Kind::row);
+    hug_size(actions);
+    gap_px(actions, 8.0f);
+    push(actions, make_chip(view, "ctl.xinpan.apply", "应用"));
+    push(actions, make_chip(view, "ctl.xinpan.fill", "推算全盘"));
+    push(actions, make_chip(view, "ctl.xinpan.clear", "清除"));
+    content.push_back(std::move(actions));
+    return make_card(id, std::move(content));
+}
+
+// 术语释义弹层：遮罩 + 居中卡片（标题 / 关闭 / 可滚动正文）。
+Node make_term_popup(const ViewState &view) {
+    const TermPopup &term = *view.term;
+    Node popup = make_node("popup", Kind::overlay);
+    fill_size(popup);
+
+    Node scrim = make_leaf("popup.scrim", "ypq.scrim");
+    fill_size(scrim);
+    push(popup, std::move(scrim));
+
+    Node center = make_node("popup.center", Kind::column);
+    fill_size(center);
+    center.layout.align_x = Align::center;
+    center.layout.align_y = Align::center;
+
+    Node card = make_node("popup.card", Kind::overlay);
+    card.layout.width = SizeSpec::fixed(Length::px(560.0f));
+    card.layout.height = SizeSpec::fixed(Length::px(400.0f));
+    Node background = make_leaf("popup.card.bg", "ypq.card");
+    fill_size(background);
+    background.style.fill = ui::ThemeColor::elevated;
+    background.style.border = ui::ThemeColor::border;
+    background.style.border_width = 1.0f;
+    background.style.radius = 14.0f;
+    push(card, std::move(background));
+
+    Node body = make_node("popup.card.body", Kind::column);
+    fill_size(body);
+    pad(body, 24.0f, 20.0f, 24.0f, 20.0f);
+    gap_px(body, 14.0f);
+
+    Node head = make_node("popup.card.head", Kind::row);
+    fill_width(head);
+    head.layout.height = SizeSpec::hug();
+    head.layout.align_y = Align::center;
+    gap_px(head, 12.0f);
+    Node title = make_text("popup.card.title", term.title, "ypq.pillar.char");
+    fill_width(title);
+    single_line(title);
+    push(head, std::move(title));
+    push(head, make_chip(view, "popup.card.close", "关闭"));
+    push(body, std::move(head));
+
+    Node scroller = make_node("popup.card.scroll", Kind::scroll);
+    fill_size(scroller);
+    scroller.layout.scroll_axis = xun::ScrollAxis::vertical;
+    scroller.layout.scroll_y = term.scroll;
+    gap_px(scroller, 10.0f);
+    for (std::size_t index = 0; index < term.paragraphs.size(); ++index) {
+        Node paragraph =
+            make_text("popup.card.p" + std::to_string(index),
+                      term.paragraphs[index], "ypq.value");
+        fill_width(paragraph);
+        push(scroller, std::move(paragraph));
+    }
+    push(body, std::move(scroller));
+
+    push(card, std::move(body));
+    push(center, std::move(card));
+    push(popup, std::move(center));
+    return popup;
+}
+
+Node make_rule(const std::string &id, bool horizontal) {
+    Node rule = make_leaf(id, "ypq.hairline");
+    if (horizontal) {
+        fill_width(rule);
+        rule.layout.height = SizeSpec::fixed(Length::px(1.0f));
+    } else {
+        rule.layout.width = SizeSpec::fixed(Length::px(1.0f));
+        rule.layout.height = SizeSpec::fill();
+    }
+    return rule;
+}
+
+} // namespace
+
+// 大分块：surface 卡片 + 1px 结构边 + 淡阴影，内容叠在上面。窗口底是 bg，
+// 三栏各自成块，不再靠一条细线分隔。
+Node make_panel(const std::string &id, Node content, SizeSpec width) {
+    Node panel = make_node(id, Kind::overlay);
+    panel.layout.width = width;
+    panel.layout.height = SizeSpec::fill();
+
+    Node background = make_leaf(id + ".bg", "ypq.card");
+    fill_size(background);
+    background.style.fill = ui::ThemeColor::surface;
+    background.style.border = ui::ThemeColor::surface_edge;
+    background.style.border_width = 1.0f;
+    background.style.radius = 12.0f;
+    push(panel, std::move(background));
+    push(panel, std::move(content));
+    return panel;
+}
+
+xun::Scene build_scene(const ViewState &view, const qimen::ChartData &chart) {
+    xun::Scene scene;
+    scene.roles = make_roles();
+
+    Node root = make_node("root", Kind::column);
+    fill_size(root);
+    scene.root = std::move(root);
+
+    push(scene.root, make_toolbar(view, chart));
+    push(scene.root, make_top(chart));
+
+    Node body = make_node("body", Kind::row);
+    fill_size(body);
+    pad(body, 12.0f, 2.0f, 12.0f, 8.0f);
+    gap_px(body, 12.0f);
+    push(body, make_panel("panel.nav", make_nav(view),
+                          SizeSpec::fixed(Length::px(nav_width(view)))));
+    push(body, make_panel("panel.center", make_center(view, chart),
+                          SizeSpec::fill()));
+    push(body, make_panel("panel.side", make_side(view, chart),
+                          SizeSpec::fixed(Length::px(side_width(view)))));
+    push(scene.root, std::move(body));
+    return scene;
+}
+
+xun::Scene build_term_scene(const ViewState &view) {
+    xun::Scene scene;
+    scene.roles = make_roles();
+    scene.root = make_term_popup(view);
+    return scene;
+}
+
+} // namespace yinpanqimen

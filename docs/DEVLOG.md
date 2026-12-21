@@ -1,0 +1,51 @@
+# 开发过程记录
+
+> 2026-12-21 一天内完成的前端验证应用，从空目录到接入 LAP。
+> 这份记录写的是"AI 在这套架构里是怎么工作的"；逐条问题与定位在
+> [`USAGE-NOTES.md`](USAGE-NOTES.md)，设计判断在 [`FRAMEWORK-NOTES.md`](FRAMEWORK-NOTES.md)。
+
+## 工作方式
+
+- **三种反馈通道**，每种抓到过不同类型的错：
+  - `capture_next` 截图 → 肉眼（AI 看图）判断构图与层次；
+  - `Engine::solve` 的诊断 → 溢出、零尺寸、未知 role；
+  - LAP `observe.snapshot` + 自测断言 → 语义状态、交互链路。
+- **纯函数 Scene**：`build_scene(view, chart)` 只写作者值；布局数值用 headless 探针
+  `yinpanqimen_probe` 查（`fill` / `align` / `app` / `terms` 四种场景）。
+- **单一入口**：鼠标、LAP action、command 都经 `dispatch_target` → `Intent` → sink。
+- **稳定 id**：`nav.pan.*` / `board.palace.*` / `ctl.*` / `popup.*` 贯穿命中、意图、
+  World 节点与自测。
+
+## 逐轮
+
+| 轮 | 做了什么 | 验证方式 | 关键发现 |
+|---|---|---|---|
+| 1 | 装 tyme / libqimen 到项目内前缀；CMake 只读引用 libliui；空 Scene 窗口 + PNG 截图 | 真实窗口截图 | Clang 链 GCC 构建的 libqimen 可行；libliui 无安装、无 build-tree package |
+| 2 | 三栏骨架 + 顶部信息区（四柱五行色） | 截图 | 四柱居中问题用探针排除（是量错，不是 Fill 的问题） |
+| 3 | 九宫：grid 3×3、宫内三行三列、暗干带、驿马 | 6 盘型截图 | 圆角让格线断开；grid 的 fill 画到 padding 上 |
+| 4 | 右栏信息 / 功能区 + 最小状态层 + `--selftest` | 自测 8 项 | 覆盖型 leaf 挡命中；inject 与真实输入同路径 |
+| 5 | 主题、缩放、截图链路稳定化 | 连续自测 | 宫内文字不随容器缩放（之后每加一层功能都重配预算） |
+| 6 | 顶部时间 / 自选局 / 参数控件、长生注音、外圈十二位 | 自测 10 项 | 竖排外圈位只放得下 3 字 |
+| 7 | 顶栏（参考 Qt）+ 三栏卡片化（参考 lyren 层次） | 截图 | lyren 的 `bg → surface → fill` + `surface_edge` 直接对应 libliui 的 22 色 |
+| 8 | 术语释义弹层、心盘布盘编辑器 | 自测 15 项 | 浮层不能进主 Scene（没有"不参与布局"的节点）；content 表键是全名 |
+| 9 | 玄女环、金口诀、山向副盘缩略图 | 截图 + 自测 | leaf 返回错误会中断整棵树绘制 |
+| 10 | 动画（参考 lyren motion：弹簧 + 缓动曲线）、紧凑布局 | 自测 17 项 | 背景 leaf 不能当 row 的子节点；Style 表达不了插值 |
+| 11 | LAP 接入：World 节点、action、8 个 command、input、render | `scripts/lap` probe / run / session | 4 段 id 被截断（快照暴露）；`command` 参数是 `args` |
+| 12 | 盘面工具列（天门地户 / 长生 / 神将 / 玄女 / 八神） | LAP 逐个 act + 快照 | `render.snapshot` 滞后一拍；开关状态要投影到 World |
+| 13 | 三宫通气、命理右栏、穿壬右栏 | 截图 + 自测 | 角标不能单独占一行 |
+
+## 现在的规模
+
+- 源码约 5300 行；Scene 约 300 节点（可交互节点投影到 World 约 55 个）。
+- 自测 18 项；LAP 命令 8 个；使用心得 65 条（巽为风 14、libliui 7、libqimen 5、本项目 39）。
+
+## 如果框架补齐
+
+以下绕路会消失，Scene 代码大约能瘦一半：
+
+- 装饰 / 背景节点（不参与布局与命中）→ 去掉宫内 3 列容器、overlay 包背景、盘外标记
+  的命中映射；
+- `text-align` + `rich runs` → 去掉逐字拆节点与两层叠字；
+- 浮层 / 叠加层入口 → 术语弹层不用单独一个 Scene；
+- 动画值通道 → 过渡不用每帧重建 Scene；
+- leaf 失败不中断整棵树 → 装饰性错误不会让整块界面消失。

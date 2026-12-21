@@ -1,0 +1,109 @@
+# yinpanqimen · 项目记忆
+
+## 目标与边界
+
+用 libliui 的**巽为风**（`libliui/xun.hpp`）画一个三栏式阴盘奇门前端：左栏六种盘型、
+顶部信息区、中间九宫盘面、右栏信息与功能区。
+
+- 前端只负责"画"和"把输入翻译成意图"；排盘、规则、历史、持久化都在后端。
+- 后端接口是 `ChartSource`（默认实现直接包 libqimen 的 `create_chart_data`）与
+  `IntentSink`。前端不含任何业务状态机。
+- 这是一次框架实验：巽为风与 Canvas 都还不成熟，做不成由后端接手。
+
+## 用户决定（2026-12-21）
+
+| 项 | 决定 |
+|---|---|
+| 位置 | 独立项目 `~/jing/yinpanqimen`（不放在 libliui 仓库内） |
+| 数据 | 链接真实 libqimen |
+| 交互 | 做一层最小状态（悬停 / 选中 / 切盘型 / 滚轮 / 意图回调），不含业务 |
+| 验证 | 在用户当前 Wayland 会话里跑并截图 |
+| 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
+| 编译基线 | 本项目与领域依赖统一 `-O3 -march=native` |
+
+## 环境与构建
+
+```sh
+# 领域依赖 → 项目内前缀（只读引用 ~/jing 源码，不改源仓库）
+./scripts/build-deps.sh
+
+# 本项目
+cmake -S . -B build -G Ninja && cmake --build build -j 8
+
+# 运行（DSH 的 shell 不继承图形会话变量，必须显式给）
+WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
+  ./build/yinpanqimen --pan 1 --select 4 --screenshot /tmp/out.png --quit-after-ms 8000
+```
+
+- libliui **没有安装到系统**（pkg-config 无、build 树里没有 `libliuiTargets.cmake`），
+  所以 CMakeLists 手工声明 imported target，只读引用
+  `~/jing/libliui/include` 与 `~/jing/libliui/build/liblibliui_{ui,core}.so`。
+- libqimen / tyme4cpp 用 GCC 16 构建（`-freflection -fcontracts`），本项目用 Clang 23
+  链接它们：已验证可行。Clang 只是把 `-freflection` 当未使用参数警告；不要 include
+  `qimen/reflect.h`（它需要真正的 reflection）。
+- 窗口捕获是预乘 BGRA8、物理像素（scale 1.5 → 1440×900 逻辑 = 2160×1350）。
+
+## 巽为风能力边界（已验证，读 xun.hpp）
+
+- 颜色只有 22 个 `ThemeColor`（含五行色 wood/fire/earth/metal/water），主题公开 API
+  没有写入口；字号只有 9 个 `TextRole`；`Style` 没有阴影 / 渐变 / 字重 / text-align /
+  rich text。字体族在公开 API 层不可选。
+- `draw_plan` 只用 `fill_rect` / `stroke_rect` / `draw_text_runs` / `push_clip`。
+  质感靠 `Kind::custom` + `LeafRegistry`（本项目 `src/leaves.cpp`）。
+- 布局要点：
+  - 一行里"左 / 中 / 右"三个元素要靠 **3 个等宽 `column`**，各自 `align_x`
+    （`overlay` 的 align 是父级统一的；`row` 的 `align_x` 是整组对齐）。
+  - `custom` 节点两个轴都要显式 `Fixed`/`Fill`（否则 `custom_leaf_needs_size`）。
+  - `grid` 高度 exact 时子节点高度 `Fill` 才按行分配。
+  - `scroll` 的偏移是显式输入，滚轮由应用写入。
+  - 解析顺序：role recipe → recipe 的 state_style → node.style → node.state_style。
+- 文字从内容区左上角开始画，没有 text-align；多色混排必须拆成多个 text 节点。
+
+## 本项目踩过的坑
+
+1. **`board.marks` 挡住命中**：盘外暗干 / 驿马 leaf 覆盖整个盘面，`hit_test` 会先撞到
+   它。应用层按九宫几何把坐标映射回宫号（`palace_at`）。
+2. **稳定 id 前缀长度**：`"board.palace."` 是 13 字符、`"side.actions."` 是 13 字符，
+   写错会让命中归不到可交互节点（自测抓到）。
+3. **`add_compile_options` 要拆分**：把 `"-O3 -march=native"` 整串传进去会被当成一个
+   带空格的参数；用 `separate_arguments`。
+4. **编译器要在 `project()` 之前定**：否则 CMake 先用默认 `c++` 探测。
+5. **grid 底色会染到 padding**：`grid.style.fill` 画的是整个 box；盘外带要由 marks leaf
+   盖回窗口底色。
+6. **宫格圆角会让格线断开**：`gap=1` + 圆角只留下交叉点小圆点；宫格用直角。
+7. **窗口太矮时宫内文字溢出**（字号固定，巽为风没有按容器缩放字号）：设了
+   `set_min_size(1280, 760)`。
+
+## libqimen 要点
+
+- `create_chart_data(ChartDataOptions)` 是六种盘型的统一入口，返回
+  `std::expected<ChartData, std::string>`。
+- `palaces` 是 0-based 存储，`operator[](宫号 1–9)`。
+- `PalaceData` 的 `four_corner_word` / `human_deity` / `earth_deity` / 十二长生工厂不填；
+  四维字与人 / 地八神取 `ChartData::xuan_nv_corners` / `human_deities` / `earth_deities`。
+- 心盘 `palaces` 为空、原盘在 `background_palaces`（前端把空宫画成淡色底图）。
+- 没有公开的"单字 → 五行"查询；`src/palette.hpp` 里的映射只用于着色。
+- 无时区 / 真太阳时；`now_year` 要显式传；`custom_ju` 必须配 `custom_ju_yinyang`。
+
+## 框架使用笔记
+
+对 libliui / LAP / 巽为风的看法与"前端还缺什么"的清单见
+[`docs/FRAMEWORK-NOTES.md`](docs/FRAMEWORK-NOTES.md)（含已验证 / 推测 / 未验证标注）。
+
+逐轮遇到的问题（现象 / 复现 / 定位 / 建议 / 本项目处理）见
+[`docs/USAGE-NOTES.md`](docs/USAGE-NOTES.md)，后端直接按它接手。复现工具：
+`./build/yinpanqimen_probe [fill|align|app|terms]`（headless 布局探针）与
+`./build/yinpanqimen --selftest`（交互自测）。
+
+开发过程（每轮做了什么、怎么验证、关键发现）见
+[`docs/DEVLOG.md`](docs/DEVLOG.md)。
+
+## 调研来源
+
+- libliui：`docs/LLM-NATIVE.md`、`docs/LLM-LEXICON.md`、`docs/LLM-RECIPES.md`、
+  `docs/XUN-WEI-FENG-STYLE.md`、`docs/XUN-JSON.md`、`docs/CANVAS-USAGE.md`、
+  `docs/THEMING.md`、`include/libliui/xun.hpp`。
+- 参考实现（未照搬）：`~/jing/libliui/examples/qimen`（原生奇门 Demo）、
+  `~/jing/yinpanqimen-qt`（Qt 成品）、`~/jing/daojiayinpan`（更早的 JS 版）。
+- 外部前人经验（巽为风设计草案 §4/§16 已调研）：W3C Design Tokens、Yoga、
+  Flutter constraints、A2UI / MCP Apps 的 agent-native UI 调研。

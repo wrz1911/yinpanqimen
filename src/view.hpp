@@ -1,0 +1,98 @@
+#pragma once
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <qimen/engine/chart_data_factory.h>
+#include <qimen/engine/shanxiang.h>
+#include <qimen/engine/xinpan.h>
+
+#include <array>
+
+#include "motion.hpp"
+
+namespace yinpanqimen {
+
+// 术语释义弹层：key + 后端给的内容。
+struct TermPopup {
+    std::string key;
+    std::string title;
+    std::vector<std::string> paragraphs;
+    float scroll = 0.0f;
+};
+
+// 心盘布盘草稿：正在编辑的宫与五个字段。
+struct XinPanDraft {
+    int palace = 0;
+    qimen::XinPanCell cell;
+};
+
+// 外圈模式（同一时刻只有一种；与 Qt 版工具列一致）。
+enum class RingMode {
+    none,
+    tianmen,        // 天门地户：月将 + 建除
+    xuannv,         // 玄女十六诀：十二字环 + 宫内四维字
+    general_year,   // 神将：按年支起十二天将
+    general_month,
+    general_day,
+    general_hour,
+};
+
+// 左栏每一项的过渡状态（选中 / 悬停各一条弹簧）。
+struct NavAnim {
+    motion::Spring select;
+    motion::Spring hover;
+};
+
+// 前端视图状态：只包含"界面此刻长什么样"的显式输入。
+// 没有任何业务状态机——切换盘型、选时间、选宫位都只是改这里的值，
+// 真正的排盘与规则在后端。
+struct ViewState {
+    // 交给后端的排盘请求（时间、盘型、自选局、山向/穿壬/命理参数……）。
+    qimen::ChartDataOptions request;
+
+    // 选中 / 悬停的宫号（1–9）；0 表示没有。
+    int selected_palace = 0;
+    int hovered_palace = 0;
+
+    // 当前悬停的节点 id（空 = 无）。命中由巽为风的 hit_test 给出。
+    std::string hovered_id;
+
+    // 右栏滚动偏移（逻辑像素）。巽为风不接管滚动，偏移是显式输入。
+    float side_scroll = 0.0f;
+
+    // 术语释义弹层（非空时显示）。
+    std::optional<TermPopup> term;
+
+    // 心盘布盘草稿（非空时右栏显示编辑器）。
+    std::optional<XinPanDraft> xinpan;
+
+    // 外圈模式与三个显示开关（工具列）。
+    RingMode ring_mode = RingMode::tianmen;
+    bool show_life_stage = true;
+    bool show_earth_deity = true;
+    bool show_human_deity = true;
+
+    // 金口诀地分索引；-1 = 自动。
+    int jinkou_difen = -1;
+
+    // 山向 13 张副盘（由控制器用 compute_shanxiang 填充）。
+    std::vector<qimen::ShanXiangItem> subcharts;
+
+    // 左栏六项的过渡动画（顺序同 palette::pan_types）。
+    std::array<NavAnim, 6> nav_anim{};
+
+    // 盘面淡入：0 → 1；盘型 / 时间 / 局数变化后从 0 重放。
+    float board_fade = 1.0f;
+
+    // 窗口内容宽度（逻辑像素）。窄于 1180 时进入紧凑布局。
+    float viewport_width = 1440.0f;
+
+    [[nodiscard]] bool compact() const { return viewport_width < 1180.0f; }
+
+    // 主题：默认浅色（Paper）。
+    bool dark = false;
+};
+
+} // namespace yinpanqimen

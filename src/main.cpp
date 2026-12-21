@@ -1,0 +1,1326 @@
+// yinpanqimen · 前端宿主
+//
+// 窗口、输入与绘制循环，以及一层最小状态：
+//   输入 → 巽为风 hit_test → 稳定节点 id → Intent → 控制器（默认 mock）→ ViewState
+//   ViewState + ChartData → Scene（scene.cpp）→ 巽为风 solve → draw_plan
+//
+// 前端不含任何业务：Intent 之后发生什么由后端决定。
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include "libliui/core/application.hpp"
+#include "libliui/core/canvas.hpp"
+#include "libliui/core/window.hpp"
+#include "libliui/ui/theme.hpp"
+#include "libliui/xun.hpp"
+
+#include "agency.hpp"
+#include "backend.hpp"
+#include "intent.hpp"
+#include "leaves.hpp"
+#include "palette.hpp"
+#include "png.hpp"
+#include "scene.hpp"
+#include "terms.hpp"
+#include "view.hpp"
+
+#include <qimen/constants/names.h>
+#include <qimen/engine/xinpan.h>
+#include <qimen/utf8.h>
+
+namespace {
+
+using libliui::core::Application;
+using libliui::core::Backend;
+using libliui::core::Canvas;
+using libliui::core::KeyEvent;
+using libliui::core::PointerButton;
+using libliui::core::PointerEvent;
+using libliui::core::PointerEventType;
+using libliui::core::Window;
+namespace ui = libliui::ui;
+namespace xun = libliui::xun;
+
+using namespace yinpanqimen;
+using palette::interactive_id;
+using palette::palace_of;
+
+struct Options {
+    std::string screenshot;
+    std::string term;
+    std::string agency;
+    RingMode ring_mode = RingMode::tianmen;
+    unsigned quit_after_ms = 0;
+    qimen::PanType pan = qimen::PanType::Shi;
+    qimen::CivilTime time{2026, 9, 23, 14, 0, 0};
+    int selected_palace = 0;
+    bool dark = false;
+    bool selftest = false;
+    float width = 1440.0f;
+    float height = 900.0f;
+};
+
+bool parse_time(std::string_view text, qimen::CivilTime &time) {
+    int year = 0, month = 0, day = 0, hour = 0, minute = 0;
+    if (std::sscanf(std::string(text).c_str(), "%d-%d-%d %d:%d", &year, &month,
+                    &day, &hour, &minute) != 5) {
+        return false;
+    }
+    time = qimen::CivilTime{year, month, day, hour, minute, 0};
+    return true;
+}
+
+bool parse_options(int argc, char **argv, Options &options) {
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view argument(argv[i]);
+        const auto next = [&]() -> const char * {
+            return i + 1 < argc ? argv[++i] : nullptr;
+        };
+        if (argument == "--screenshot") {
+            const char *value = next();
+            if (value == nullptr) {
+                std::fprintf(stderr, "--screenshot needs a path\n");
+                return false;
+            }
+            options.screenshot = value;
+        } else if (argument == "--quit-after-ms") {
+            const char *value = next();
+            char *end = nullptr;
+            const unsigned long parsed =
+                value != nullptr ? std::strtoul(value, &end, 10) : 0;
+            if (value == nullptr || end == value || *end != '\0' ||
+                parsed > 600000ul) {
+                std::fprintf(stderr, "invalid --quit-after-ms value\n");
+                return false;
+            }
+            options.quit_after_ms = static_cast<unsigned>(parsed);
+        } else if (argument == "--pan") {
+            const char *value = next();
+            const int number = value != nullptr ? std::atoi(value) : 0;
+            if (number < 1 || number > 6) {
+                std::fprintf(stderr, "--pan expects 1..6\n");
+                return false;
+            }
+            options.pan = qimen::pan_type_from_value(number);
+        } else if (argument == "--time") {
+            const char *value = next();
+            if (value == nullptr || !parse_time(value, options.time)) {
+                std::fprintf(stderr, "--time expects \"YYYY-MM-DD HH:MM\"\n");
+                return false;
+            }
+        } else if (argument == "--select") {
+            const char *value = next();
+            const int number = value != nullptr ? std::atoi(value) : 0;
+            if (number < 0 || number > 9) {
+                std::fprintf(stderr, "--select expects 0..9\n");
+                return false;
+            }
+            options.selected_palace = number;
+        } else if (argument == "--theme") {
+            const char *value = next();
+            const std::string_view theme = value != nullptr ? value : "";
+            if (theme == "dark") {
+                options.dark = true;
+            } else if (theme == "light") {
+                options.dark = false;
+            } else {
+                std::fprintf(stderr, "--theme expects light|dark\n");
+                return false;
+            }
+        } else if (argument == "--size") {
+            const char *value = next();
+            int width = 0, height = 0;
+            if (value == nullptr ||
+                std::sscanf(value, "%dx%d", &width, &height) != 2 ||
+                width < 640 || height < 480) {
+                std::fprintf(stderr, "--size expects WxH (>= 640x480)\n");
+                return false;
+            }
+            options.width = static_cast<float>(width);
+            options.height = static_cast<float>(height);
+        } else if (argument == "--selftest") {
+            options.selftest = true;
+        } else if (argument == "--term") {
+            const char *value = next();
+            if (value == nullptr) {
+                std::fprintf(stderr, "--term needs a key, e.g. \"xing:任\"\n");
+                return false;
+            }
+            options.term = value;
+        } else if (argument == "--agency") {
+            const char *value = next();
+            if (value == nullptr) {
+                std::fprintf(stderr, "--agency needs a socket path\n");
+                return false;
+            }
+            options.agency = value;
+        } else if (argument == "--ring") {
+            const char *ring = next();
+            const std::string_view name = ring != nullptr ? ring : "";
+            if (name == "none") {
+                options.ring_mode = RingMode::none;
+            } else if (name == "tianmen") {
+                options.ring_mode = RingMode::tianmen;
+            } else if (name == "xuannv") {
+                options.ring_mode = RingMode::xuannv;
+            } else if (name == "year") {
+                options.ring_mode = RingMode::general_year;
+            } else if (name == "month") {
+                options.ring_mode = RingMode::general_month;
+            } else if (name == "day") {
+                options.ring_mode = RingMode::general_day;
+            } else if (name == "hour") {
+                options.ring_mode = RingMode::general_hour;
+            } else {
+                std::fprintf(stderr,
+                             "--ring expects none|tianmen|xuannv|year|month|"
+                             "day|hour\n");
+                return false;
+            }
+        } else {
+            std::fprintf(stderr,
+                         "usage: %s [--pan 1..6] [--time \"YYYY-MM-DD HH:MM\"]\n"
+                         "          [--select 0..9] [--theme light|dark]\n"
+                         "          [--size WxH] [--screenshot PATH]\n"
+                         "          [--term \"xing:任\"] [--agency SOCKET]\n"
+                         "          [--quit-after-ms N]\n"
+                         "          [--selftest]\n",
+                         argv[0]);
+            return false;
+        }
+    }
+    return true;
+}
+
+
+
+// board.marks 覆盖整个盘面（它画四边暗干和四角驿马），命中会先撞到它。
+// 这里按九宫几何把坐标映射回宫号。
+int palace_at(const xun::Plan &plan, float x, float y) {
+    const xun::SolvedNode *grid = xun::find_node(plan.root, "board.grid");
+    if (grid == nullptr) {
+        return 0;
+    }
+    const float gap = palette::kBoardGap;
+    // content box 已经内缩了 grid 的 padding（暗干带 + 外圈带），不用自己算。
+    const float cell_w = (grid->content.width - gap * 2.0f) / 3.0f;
+    const float cell_h = (grid->content.height - gap * 2.0f) / 3.0f;
+    if (cell_w <= 0.0f || cell_h <= 0.0f) {
+        return 0;
+    }
+    const float local_x = x - grid->content.x;
+    const float local_y = y - grid->content.y;
+    if (local_x < 0.0f || local_y < 0.0f ||
+        local_x >= (cell_w + gap) * 3.0f || local_y >= (cell_h + gap) * 3.0f) {
+        return 0;
+    }
+    const int column = std::min(2, static_cast<int>(local_x / (cell_w + gap)));
+    const int row = std::min(2, static_cast<int>(local_y / (cell_h + gap)));
+    return palette::palace_grid[static_cast<std::size_t>(row * 3 + column)];
+}
+
+// 宫内符号 → 术语 key。宫本身（没有字段段）返回空。
+std::string term_key_of(std::string_view node, const qimen::ChartData &chart) {
+    constexpr std::size_t kPalacePrefix = 13; // "board.palace."
+    if (node.size() <= kPalacePrefix ||
+        node.substr(0, kPalacePrefix) != "board.palace.") {
+        return {};
+    }
+    const int palace = std::atoi(std::string(node.substr(kPalacePrefix, 1)).c_str());
+    if (palace < 1 || palace > 9) {
+        return {};
+    }
+    const std::size_t dot = node.find('.', kPalacePrefix);
+    if (dot == std::string_view::npos) {
+        return {};
+    }
+    const std::string_view field = node.substr(dot + 1);
+
+    const qimen::PalaceData &live = chart[palace];
+    const bool ghost =
+        !live.has_any_symbol() && chart.background_palaces.has_value();
+    const qimen::PalaceData &data =
+        ghost ? (*chart.background_palaces)[static_cast<std::size_t>(palace - 1)]
+              : live;
+    const auto key = [](std::string_view kind, const std::string &name) {
+        return name.empty() ? std::string()
+                            : std::string(kind) + ":" + name;
+    };
+    if (field == "deity") {
+        return key("shen", data.deity.value_or(""));
+    }
+    if (field == "star") {
+        return key("xing", data.star.value_or(""));
+    }
+    if (field == "gate") {
+        return key("men", data.gate.value_or(""));
+    }
+    const bool heaven = field.starts_with("heaven");
+    if (field.starts_with("heaven.chars.") ||
+        field.starts_with("earth.chars.")) {
+        const std::string text =
+            heaven ? data.heaven_stem.value_or("")
+                   : data.earth_stem.value_or("");
+        const std::size_t index = static_cast<std::size_t>(
+            std::atoi(std::string(field.substr(field.rfind('.') + 1)).c_str()));
+        if (index >= qimen::utf8::count(text)) {
+            return {};
+        }
+        return key("gan", qimen::utf8::at_str(text, index));
+    }
+    if (field.ends_with(".stage")) {
+        const std::string text =
+            heaven ? data.heaven_stem.value_or("")
+                   : data.earth_stem.value_or("");
+        const std::size_t separator = text.find("、");
+        return key("stage", separator == std::string::npos
+                               ? text
+                               : text.substr(0, separator));
+    }
+    return {};
+}
+
+// 命中落在 board.marks（覆盖盘面的 leaf）时，按九宫几何与宫内 3×3 槽位反推
+// 点的是哪个符号。
+std::string term_key_at(const xun::Plan &plan, float x, float y,
+                        const qimen::ChartData &chart) {
+    const int palace = palace_at(plan, x, y);
+    if (palace == 0) {
+        return {};
+    }
+    const xun::SolvedNode *cell = xun::find_node(
+        plan.root, "board.palace." + std::to_string(palace));
+    if (cell == nullptr || cell->content.width <= 0.0f ||
+        cell->content.height <= 0.0f) {
+        return {};
+    }
+    const int row = std::clamp(
+        static_cast<int>((y - cell->content.y) / (cell->content.height / 3.0f)),
+        0, 2);
+    const int column = std::clamp(
+        static_cast<int>((x - cell->content.x) / (cell->content.width / 3.0f)),
+        0, 2);
+    static constexpr const char *fields[3][3] = {
+        {"deity", "corner", "kong"},
+        {"heaven.chars.0", "human", "star"},
+        {"earth.chars.0", "earth_deity", "gate"}};
+    return term_key_of("board.palace." + std::to_string(palace) + "." +
+                           fields[row][column],
+                       chart);
+}
+
+// 前端自测：通过公开的 inject_pointer / inject_key 把输入送回同一个窗口回调，
+// 验证 命中 → 稳定 id → Intent → 状态变化 这条链路。不依赖任何业务。
+struct SelfTest {
+    bool enabled = false;
+    unsigned frame = 0;
+    int scroll_intents = 0;
+    std::vector<std::string> failures;
+    std::string last_activate;
+
+    void expect(bool ok, const std::string &what) {
+        std::fprintf(stderr, "  %s: %s\n", ok ? "ok" : "FAIL", what.c_str());
+        if (!ok) {
+            failures.push_back(what);
+        }
+    }
+};
+
+} // namespace
+
+int main(int argc, char **argv) {
+    Options options;
+    if (!parse_options(argc, argv, options)) {
+        return 2;
+    }
+
+    auto application = Application::create(Backend::Wayland);
+    if (!application) {
+        std::fprintf(stderr, "application creation failed\n");
+        return 1;
+    }
+    auto theme = ui::Theme::create(options.dark ? ui::ThemeKind::dark
+                                                : ui::ThemeKind::light);
+    if (!theme) {
+        std::fprintf(stderr, "theme creation failed\n");
+        return 1;
+    }
+    auto engine = xun::Engine::create();
+    if (!engine) {
+        std::fprintf(stderr, "xun engine creation failed\n");
+        return 1;
+    }
+
+    ViewState view;
+    view.request.time = options.time;
+    view.request.pan_type = options.pan;
+    view.request.now_year = options.time.year;
+    view.selected_palace = options.selected_palace;
+    view.dark = options.dark;
+    view.ring_mode = options.ring_mode;
+
+    QimenChartSource source;
+    QimenTermSource terms;
+    std::optional<qimen::ChartData> chart;
+    xun::Scene scene;
+    xun::Scene popup_scene;
+    xun::DrawResources resources;
+    std::optional<xun::Plan> plan;
+    std::optional<xun::Plan> popup_plan;
+    SelfTest selftest;
+    selftest.enabled = options.selftest;
+
+    // 动画时钟：弹簧按真实时间推进，盘面淡入按时间曲线重放。
+    using Clock = std::chrono::steady_clock;
+    const Clock::time_point boot = Clock::now();
+    const auto seconds = [&boot]() {
+        return std::chrono::duration<double>(Clock::now() - boot).count();
+    };
+    double last_frame_time = 0.0;
+    double board_fade_start = -1.0;
+    const auto nav_id = [](qimen::PanType pan) {
+        return "nav.pan." + std::string(qimen::pan_type_save_mode(pan));
+    };
+    for (std::size_t index = 0; index < palette::pan_types.size(); ++index) {
+        view.nav_anim[index].select.value =
+            palette::pan_types[index] == view.request.pan_type ? 1.0 : 0.0;
+    }
+
+    // 视图状态或盘面数据变了：重新取数、重新注册 leaf、重建 Scene。
+    const auto request_key = [&view]() {
+        const qimen::CivilTime &time = view.request.time;
+        char buffer[64];
+        std::snprintf(buffer, sizeof(buffer),
+                      "%d|%04d-%02d-%02d %02d:%02d:%02d|%d|%d",
+                      qimen::pan_type_value(view.request.pan_type), time.year,
+                      time.month, time.day, time.hour, time.minute, time.second,
+                      view.jinkou_difen, view.request.shanxiang_variant);
+        return std::string(buffer);
+    };
+    std::string fetched_key;
+    const auto rebuild = [&]() {
+        const std::string key = request_key();
+        if (!chart || key != fetched_key) {
+            const auto fetched = source.fetch(view.request, view.jinkou_difen);
+            if (!fetched) {
+                std::fprintf(stderr, "后端排盘失败: %s\n",
+                             fetched.error().c_str());
+                return;
+            }
+            chart = *fetched;
+            fetched_key = key;
+            // 盘面内容换了：重放淡入（截图 / 自测模式直接到位）。
+            if (options.screenshot.empty() && !options.selftest) {
+                board_fade_start = seconds();
+            }
+            std::fprintf(stderr, "chart: %s %s %s\n", chart->solar_text.c_str(),
+                         chart->ju_label().c_str(),
+                         qimen::pan_type_display_name(chart->pan_type).data());
+            resources = xun::DrawResources{};
+            register_leaves(resources, *theme, *chart, view);
+            if (view.request.pan_type == qimen::PanType::ShanXiang) {
+                const int year = view.request.shanxiang_year >= 1900
+                                     ? view.request.shanxiang_year
+                                     : view.request.time.year;
+                view.subcharts =
+                    qimen::compute_shanxiang(view.request.degree, year);
+            } else {
+                view.subcharts.clear();
+            }
+        }
+        scene = build_scene(view, *chart);
+        popup_scene = view.term ? build_term_scene(view) : xun::Scene{};
+    };
+    rebuild();
+    if (!chart) {
+        return 1;
+    }
+
+    // 演示用 mock 控制器：只改 ViewState，不含业务。
+    const IntentSink sink = [&](const Intent &intent) {
+        switch (intent.kind) {
+        case Intent::Kind::switch_pan:
+            view.request.pan_type = qimen::pan_type_from_value(intent.value);
+            view.selected_palace = 0;
+            view.side_scroll = 0.0f;
+            view.xinpan.reset();
+            view.term.reset();
+            rebuild();
+            break;
+        case Intent::Kind::select_palace:
+            view.selected_palace =
+                view.selected_palace == intent.value ? 0 : intent.value;
+            view.xinpan.reset();
+            if (view.request.pan_type == qimen::PanType::Xin &&
+                view.selected_palace != 0 && view.selected_palace != 5 &&
+                chart) {
+                // 心盘：选中宫后准备布盘草稿（初值取当前宫，原盘底图亦然）。
+                const int palace = view.selected_palace;
+                const qimen::PalaceData &live = (*chart)[palace];
+                const qimen::PalaceData &data =
+                    !live.has_any_symbol() && chart->background_palaces
+                        ? (*chart->background_palaces)[static_cast<std::size_t>(
+                              palace - 1)]
+                        : live;
+                XinPanDraft draft;
+                draft.palace = palace;
+                draft.cell.deity = data.deity.value_or("");
+                draft.cell.star = data.star.value_or("");
+                draft.cell.gate = data.gate.value_or("");
+                draft.cell.heaven_stem = data.heaven_stem.value_or("");
+                draft.cell.earth_stem = data.earth_stem.value_or("");
+                view.xinpan = draft;
+            }
+            rebuild();
+            break;
+        case Intent::Kind::activate:
+            selftest.last_activate = intent.target;
+            std::fprintf(stderr, "intent: activate %s（后端未接）\n",
+                         intent.target.c_str());
+            break;
+        case Intent::Kind::scroll: {
+            ++selftest.scroll_intents;
+            float maximum = 0.0f;
+            if (plan) {
+                if (const xun::SolvedNode *scroller =
+                        xun::find_node(plan->root, "side.scroll")) {
+                    maximum = std::max(0.0f, scroller->scroll_extent_height -
+                                                scroller->content.height);
+                }
+            }
+            view.side_scroll = std::clamp(
+                view.side_scroll + static_cast<float>(intent.value), 0.0f,
+                maximum);
+            rebuild();
+            break;
+        }
+        case Intent::Kind::step_field: {
+            qimen::CivilTime &time = view.request.time;
+            if (intent.target == "ctl.time.now") {
+                const std::time_t now = std::time(nullptr);
+                std::tm local{};
+                localtime_r(&now, &local);
+                time = {local.tm_year + 1900, local.tm_mon + 1, local.tm_mday,
+                        local.tm_hour, local.tm_min, 0};
+            } else {
+                static constexpr std::array<std::string_view, 5> names{
+                    "year", "month", "day", "hour", "minute"};
+                const std::array<int *, 5> fields{
+                    &time.year, &time.month, &time.day, &time.hour,
+                    &time.minute};
+                const int steps = intent.value;
+                for (std::size_t index = 0; index < names.size(); ++index) {
+                    if (intent.target.find(names[index]) ==
+                        std::string::npos) {
+                        continue;
+                    }
+                    int &field = *fields[index];
+                    switch (index) {
+                    case 0: // 年
+                        field = std::clamp(field + steps, 1900, 2200);
+                        break;
+                    case 1: // 月
+                        field = ((field - 1 + steps) % 12 + 12) % 12 + 1;
+                        break;
+                    case 2: { // 日：不超过当月天数
+                        static constexpr std::array<int, 12> days{
+                            31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+                        int limit = days[static_cast<std::size_t>(
+                            time.month - 1)];
+                        const bool leap =
+                            (time.year % 4 == 0 && time.year % 100 != 0) ||
+                            time.year % 400 == 0;
+                        if (leap && time.month == 2) {
+                            limit = 29;
+                        }
+                        field = std::clamp(field + steps, 1, limit);
+                        break;
+                    }
+                    case 3: // 时
+                        field = ((field + steps) % 24 + 24) % 24;
+                        break;
+                    default: // 分
+                        field = ((field + steps) % 60 + 60) % 60;
+                        break;
+                    }
+                    break;
+                }
+            }
+            view.request.now_year = time.year;
+            rebuild();
+            break;
+        }
+        case Intent::Kind::set_ju:
+            palette::apply_custom_ju(view.request, intent.value);
+            rebuild();
+            break;
+        case Intent::Kind::cycle_param: {
+            qimen::ChartDataOptions &request = view.request;
+            const int direction = intent.value < 0 ? -1 : 1;
+            if (intent.target.starts_with("ctl.degree")) {
+                request.degree = (request.degree + direction * 5 + 360) % 360;
+            } else if (intent.target.starts_with("ctl.year")) {
+                const int base = request.shanxiang_year >= 1900
+                                     ? request.shanxiang_year
+                                     : request.time.year;
+                request.shanxiang_year =
+                    std::clamp(base + direction, 1900, 2200);
+            } else if (intent.target.starts_with("ctl.gender")) {
+                request.gender = request.gender == "乾造" ? "坤造" : "乾造";
+            } else if (intent.target.starts_with("ctl.shike")) {
+                request.shi_ke = request.shi_ke == "时家" ? "刻家" : "时家";
+            } else if (intent.target.starts_with("ctl.guiren")) {
+                static constexpr std::array<std::string_view, 3> options{
+                    "自动", "阳贵", "阴贵"};
+                std::size_t index = 0;
+                for (std::size_t at = 0; at < options.size(); ++at) {
+                    if (request.gui_ren == options[at]) {
+                        index = at;
+                    }
+                }
+                request.gui_ren =
+                    std::string(options[(index + 1) % options.size()]);
+            }
+            rebuild();
+            break;
+        }
+        case Intent::Kind::show_term: {
+            TermPopup popup;
+            popup.key = intent.target;
+            if (const auto entry = terms.lookup(intent.target)) {
+                popup.title = entry->title;
+                popup.paragraphs = entry->paragraphs;
+            } else {
+                popup.title = intent.target;
+                popup.paragraphs.push_back("暂无释义");
+            }
+            view.term = std::move(popup);
+            rebuild();
+            break;
+        }
+        case Intent::Kind::dismiss_term:
+            view.term.reset();
+            rebuild();
+            break;
+        case Intent::Kind::edit_xinpan: {
+            if (!view.xinpan) {
+                break;
+            }
+            qimen::XinPanCell &cell = view.xinpan->cell;
+            const int direction = intent.value < 0 ? -1 : 1;
+            const auto cycle = [direction](
+                                   std::string &value,
+                                   std::span<const std::string_view> options) {
+                std::size_t index = options.size();
+                for (std::size_t at = 0; at < options.size(); ++at) {
+                    if (value == options[at]) {
+                        index = at;
+                    }
+                }
+                index = index == options.size()
+                            ? 0
+                            : (index + options.size() + direction) %
+                                  options.size();
+                value = std::string(options[index]);
+            };
+            const auto first8 =
+                [](const std::array<std::string_view, 9> &all) {
+                    return std::span<const std::string_view>(all).first(8);
+                };
+            if (intent.target.find("deity") != std::string::npos) {
+                cycle(cell.deity,
+                      first8(chart->yin_yang == "阴"
+                                 ? qimen::names::kDeityAbbrYin
+                                 : qimen::names::kDeityAbbrYang));
+            } else if (intent.target.find("star") != std::string::npos) {
+                cycle(cell.star, first8(qimen::names::kStarAbbr));
+            } else if (intent.target.find("gate") != std::string::npos) {
+                cycle(cell.gate, first8(qimen::names::kGateAbbr));
+            } else if (intent.target.find("heaven_stem") != std::string::npos) {
+                cycle(cell.heaven_stem, qimen::names::kHeavenStems);
+            } else if (intent.target.find("earth_stem") != std::string::npos) {
+                cycle(cell.earth_stem, qimen::names::kHeavenStems);
+            }
+            rebuild();
+            break;
+        }
+        case Intent::Kind::apply_xinpan: {
+            if (!view.xinpan || !chart) {
+                break;
+            }
+            const int palace = view.xinpan->palace;
+            if (intent.target.ends_with("apply")) {
+                if (!qimen::apply_xinpan_cell(*chart, palace,
+                                              view.xinpan->cell)) {
+                    std::fprintf(stderr, "apply_xinpan_cell 未应用\n");
+                }
+            } else if (intent.target.ends_with("fill")) {
+                qimen::XinPanFillInput input;
+                input.anchor_palace = palace;
+                input.is_yin = chart->yin_yang == "阴";
+                input.si_zhu = chart->pillars;
+                input.anchor = view.xinpan->cell;
+                const qimen::XinPanFillResult fill =
+                    qimen::compute_xinpan_fill(input);
+                if (fill.error.empty()) {
+                    (void)qimen::apply_xinpan_fill(*chart, fill);
+                } else {
+                    std::fprintf(stderr, "心盘推算失败: %s\n",
+                                 fill.error.c_str());
+                }
+            } else if (intent.target.ends_with("clear")) {
+                if (const auto fresh =
+                        source.fetch(view.request, view.jinkou_difen)) {
+                    chart = *fresh;
+                    register_leaves(resources, *theme, *chart, view);
+                }
+            }
+            rebuild();
+            break;
+        }
+        case Intent::Kind::toggle_display: {
+            const std::string &target = intent.target;
+            // 外圈六种互锁：再点一次同一个等于关掉。
+            const auto toggle_ring = [&view](RingMode mode) {
+                view.ring_mode = view.ring_mode == mode ? RingMode::none : mode;
+            };
+            if (target == "ctl.tool.tianmen") {
+                toggle_ring(RingMode::tianmen);
+            } else if (target == "ctl.tool.xuannv") {
+                toggle_ring(RingMode::xuannv);
+            } else if (target == "ctl.tool.general_year") {
+                toggle_ring(RingMode::general_year);
+            } else if (target == "ctl.tool.general_month") {
+                toggle_ring(RingMode::general_month);
+            } else if (target == "ctl.tool.general_day") {
+                toggle_ring(RingMode::general_day);
+            } else if (target == "ctl.tool.general_hour") {
+                toggle_ring(RingMode::general_hour);
+            } else if (target == "ctl.tool.life") {
+                view.show_life_stage = !view.show_life_stage;
+            } else if (target == "ctl.tool.earth") {
+                view.show_earth_deity = !view.show_earth_deity;
+            } else if (target == "ctl.tool.human") {
+                view.show_human_deity = !view.show_human_deity;
+            } else if (target == "ctl.tool.clear") {
+                if (const auto fresh =
+                        source.fetch(view.request, view.jinkou_difen)) {
+                    chart = *fresh;
+                    register_leaves(resources, *theme, *chart, view);
+                }
+                view.xinpan.reset();
+            }
+            rebuild();
+            break;
+        }
+        case Intent::Kind::set_time: {
+            qimen::CivilTime &time = view.request.time;
+            int year = 0, month = 0, day = 0, hour = 0, minute = 0;
+            if (std::sscanf(intent.target.c_str(), "%d-%d-%d %d:%d", &year,
+                            &month, &day, &hour, &minute) == 5) {
+                time = {year, month, day, hour, minute, 0};
+                view.request.now_year = time.year;
+                rebuild();
+            }
+            break;
+        }
+        case Intent::Kind::set_jinkou:
+            view.jinkou_difen = intent.value;
+            rebuild();
+            break;
+        case Intent::Kind::select_subchart:
+            view.request.shanxiang_variant = intent.value;
+            rebuild();
+            break;
+        }
+    };
+
+    // 节点 id → 意图。鼠标点击与 LAP 的 invoke 共用这一条分发。
+    const auto dispatch_target = [&](const std::string &target) {
+        if (target.starts_with("nav.pan.")) {
+            const qimen::PanType pan = qimen::pan_type_from_save_mode(
+                std::string_view(target).substr(8));
+            sink(Intent{.kind = Intent::Kind::switch_pan,
+                        .target = target,
+                        .value = qimen::pan_type_value(pan)});
+        } else if (const int palace = palace_of(target); palace != 0) {
+            sink(Intent{.kind = Intent::Kind::select_palace,
+                        .target = target,
+                        .value = palace});
+        } else if (target.starts_with("ctl.field.")) {
+            sink(Intent{.kind = Intent::Kind::step_field,
+                        .target = target,
+                        .value = target.ends_with(".prev") ? -1 : 1});
+        } else if (target == "ctl.time.now") {
+            sink(Intent{.kind = Intent::Kind::step_field,
+                        .target = target,
+                        .value = 0});
+        } else if (target == "ctl.ju.prev" || target == "ctl.ju.next") {
+            const int index = palette::custom_ju_index(view.request);
+            sink(Intent{.kind = Intent::Kind::set_ju,
+                        .target = target,
+                        .value = index + (target == "ctl.ju.prev" ? -1 : 1)});
+        } else if (target.starts_with("ctl.action.")) {
+            sink(Intent{.kind = Intent::Kind::activate, .target = target});
+        } else if (target.starts_with("ctl.jinkou.")) {
+            const std::size_t dot = target.rfind('.');
+            sink(Intent{.kind = Intent::Kind::set_jinkou,
+                        .target = target,
+                        .value = std::atoi(target.substr(dot + 1).c_str())});
+        } else if (target.starts_with("ctl.sub.")) {
+            const std::size_t dot = target.rfind('.');
+            sink(Intent{.kind = Intent::Kind::select_subchart,
+                        .target = target,
+                        .value = std::atoi(target.substr(dot + 1).c_str())});
+        } else if (target.starts_with("ctl.tool.")) {
+            sink(Intent{.kind = Intent::Kind::toggle_display,
+                        .target = target});
+        } else if (target.starts_with("ctl.xinpan.")) {
+            if (target.ends_with(".prev") || target.ends_with(".next")) {
+                sink(Intent{.kind = Intent::Kind::edit_xinpan,
+                            .target = target,
+                            .value = target.ends_with(".prev") ? -1 : 1});
+            } else {
+                sink(Intent{.kind = Intent::Kind::apply_xinpan,
+                            .target = target});
+            }
+        } else {
+            sink(Intent{.kind = Intent::Kind::cycle_param,
+                        .target = target,
+                        .value = target.ends_with(".prev") ? -1 : 1});
+        }
+    };
+
+    // LAP：World 节点投影 + action / command / input + render.snapshot。
+    AgencyRuntime agency;
+    std::optional<std::jthread> agency_pump;
+    const auto agency_tick = [](void *userdata) {
+        static_cast<AgencyRuntime *>(userdata)->tick();
+    };
+
+    unsigned frame_count = 0;
+    bool reported = false;
+    std::optional<Window> window;
+
+    if (!options.term.empty()) {
+        sink(Intent{.kind = Intent::Kind::show_term, .target = options.term});
+    }
+    if (options.selected_palace != 0) {
+        // 命令行选中的宫走同一条意图路径（心盘会顺带准备布盘草稿）。
+        const int palace = options.selected_palace;
+        view.selected_palace = 0;
+        sink(Intent{.kind = Intent::Kind::select_palace,
+                    .target = "board.palace." + std::to_string(palace),
+                    .value = palace});
+    }
+
+    Window::Callbacks callbacks;
+    callbacks.frame = [&](Canvas &canvas) {
+        const auto size = canvas.size();
+        if (!size) {
+            return;
+        }
+        ++frame_count;
+
+        const double now = seconds();
+        const double dt =
+            std::min(0.1, std::max(0.0, now - last_frame_time));
+        last_frame_time = now;
+        bool animating = false;
+        for (std::size_t index = 0; index < palette::pan_types.size();
+             ++index) {
+            const qimen::PanType pan = palette::pan_types[index];
+            NavAnim &anim = view.nav_anim[index];
+            const double select_target =
+                pan == view.request.pan_type ? 1.0 : 0.0;
+            const double hover_target =
+                view.hovered_id == nav_id(pan) ? 1.0 : 0.0;
+            anim.select.advance(select_target, dt, 0.22, 0.10);
+            anim.hover.advance(hover_target, dt, motion::pace::quick, 0.0);
+            if (!anim.select.settled(select_target) ||
+                !anim.hover.settled(hover_target)) {
+                animating = true;
+            }
+        }
+        if (board_fade_start >= 0.0) {
+            const double t = (now - board_fade_start) / motion::pace::arrive;
+            if (t >= 1.0) {
+                view.board_fade = 1.0f;
+                board_fade_start = -1.0;
+            } else {
+                view.board_fade =
+                    motion::ease::emphasized(static_cast<float>(t));
+                animating = true;
+            }
+        }
+        if (std::abs(size->width - view.viewport_width) > 0.5f) {
+            view.viewport_width = size->width;
+            animating = true;
+        }
+        if (animating) {
+            rebuild();
+            if (window) {
+                (void)window->request_frame();
+            }
+        }
+
+        if (const auto background = theme->color(ui::ThemeColor::bg)) {
+            (void)canvas.fill_rect({0.0f, 0.0f, size->width, size->height},
+                                   *background, 0.0f);
+        }
+        auto solved = engine->solve(*theme, scene, {size->width, size->height});
+        if (!solved) {
+            return;
+        }
+        if (!reported) {
+            reported = true;
+            std::fprintf(stderr,
+                         "xun solve ok: root %.0fx%.0f, %zu diagnostics\n",
+                         solved->root.box.width, solved->root.box.height,
+                         solved->diagnostics.size());
+            for (const xun::Diagnostic &diagnostic : solved->diagnostics) {
+                std::fprintf(
+                    stderr, "  [%s] %s: %s (need %.0f, have %.0f)\n",
+                    diagnostic.severity == xun::Severity::error ? "error"
+                                                               : "warning",
+                    diagnostic.node.c_str(), diagnostic.message.c_str(),
+                    diagnostic.required, diagnostic.available);
+            }
+        }
+        (void)xun::draw_plan(canvas.native_handle(), *solved, resources);
+        if (agency.active()) {
+            agency.sync(*solved, view, *chart);
+            if (agency.take_want() && window) {
+                const auto requested = window->capture_next(
+                    [&agency](std::uint32_t width, std::uint32_t height,
+                             std::span<const std::uint8_t> pixels) {
+                        agency.set_frame(pixels.data(), width, height);
+                    });
+                if (!requested) {
+                    agency.mark_wanted();
+                }
+            }
+        }
+        plan = std::move(*solved);
+        if (view.term) {
+            // 浮层是独立的 Scene：单独 solve，叠加绘制在主场景之上。
+            auto overlay = engine->solve(*theme, popup_scene,
+                                         {size->width, size->height});
+            if (overlay) {
+                (void)xun::draw_plan(canvas.native_handle(), *overlay,
+                                     resources);
+                popup_plan = std::move(*overlay);
+            }
+        } else {
+            popup_plan.reset();
+        }
+
+        if (selftest.enabled && window) {
+            ++selftest.frame;
+            (void)window->request_frame();
+            const auto center_of = [&](std::string_view id) {
+                const xun::SolvedNode *node =
+                    popup_plan ? xun::find_node(popup_plan->root, id) : nullptr;
+                if (node == nullptr) {
+                    node = xun::find_node(plan->root, id);
+                }
+                return node == nullptr
+                           ? std::optional<std::pair<float, float>>{}
+                           : std::optional<std::pair<float, float>>{
+                                 {node->box.x + node->box.width * 0.5f,
+                                  node->box.y + node->box.height * 0.5f}};
+            };
+            const auto pointer = [&](PointerEventType type, float x, float y,
+                                     float scroll_y = 0.0f) {
+                PointerEvent event;
+                event.type = type;
+                event.x = x;
+                event.y = y;
+                event.scroll_y = scroll_y;
+                event.wheel = type == PointerEventType::scroll;
+                event.button = type == PointerEventType::press
+                                   ? PointerButton::left
+                                   : libliui::core::PointerButton::none;
+                (void)window->inject_pointer(event);
+            };
+            const auto click = [&](std::string_view id) {
+                const auto at = center_of(id);
+                if (!at) {
+                    selftest.expect(false, "找不到节点 " + std::string(id));
+                    return;
+                }
+                pointer(PointerEventType::move, at->first, at->second);
+                pointer(PointerEventType::press, at->first, at->second);
+                pointer(PointerEventType::release, at->first, at->second);
+            };
+
+            switch (selftest.frame) {
+            case 4:
+                if (const auto at = center_of("nav.pan.ke")) {
+                    pointer(PointerEventType::move, at->first, at->second);
+                }
+                // 悬停断言紧跟注入：真实鼠标也在这个窗口上，隔帧检查会被它盖掉。
+                selftest.expect(view.hovered_id == "nav.pan.ke",
+                                "悬停左栏「刻盘」→ hovered_id");
+                click("nav.pan.ke");
+                break;
+            case 7:
+                selftest.expect(view.request.pan_type == qimen::PanType::Ke,
+                                "点击「刻盘」→ switch_pan 意图 → 盘型=刻盘");
+                if (const auto at = center_of("board.palace.4")) {
+                    pointer(PointerEventType::move, at->first, at->second);
+                }
+                selftest.expect(view.hovered_palace == 4, "悬停巽4 → hovered_palace");
+                click("board.palace.4");
+                break;
+            case 10:
+                selftest.expect(view.selected_palace == 4,
+                                "点击巽4 → select_palace 意图 → 选中");
+                click("ctl.field.hour.next");
+                break;
+            case 13:
+                selftest.expect(view.request.time.hour == 15,
+                                "点击时字段 › → step_field 意图 → 时间 +1 小时");
+                click("ctl.field.hour.prev");
+                break;
+            case 15:
+                selftest.expect(view.request.time.hour == 14,
+                                "点击时字段 ‹ → step_field 意图 → 时间 -1 小时");
+                click("ctl.ju.next");
+                break;
+            case 18:
+                selftest.expect(
+                    palette::custom_ju_index(view.request) == 1,
+                    "点击自选局 › → set_ju 意图 → 阴9 局");
+                if (const auto at = center_of("side")) {
+                    pointer(PointerEventType::scroll, at->first, at->second,
+                            600.0f);
+                }
+                break;
+            case 19:
+                // 右栏内容是否超高取决于窗口高度，所以只验证意图被发出；
+                // 偏移本身由求解器 clamp。
+                selftest.expect(selftest.scroll_intents > 0,
+                                "右栏滚轮 → scroll 意图");
+                click("ctl.action.history");
+                break;
+            case 22:
+                selftest.expect(
+                    selftest.last_activate == "ctl.action.history",
+                    "点击「历史」→ activate 意图");
+                {
+                    KeyEvent key;
+                    key.pressed = true;
+                    key.text = "1";
+                    (void)window->inject_key(key);
+                }
+                break;
+            case 25:
+                selftest.expect(view.request.pan_type == qimen::PanType::Shi,
+                                "数字键 1 → switch_pan 意图 → 盘型=时盘");
+                click("board.palace.4.star");
+                break;
+            case 28:
+                selftest.expect(view.term.has_value() &&
+                                    view.term->title.starts_with("天"),
+                                "点击宫内九星 → show_term 意图 → 弹层显示九星释义");
+                // 遮罩的中心被卡片盖住，点它的左上角。
+                if (popup_plan) {
+                    if (const xun::SolvedNode *scrim =
+                            xun::find_node(popup_plan->root, "popup.scrim")) {
+                        const float x = scrim->box.x + 4.0f;
+                        const float y = scrim->box.y + 4.0f;
+                        pointer(PointerEventType::press, x, y);
+                        pointer(PointerEventType::release, x, y);
+                    }
+                }
+                break;
+            case 31:
+                selftest.expect(!view.term.has_value(),
+                                "点击遮罩 → dismiss_term 意图 → 弹层关闭");
+                {
+                    KeyEvent key;
+                    key.pressed = true;
+                    key.text = "3";
+                    (void)window->inject_key(key);
+                }
+                break;
+            case 34:
+                selftest.expect(view.request.pan_type == qimen::PanType::Xin,
+                                "数字键 3 → 盘型=心盘");
+                click("board.palace.4");
+                break;
+            case 37:
+                selftest.expect(view.xinpan.has_value() &&
+                                    view.xinpan->palace == 4,
+                                "心盘选中巽4 → 布盘草稿");
+                click("ctl.xinpan.star.next");
+                break;
+            case 40:
+                selftest.expect(view.xinpan.has_value() &&
+                                    !view.xinpan->cell.star.empty(),
+                                "点九星 › → edit_xinpan 意图 → 草稿九星改变");
+                click("ctl.xinpan.apply");
+                break;
+            case 43:
+                selftest.expect(
+                    chart && (*chart)[4].star ==
+                                 view.xinpan->cell.star,
+                    "点「应用」→ apply_xinpan 意图 → 宫内九星落到盘面");
+                break;
+            case 70:
+                selftest.expect(view.nav_anim[2].select.value > 0.9,
+                                "左栏选中过渡收敛（心盘）");
+                selftest.expect(view.board_fade >= 0.99f, "盘面淡入收敛");
+                selftest.expect(selftest.failures.empty(),
+                                "全部通过");
+                std::fprintf(stderr, "selftest %s\n",
+                             selftest.failures.empty() ? "PASS" : "FAIL");
+                if (!options.screenshot.empty()) {
+                    (void)window->capture_next(
+                        [&application, &options](
+                            std::uint32_t width, std::uint32_t height,
+                            std::span<const std::uint8_t> pixels) {
+                            const bool ok = yinpanqimen::write_png_bgra(
+                                options.screenshot, width, height, pixels);
+                            std::fprintf(stderr, "screenshot %s %ux%u\n",
+                                         ok ? "written" : "FAILED", width,
+                                         height);
+                            (void)application->stop();
+                        });
+                } else {
+                    (void)application->stop();
+                }
+                break;
+            default:
+                break;
+            }
+        }
+    };
+
+    callbacks.pointer = [&](const PointerEvent &event) {
+        if (!plan) {
+            return;
+        }
+        if (view.term) {
+            // 弹层打开：只命中浮层 Scene，下层不响应。
+            if (!popup_plan) {
+                return;
+            }
+            const xun::HitResult hit =
+                engine->hit_test(*popup_plan, event.x, event.y);
+            const std::string target = interactive_id(hit.hit ? hit.node : "");
+            if (event.type == PointerEventType::press &&
+                event.button == PointerButton::left &&
+                (target == "popup.scrim" || target == "popup.card.close")) {
+                sink(Intent{.kind = Intent::Kind::dismiss_term});
+            } else if (event.type == PointerEventType::scroll) {
+                view.term->scroll =
+                    std::max(0.0f, view.term->scroll + event.scroll_y);
+                rebuild();
+            }
+            if (window) {
+                (void)window->request_frame();
+            }
+            return;
+        }
+        const xun::HitResult hit = engine->hit_test(*plan, event.x, event.y);
+        std::string target = interactive_id(hit.hit ? hit.node : "");
+        if (hit.hit && (hit.node == "board.marks" ||
+                        hit.node == "board.fade")) {
+            const int palace = palace_at(*plan, event.x, event.y);
+            target = palace == 0 ? std::string()
+                                 : "board.palace." + std::to_string(palace);
+        }
+        if (std::getenv("YPQ_DEBUG") != nullptr) {
+            std::fprintf(stderr,
+                         "dbg pointer type=%u (%.0f,%.0f) hit=%d node=%s "
+                         "target=%s scroll=%.0f\n",
+                         static_cast<unsigned>(event.type), event.x, event.y,
+                         hit.hit ? 1 : 0, hit.node.c_str(), target.c_str(),
+                         view.side_scroll);
+        }
+        switch (event.type) {
+        case PointerEventType::move: {
+            const int palace = palace_of(target);
+            if (target != view.hovered_id || palace != view.hovered_palace) {
+                view.hovered_id = target;
+                view.hovered_palace = palace;
+                rebuild();
+            }
+            if (window) {
+                (void)window->set_cursor(target.empty()
+                                             ? libliui::core::Cursor::arrow
+                                             : libliui::core::Cursor::pointer);
+            }
+            break;
+        }
+        case PointerEventType::leave:
+            if (!view.hovered_id.empty() || view.hovered_palace != 0) {
+                view.hovered_id.clear();
+                view.hovered_palace = 0;
+                rebuild();
+            }
+            break;
+        case PointerEventType::press: {
+            if (event.button != PointerButton::left) {
+                break;
+            }
+            const std::string term_key =
+                hit.hit && (hit.node == "board.marks" ||
+                            hit.node == "board.fade")
+                    ? term_key_at(*plan, event.x, event.y, *chart)
+                    : term_key_of(hit.hit ? hit.node : "", *chart);
+            if (std::getenv("YPQ_DEBUG") != nullptr) {
+                std::fprintf(stderr, "dbg press node=%s term_key=%s\n",
+                             hit.node.c_str(), term_key.c_str());
+            }
+            if (!term_key.empty()) {
+                sink(Intent{.kind = Intent::Kind::show_term,
+                            .target = term_key});
+                break;
+            }
+            if (!target.empty()) {
+                dispatch_target(target);
+            }
+            break;
+        }
+        case PointerEventType::scroll: {
+            const xun::SolvedNode *side = xun::find_node(plan->root, "side");
+            const bool in_side = side != nullptr &&
+                                 event.x >= side->box.x &&
+                                 event.x < side->box.x + side->box.width &&
+                                 event.y >= side->box.y &&
+                                 event.y < side->box.y + side->box.height;
+            if (in_side) {
+                sink(Intent{.kind = Intent::Kind::scroll,
+                            .target = "side.scroll",
+                            .value = static_cast<int>(event.scroll_y)});
+            }
+            break;
+        }
+        default:
+            break;
+        }
+        if (window) {
+            (void)window->request_frame();
+        }
+    };
+
+    callbacks.key = [&](const KeyEvent &event) {
+        if (!event.pressed || event.text.size() != 1) {
+            return;
+        }
+        const char digit = event.text[0];
+        if (digit >= '1' && digit <= '6') {
+            sink(Intent{.kind = Intent::Kind::switch_pan,
+                        .target = {},
+                        .value = digit - '0'});
+            if (window) {
+                (void)window->request_frame();
+            }
+        }
+    };
+
+    auto created = Window::create(
+        *application,
+        Window::Options{.width = static_cast<std::uint32_t>(options.width),
+                        .height = static_cast<std::uint32_t>(options.height),
+                        .title = "阴盘奇门"},
+        std::move(callbacks));
+    if (!created) {
+        std::fprintf(stderr, "window creation failed\n");
+        return 1;
+    }
+    window = std::move(*created);
+    // 盘面符号字号固定，窗口太矮时宫内文字会溢出；给一个下限。
+    (void)window->set_min_size(1024, 680);
+    if (!options.agency.empty()) {
+        AgencyHooks hooks;
+        hooks.intent = sink;
+        hooks.invoke = [&](const std::string &target) {
+            dispatch_target(target);
+            (void)window->request_frame();
+        };
+        hooks.pointer = [&](const libliui::core::PointerEvent &event) {
+            (void)window->inject_pointer(event);
+        };
+        hooks.key = [&](const libliui::core::KeyEvent &event) {
+            (void)window->inject_key(event);
+        };
+        hooks.text = [&](const libliui::core::TextInputEvent &event) {
+            (void)window->inject_text_input(event);
+        };
+        hooks.request_frame = [&] { (void)window->request_frame(); };
+        if (!agency.start(options.agency, std::move(hooks))) {
+            std::fprintf(stderr, "Agency 启动失败\n");
+            return 1;
+        }
+        agency_pump.emplace([&application, &agency, agency_tick](
+                                std::stop_token stop) {
+            while (!stop.stop_requested()) {
+                (void)application->post(agency_tick, &agency);
+                std::this_thread::sleep_for(std::chrono::milliseconds(16));
+            }
+        });
+        std::fprintf(stderr, "agency: %s\n", options.agency.c_str());
+    }
+    (void)window->set_app_id("yinpanqimen");
+    (void)window->request_frame();
+
+    if (!options.screenshot.empty() && !options.selftest) {
+        const auto requested = window->capture_next(
+            [&application, &options](std::uint32_t width, std::uint32_t height,
+                                     std::span<const std::uint8_t> pixels) {
+                const bool ok = yinpanqimen::write_png_bgra(
+                    options.screenshot, width, height, pixels);
+                std::fprintf(stderr, "screenshot %s %ux%u\n",
+                             ok ? "written" : "FAILED", width, height);
+                (void)application->stop();
+            });
+        if (!requested) {
+            std::fprintf(stderr, "window capture request failed\n");
+            return 1;
+        }
+    }
+
+    std::optional<std::jthread> quit_thread;
+    if (options.quit_after_ms != 0) {
+        quit_thread.emplace([&application, &options](std::stop_token stop) {
+            const auto deadline =
+                std::chrono::steady_clock::now() +
+                std::chrono::milliseconds(options.quit_after_ms);
+            while (!stop.stop_requested() &&
+                   std::chrono::steady_clock::now() < deadline) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(25));
+            }
+            if (!stop.stop_requested()) {
+                (void)application->stop();
+            }
+        });
+    }
+
+    const auto run = application->run();
+    quit_thread.reset();
+    agency_pump.reset();
+    agency.stop();
+    if (!run) {
+        std::fprintf(stderr, "application run failed\n");
+        return 1;
+    }
+    std::fprintf(stderr, "rendered %u frame(s)\n", frame_count);
+    return frame_count > 0 ? 0 : 1;
+}
