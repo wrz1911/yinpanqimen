@@ -117,13 +117,13 @@ void push(Node &parent, Node child) {
 // 由宿主每帧推进。按钮因此变成 overlay：反馈层在下，内容在上。
 
 float spring_of(const ViewState &view, const std::string &id,
-                const motion::Spring NodeAnim::*member) {
+                const motion::AnimatedValue NodeAnim::*member) {
     const auto found = view.anims.find(id);
     if (found == view.anims.end()) {
         return 0.0f;
     }
-    return std::clamp(static_cast<float>((found->second.*member).value), 0.0f,
-                      1.0f);
+    return std::clamp(
+        static_cast<float>((found->second.*member).value()), 0.0f, 1.0f);
 }
 
 float hover_of(const ViewState &view, const std::string &id) {
@@ -358,7 +358,8 @@ Node make_nav(const ViewState &view) {
         const std::string id =
             "nav.pan." + std::string(qimen::pan_type_save_mode(pan));
         const float select =
-            std::clamp(view.nav_anim[index].select.value, 0.0, 1.0);
+            std::clamp(static_cast<float>(view.nav_anim[index].select.value()),
+                       0.0f, 1.0f);
 
         // item = overlay：下层是背景 leaf（铺满整行），上层是内容 row。
         // 背景不能直接当 row 的子节点——row 的 Fill 只分"剩余空间"。

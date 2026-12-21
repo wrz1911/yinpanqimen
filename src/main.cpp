@@ -512,8 +512,8 @@ int main(int argc, char **argv) {
         return "nav.pan." + std::string(qimen::pan_type_save_mode(pan));
     };
     for (std::size_t index = 0; index < palette::pan_types.size(); ++index) {
-        view.nav_anim[index].select.value =
-            palette::pan_types[index] == view.request.pan_type ? 1.0 : 0.0;
+        view.nav_anim[index].select.snap(
+            palette::pan_types[index] == view.request.pan_type ? 1.0 : 0.0);
     }
 
     // 视图状态或盘面数据变了：重新取数、重新注册 leaf、重建 Scene。
@@ -1139,10 +1139,11 @@ int main(int argc, char **argv) {
                 pan == view.request.pan_type ? 1.0 : 0.0;
             const double hover_target =
                 view.hovered_id == nav_id(pan) ? 1.0 : 0.0;
-            anim.select.advance(select_target, dt, 0.22, 0.10);
-            anim.hover.advance(hover_target, dt, motion::pace::quick, 0.0);
-            if (!anim.select.settled(select_target) ||
-                !anim.hover.settled(hover_target)) {
+            anim.select.set_target(select_target);
+            anim.hover.set_target(hover_target);
+            anim.select.advance(dt, 0.22, 0.10);
+            anim.hover.advance(dt, motion::pace::quick, 0.0);
+            if (!anim.select.settled() || !anim.hover.settled()) {
                 animating = true;
             }
         }
@@ -1167,14 +1168,15 @@ int main(int argc, char **argv) {
                 *it == "board.palace." + std::to_string(view.selected_palace)
                     ? 1.0
                     : 0.0;
-            anim.hover.advance(hover_target, dt,
-                               animate ? motion::pace::quick : 0.0);
-            anim.press.advance(press_target, dt,
-                               animate ? motion::pace::snap : 0.0);
-            anim.select.advance(select_target, dt, animate ? 0.18 : 0.0);
-            const bool settled = anim.hover.settled(hover_target) &&
-                                 anim.press.settled(press_target) &&
-                                 anim.select.settled(select_target);
+            anim.hover.set_target(hover_target);
+            anim.press.set_target(press_target);
+            anim.select.set_target(select_target);
+            anim.hover.advance(dt, animate ? motion::pace::quick : 0.0);
+            anim.press.advance(dt, animate ? motion::pace::snap : 0.0);
+            anim.select.advance(dt, animate ? 0.18 : 0.0);
+            const bool settled = anim.hover.settled() &&
+                                 anim.press.settled() &&
+                                 anim.select.settled();
             const bool active = hover_target != 0.0 || press_target != 0.0 ||
                                 select_target != 0.0;
             if (settled && !active) {
@@ -1575,7 +1577,7 @@ int main(int argc, char **argv) {
                     }
                 }
                 selftest.expect(
-                    view.nav_anim[mingli_index].select.value > 0.9,
+                    view.nav_anim[mingli_index].select.value() > 0.9,
                     "左栏选中过渡收敛（命理）");
             }
                 selftest.expect(view.board_fade >= 0.99f, "盘面淡入收敛");

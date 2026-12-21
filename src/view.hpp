@@ -43,15 +43,15 @@ enum class RingMode {
 
 // 左栏每一项的过渡状态（选中 / 悬停各一条弹簧）。
 struct NavAnim {
-    motion::Spring select;
-    motion::Spring hover;
+    motion::AnimatedValue select;
+    motion::AnimatedValue hover;
 };
 
 // 通用节点反馈：悬停 / 按下 / 选中各一条弹簧（工具按钮、宫位、金口诀课等）。
 struct NodeAnim {
-    motion::Spring hover;
-    motion::Spring press;
-    motion::Spring select;
+    motion::AnimatedValue hover;
+    motion::AnimatedValue press;
+    motion::AnimatedValue select;
 };
 
 // 前端视图状态：只包含"界面此刻长什么样"的显式输入。

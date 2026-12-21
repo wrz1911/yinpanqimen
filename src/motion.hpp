@@ -8,6 +8,7 @@ namespace yinpanqimen::motion {
 
 using libliui::ui::Bezier;
 using libliui::ui::Spring;
+using libliui::ui::AnimatedValue;
 namespace ease = libliui::ui::ease;
 
 // 节奏（秒）：即时反馈 / hover / 淡入淡出 / 位移 / 进场。

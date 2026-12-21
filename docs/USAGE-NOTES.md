@@ -5,7 +5,7 @@
 > 标注：**已验证** = 亲手复现并确认；**推测** = 读源码/文档得出，未复现；
 > **未验证** = 没跑过。
 >
-> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接、B-722 字体族入口、B-723 诊断/采用、B-724 grid fill、B-725 alternate 字体；
+> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接、B-722 字体族入口、B-723 诊断/采用、B-724 grid fill、B-725 alternate 字体、B-726 AnimatedValue；
 > 下面带"已修 / 部分修 / 未采用"的标题是这一轮复验后的状态。完整对照与复现命令见
 > [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。
 
@@ -369,7 +369,7 @@
 （standard / emphasized / exit）+ 以"到达 99% 的秒数"为 response 的 `Spring` +
 `pace` 常量。本项目在 `src/motion.hpp` 里按同样的思路重新实现了一份。
 
-### X-14 巽为风没有动画原语，Style 也表达不了插值（已验证；B-715 公开曲线/弹簧、B-719 支持 ColorMix；Scene 自动值通道仍未修）
+### X-14 巽为风没有动画原语，Style 也表达不了插值（已验证；B-715 公开曲线/弹簧、B-719 ColorMix、B-726 AnimatedValue；Scene 自动值通道仍未修）
 
 - **现象**：选中 / 悬停过渡要宿主自己做：按 id 存弹簧状态，每帧推进后**重建
   Scene 并重新 solve**。`Style` 的 `fill` / `text_color` 是主题色枚举，没有
@@ -377,8 +377,7 @@
 - **处理**：背景（底色 + 阴影）交给 custom leaf，leaf 捕获 `ViewState` 读弹簧值；
   文字用两层叠放（普通色 + 强调色，强调层 `opacity` = 选中进度）。
 - **成本未量**：动画期间每帧重建约 300+ 节点的 Scene 并 solve，实际耗时没有测。
-- **建议**：给 Scene 节点一个"动画值"通道（数值进度 + 目标），让求解器 / leaf
-  在帧间复用；或至少让 `Style` 支持颜色插值（B-719 已提供 ColorMix，仍由宿主写 amount）。
+- **B-726**：`ui::AnimatedValue` 提供 target/当前值，宿主每帧 advance；Scene/leaf 读取 `value()`；仍没有求解器自动动画时钟。
 
 ### P-25 背景 leaf 不能当 row 的子节点（已验证）
 
@@ -1001,3 +1000,17 @@ libliui 在 `2cf8802` 增加第五个 alternate 族与 `Style::font_family`；
 `--font-alt` 的 `--selftest` PASS（70 帧）；libliui `core.xun`/`core.xun_draw`/
 `core.xun_json`、ABI 与 API 索引通过。详见
 [`LIBLIUI-2026-12-21-FONT-ALT.md`](LIBLIUI-2026-12-21-FONT-ALT.md)。
+
+---
+
+## 第 34 轮 · B-726 AnimatedValue 目标/值通道
+
+libliui 在 `891c25c` 公开 `ui::AnimatedValue`：保存 Spring、target 和当前
+值，提供 `snap` / `set_target` / `advance` / `value` / `settled`。应用的
+`NavAnim` / `NodeAnim` 改用该类型，主循环先设 target 再 `advance(dt)`；
+Scene 生成器和 leaf 读取 `value()`。宿主仍拥有帧泵，Scene 仍每帧重建，
+所以 X-14 仍是“部分修”。
+
+验证：应用重建通过；默认 `--selftest` PASS（70 帧）；`scripts/lap_smoke.py`
+30 项 PASS；libliui `ui.core_state`、`core.abi_headers` 与 API 索引通过。
+详见 [`LIBLIUI-2026-12-21-ANIMATED.md`](LIBLIUI-2026-12-21-ANIMATED.md)。

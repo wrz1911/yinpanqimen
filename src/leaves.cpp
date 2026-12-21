@@ -176,8 +176,10 @@ libliui_result draw_nav_background(libliui_core_canvas *canvas,
         return LIBLIUI_RESULT_UNSUPPORTED;
     }
     const NavAnim &anim = view.nav_anim[static_cast<std::size_t>(index)];
-    const float select = std::clamp(static_cast<float>(anim.select.value), 0.0f, 1.0f);
-    const float hover = std::clamp(static_cast<float>(anim.hover.value), 0.0f, 1.0f);
+    const float select = std::clamp(
+        static_cast<float>(anim.select.value()), 0.0f, 1.0f);
+    const float hover = std::clamp(
+        static_cast<float>(anim.hover.value()), 0.0f, 1.0f);
     const libliui_rect rect = rect_of(node);
     const float radius = std::max(0.0f, node.style.radius);
 
