@@ -700,7 +700,6 @@ Node make_tool_button(const ViewState &view, const std::string &id,
     Node button = make_node(id, Kind::overlay);
     button.layout.width = SizeSpec::fixed(Length::px(width));
     button.layout.height = SizeSpec::fixed(Length::px(30.0f));
-    button.layout.align_x = Align::center;
     button.layout.align_y = Align::center;
     push(button, fx_base(id, 6.0f,
                          selected ? ui::ThemeColor::hover
@@ -708,8 +707,11 @@ Node make_tool_button(const ViewState &view, const std::string &id,
                          ui::ThemeColor::surface_edge, 1.0f));
     push(button, fx_hover(view, id, 6.0f, ui::ThemeColor::press));
     push(button, fx_press(view, id, 6.0f));
-    push(button, make_text(id + ".label", label,
-                           selected ? "ypq.control.on" : "ypq.control"));
+    Node text = make_text(id + ".label", label,
+                          selected ? "ypq.control.on" : "ypq.control");
+    text.layout.width = SizeSpec::fill();
+    text.style.text_align = Align::center;
+    push(button, std::move(text));
     return button;
 }
 
@@ -853,13 +855,14 @@ Node make_window_button(const ViewState &view, const std::string &id,
     Node button = make_node(id, Kind::overlay);
     button.layout.width = SizeSpec::fixed(Length::px(44.0f));
     button.layout.height = SizeSpec::fixed(Length::px(28.0f));
-    button.layout.align_x = Align::center;
     button.layout.align_y = Align::center;
     push(button, fx_hover(view, id, 6.0f,
                           danger ? ui::ThemeColor::danger
                                  : ui::ThemeColor::hover));
     push(button, fx_press(view, id, 6.0f));
     Node text = make_text(id + ".label", glyph, "ypq.window");
+    text.layout.width = SizeSpec::fill();
+    text.style.text_align = Align::center;
     if (danger && hover_of(view, id) > 0.5f) {
         text.style.text_color = ui::ThemeColor::on_accent;
     }
@@ -1755,7 +1758,8 @@ Node make_term_popup(const ViewState &view) {
 
     Node card = make_node("popup.card", Kind::overlay);
     card.layout.width = SizeSpec::fixed(Length::px(560.0f));
-    card.layout.height = SizeSpec::fixed(Length::px(400.0f));
+    card.layout.height = SizeSpec::hug();
+    card.layout.aspect = 1.4f;
     Node background = make_leaf("popup.card.bg", "ypq.card");
     fill_size(background);
     background.style.fill = ui::ThemeColor::elevated;

@@ -5,7 +5,7 @@
 > 标注：**已验证** = 亲手复现并确认；**推测** = 读源码/文档得出，未复现；
 > **未验证** = 没跑过。
 >
-> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接、B-722 字体族入口；
+> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接、B-722 字体族入口、B-723 诊断/采用；
 > 下面带"已修 / 部分修 / 未采用"的标题是这一轮复验后的状态。完整对照与复现命令见
 > [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。
 
@@ -34,7 +34,7 @@
   `board.marks` / `board.fade` 标记后，已删除 `palace_at()` / `term_key_at()`。
   自测的九星术语点击与 LAP 冒烟继续通过。
 
-### X-03 没有 text-align（已验证，绕路；B-706 已修，未采用）
+### X-03 没有 text-align（已验证，绕路；B-706 已修，B-723 已采用）
 
 - **现象**：文字永远从内容区左上角开始画（`draw_solved_node` 用
   `draw_text_runs(canvas, content.x, content.y, …)`，`xun.hpp:2698`）。
@@ -60,7 +60,7 @@
 - **处理**：`board.marks` leaf 先把四条带盖回窗口底色。
 - **建议**：明确 `fill` 的语义（box 还是 content box），或在文档里写明。
 
-### X-06 没有 aspect-ratio（已验证，未解决；B-710 已修，未采用）
+### X-06 没有 aspect-ratio（已验证，未解决；B-710 已修，B-723 已采用）
 
 - **现象**：九宫要正方形只能让 viewport 参与 Scene 构建，或整块交给 leaf 自己算。
   现在用 `grid` fill×fill，单元格 286×226，不是正方形。
@@ -73,12 +73,12 @@
 - **建议**：诊断分级/聚合（同码同节点折叠）；考虑"文字随容器缩放"的约束或
   `min_font_size` 钳制。
 
-### X-08 `custom_leaf_needs_size` 的数值误导（已验证）
+### X-08 `custom_leaf_needs_size` 的数值误导（已验证；B-723 已修）
 
 - **现象**：诊断写 `need 292, have 292`，看不出问题在哪（实际是另一个轴没定尺寸）。
 - **建议**：诊断里带上"哪个轴"。
 
-### X-09 `xun.hpp` 文件头注释与实现漂移（已验证）
+### X-09 `xun.hpp` 文件头注释与实现漂移（已验证；B-723 复核无剩余漂移）
 
 - **现象**：头注释（L37-47）仍写"没有 image 节点、没有增量布局"，实现里
   `ImageRegistry`（L502）、`LayoutCache`（L1031）、`Kind::image`（L792）都有。
@@ -944,3 +944,17 @@ Scene 中混用不同字体。
 `--font-cjk "Noto Serif CJK SC"` 的 `--selftest` PASS（70 帧），截图确认盘面
 文字变为衬线字体。libliui core/ABI/API 测试通过。详见
 [`LIBLIUI-2026-12-21-FONTS.md`](LIBLIUI-2026-12-21-FONTS.md)。
+
+---
+
+## 第 30 轮 · B-723 text_align / aspect 采用与诊断修正
+
+libliui 在 `5da6c31` 修正 `custom_leaf_needs_size`，消息指明明宽/高/两轴
+未定界；`xun.hpp` 头注释复核无剩余漂移。应用采用已修的 X-03/X-06：
+
+- 工具按钮与窗口按钮的 label 改为 Fill 宽 + `text_align = center`；
+- 术语弹层卡片改为宽 560、Hug 高、`aspect = 1.4`（推导 400 高）。
+
+验证：应用重建通过；`--selftest` PASS（70 帧）；`lap_smoke.py` 30 项 PASS；
+普通截图与 `--term "xing:任"` 截图检查正常。libliui `core.xun` 与 Debug 8 项
+通过。详见 [`LIBLIUI-2026-12-21-ADOPTION.md`](LIBLIUI-2026-12-21-ADOPTION.md)。
