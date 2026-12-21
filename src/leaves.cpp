@@ -8,6 +8,7 @@
 
 #include "libliui/ui/canvas.hpp"
 #include "libliui/ui/button.hpp"
+#include "libliui/ui/chip.hpp"
 
 #include <qimen/constants/names.h>
 #include <qimen/utf8.h>
@@ -707,6 +708,30 @@ void register_leaves(xun::DrawResources &resources, const ui::Theme &theme,
                 .height = node.box.height,
             };
             const auto result = ui::draw_button(
+                canvas,
+                core::Rect{node.box.x, node.box.y, node.box.width,
+                           node.box.height},
+                desc);
+            return result ? LIBLIUI_RESULT_OK : result.error().code;
+        });
+    (void)resources.ui.add(
+        "chip",
+        [&view](ui::Canvas &canvas,
+                const xun::SolvedNode &node) -> libliui_result {
+            ui::ChipState state = ui::ChipState::none;
+            if (view.hovered_id == node.id) {
+                state = state | ui::ChipState::hovered;
+            }
+            if (view.pressed_id == node.id) {
+                state = state | ui::ChipState::pressed;
+            }
+            const ui::ChipDesc desc{
+                .label = node.text_content,
+                .state = state,
+                .selected = false,
+                .height = node.box.height,
+            };
+            const auto result = ui::draw_chip(
                 canvas,
                 core::Rect{node.box.x, node.box.y, node.box.width,
                            node.box.height},

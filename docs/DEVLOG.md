@@ -60,6 +60,7 @@
 | 38 | 采用 libliui B-730 Scene 动画值通道 | libliui xun/xun_json + 应用 selftest/lap smoke/截图 | board.fade、nav.select.* 走 Scene 通道；宿主仍推进/重建，无自动时钟 |
 | 39 | 采用 libliui B-731 AnimatedValue 默认响应与 Scene 推进 | libliui motion/xun/ABI/API + 应用 selftest/lap smoke | NavAnim/NodeAnim 单参 advance；Scene::advance 待应用持久化；无自动时钟 |
 | 40 | 持久化导航 Scene 通道；修正选中宫重复 ID | 应用重建/selftest/lap smoke/选中截图 | nav.select.* 跨重建保留并 Scene::advance 后回写；选中宫 0 diagnostics |
+| 41 | 采用 libliui B-732 UI chip 自动测量 | libliui xun/ABI/API + 应用 selftest/lap smoke/截图 | 存盘按钮改 UI chip，宽度 Hug；其他 UI 控件仍显式 |
 
 ## 现在的规模
 

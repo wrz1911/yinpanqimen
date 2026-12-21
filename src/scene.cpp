@@ -977,7 +977,12 @@ Node make_toolbar(const ViewState &view, const qimen::ChartData &chart) {
     push(row, std::move(spacer));
 
     chip("ctl.theme", view.dark ? "主题 深色" : "主题 浅色");
-    chip("ctl.action.save", "存盘");
+    Node save = make_node("ctl.action.save", Kind::ui);
+    save.ui = "chip";
+    save.text = "存盘";
+    save.layout.width = SizeSpec::hug();
+    save.layout.height = SizeSpec::fixed(Length::px(28.0f));
+    push(row, std::move(save));
     chip("ctl.action.export", "导出");
     Node history = make_node("ctl.action.history", Kind::ui);
     history.ui = "button";

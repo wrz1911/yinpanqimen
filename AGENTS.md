@@ -20,7 +20,7 @@
 | 验证 | 在用户当前 Wayland 会话里跑并截图 |
 | 视觉 | 浅色（Paper）默认、克制、不追求华丽；允许 custom leaf 用 Canvas 补质感 |
 | 编译基线 | **C++26 硬基线**（CMake `cxx_std_26` + `src/baseline.hpp` 强制包含守卫；依赖脚本显式传 26）；本项目与领域依赖统一 `-O3 -march=native` |
-| 交接 | 前端功能到第 19 轮；第 21 轮复验 B-703…B-714，第 22 轮采用 B-715 动画原语，第 23 轮采用 B-716 主题颜色覆盖，第 24 轮采用 B-717 rich runs，第 25 轮采用 B-718 rich 省略号/shrink，第 26 轮采用 B-719 ColorMix 颜色插值，第 27 轮采用 B-720 Theme 全 token 覆盖，第 28 轮采用 B-721 custom leaf→ui::Canvas 桥接，第 29 轮采用 B-722 字体族公开入口，第 30 轮采用 text_align / aspect 与 X-08/X-09 修正，第 31 轮弹层改用 layout_exempt 单 Scene，第 32 轮采用 B-724 grid fill 内容盒，第 33 轮采用 B-725 alternate 字体族与按节点 font_family，第 34 轮采用 B-726 AnimatedValue 值通道，第 35 轮采用 B-727 Theme 自定义 token 与主题文件，第 36 轮采用 B-728 UI 控件节点，第 37 轮采用 B-729 UI button 自动测量，第 38 轮采用 B-730 Scene 动画值通道，第 39 轮采用 B-731 AnimatedValue 默认响应与 Scene 推进，第 40 轮持久化 Scene 导航通道并修正选中宫位 ID；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| 交接 | 前端功能到第 19 轮；第 21 轮复验 B-703…B-714，第 22 轮采用 B-715 动画原语，第 23 轮采用 B-716 主题颜色覆盖，第 24 轮采用 B-717 rich runs，第 25 轮采用 B-718 rich 省略号/shrink，第 26 轮采用 B-719 ColorMix 颜色插值，第 27 轮采用 B-720 Theme 全 token 覆盖，第 28 轮采用 B-721 custom leaf→ui::Canvas 桥接，第 29 轮采用 B-722 字体族公开入口，第 30 轮采用 text_align / aspect 与 X-08/X-09 修正，第 31 轮弹层改用 layout_exempt 单 Scene，第 32 轮采用 B-724 grid fill 内容盒，第 33 轮采用 B-725 alternate 字体族与按节点 font_family，第 34 轮采用 B-726 AnimatedValue 值通道，第 35 轮采用 B-727 Theme 自定义 token 与主题文件，第 36 轮采用 B-728 UI 控件节点，第 37 轮采用 B-729 UI button 自动测量，第 38 轮采用 B-730 Scene 动画值通道，第 39 轮采用 B-731 AnimatedValue 默认响应与 Scene 推进，第 40 轮持久化 Scene 导航通道并修正选中宫位 ID，第 41 轮采用 B-732 UI chip 自动测量；后端待办与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 
 ## 环境与构建
 
@@ -73,6 +73,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   B-731 起 NavAnim/NodeAnim 写 response/bounce 后调用单参 advance。
   第 40 轮把 nav.select.* 持久化进 Scene，每帧 Scene::advance 后回写
   view.nav_anim.select；选中宫关系角标 holder 改用 row1.extra 避免重复 id。
+  B-732 起存盘按钮为 Kind::ui ui=chip，宽度 Hug。
 - B-717 后 `Node::spans` 的每个 span 可带 `text_role`；顶部四柱已经改成
   rich-runs 文本节点，宫内的逐字节点因术语命中 id 仍保留。B-718 又让
   省略号显示与 `shrink_text` 保留 span 样式。
@@ -142,7 +143,8 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 [`docs/LIBLIUI-2026-12-21-UI-MEASURE.md`](docs/LIBLIUI-2026-12-21-UI-MEASURE.md)，Scene 通道见
 [`docs/LIBLIUI-2026-12-21-SCENE-CHANNEL.md`](docs/LIBLIUI-2026-12-21-SCENE-CHANNEL.md)，默认响应见
 [`docs/LIBLIUI-2026-12-21-MOTION-DEFAULTS.md`](docs/LIBLIUI-2026-12-21-MOTION-DEFAULTS.md)，持久化见
-[`docs/LIBLIUI-2026-12-21-PERSISTENT-CHANNELS.md`](docs/LIBLIUI-2026-12-21-PERSISTENT-CHANNELS.md)。
+[`docs/LIBLIUI-2026-12-21-PERSISTENT-CHANNELS.md`](docs/LIBLIUI-2026-12-21-PERSISTENT-CHANNELS.md)，chip 测量见
+[`docs/LIBLIUI-2026-12-21-UI-CHIP.md`](docs/LIBLIUI-2026-12-21-UI-CHIP.md)。
 
 逐轮遇到的问题（现象 / 复现 / 定位 / 建议 / 本项目处理）见
 [`docs/USAGE-NOTES.md`](docs/USAGE-NOTES.md)。后端从

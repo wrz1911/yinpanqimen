@@ -5,7 +5,7 @@
 > 标注：**已验证** = 亲手复现并确认；**推测** = 读源码/文档得出，未复现；
 > **未验证** = 没跑过。
 >
-> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接、B-722 字体族入口、B-723 诊断/采用、B-724 grid fill、B-725 alternate 字体、B-726 AnimatedValue、B-727 Theme 自定义/文件、B-728 UI 控件节点、B-729 UI 自动测量、B-730 Scene 动画值通道、B-731 AnimatedValue 默认响应/Scene 推进、第 40 轮 Scene 导航通道持久化与宫位 ID 修正；
+> **2026-12-21 晚更新**：libliui 补了 B-703…B-714，随后 B-715 公开动画原语、B-716 主题颜色覆盖、B-717 rich runs、B-718 rich 省略号/shrink、B-719 ColorMix、B-720 Theme 全 token、B-721 custom leaf→ui::Canvas 桥接、B-722 字体族入口、B-723 诊断/采用、B-724 grid fill、B-725 alternate 字体、B-726 AnimatedValue、B-727 Theme 自定义/文件、B-728 UI 控件节点、B-729 UI 自动测量、B-730 Scene 动画值通道、B-731 AnimatedValue 默认响应/Scene 推进、第 40 轮 Scene 导航通道持久化与宫位 ID 修正、B-732 UI chip 自动测量；
 > 下面带"已修 / 部分修 / 未采用"的标题是这一轮复验后的状态。完整对照与复现命令见
 > [`LIBLIUI-2026-12-21.md`](LIBLIUI-2026-12-21.md)。
 
@@ -119,7 +119,7 @@
   宋体/楷体。B-725 又增加 `--font-alt` 与 `Style::font_family`，盘面角色可单独
   切到 alternate；仍只有 default/alternate 两个角色，不能按节点指定任意家族名。
 
-### L-03 巽为风与 `libliui::ui` 控件不互通（已验证；B-721/B-728/B-729 部分修，leaf 可调 `ui::*`、`Kind::ui` 节点、button 自动测量）
+### L-03 巽为风与 `libliui::ui` 控件不互通（已验证；B-721/B-728/B-729/B-732 部分修，leaf 可调 `ui::*`、`Kind::ui` 节点、button/chip 自动测量）
 
 - `draw_plan` 只调 Canvas 原语，不调 `ui::*`；ui 控件也进不了 Scene。结果指示条、
   色块、空亡圈这些在 `src/leaves.cpp` 里又实现了一遍。
@@ -1109,3 +1109,15 @@ Scene 重建保留；帧循环设置目标后调用 `scene.advance(dt)`，再把
 验证：默认 `--selftest` PASS（70 帧，0 diagnostics）；`--pan 1 --select 4`
 截图 0 diagnostics；`scripts/lap_smoke.py` 30 项 PASS。详见
 [`LIBLIUI-2026-12-21-PERSISTENT-CHANNELS.md`](LIBLIUI-2026-12-21-PERSISTENT-CHANNELS.md)。
+
+---
+
+## 第 41 轮 · B-732 UI chip 自动测量
+
+libliui 在 `e0135a0` 让 `Kind::ui` 的 `ui="chip"` 调用 `ui::measure_chip`，
+未定轴吸收测量值；应用注册 `"chip"` 回调（`ui::draw_chip`），存盘按钮改为
+UI chip，宽度 Hug、高度 28，id 仍为 `ctl.action.save`。
+
+验证：默认 `--selftest` PASS（70 帧，0 diagnostics）；`scripts/lap_smoke.py`
+30 项 PASS；截图确认存盘按钮对齐；libliui `core.xun`、ABI/API 通过。详见
+[`LIBLIUI-2026-12-21-UI-CHIP.md`](LIBLIUI-2026-12-21-UI-CHIP.md)。
