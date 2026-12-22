@@ -762,6 +762,11 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
 
     // Mini 左右槽加宽后，天/地盘干与神/星/门同字号；普通紧凑仍用 0.9。
     const float stem_scale = view.compact() && !view.mini ? 0.9f : 1.0f;
+    // 完整模式左右槽对称，保证人/地八神落在天/地盘干首字与星/门的中线；
+    // Mini 不显示人/地八神，但仍要给两字寄干留够 58px，沿用非对称槽宽。
+    const std::array<float, 3> center_weights =
+        view.mini ? std::array<float, 3>{5.5f, 2.0f, 2.5f}
+                  : std::array<float, 3>{4.0f, 2.0f, 4.0f};
 
     Node row1 = palace_line(id + ".row1",
                      symbol(id + ".deity", palace.deity.value_or(""),
@@ -790,7 +795,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                                   : std::optional<ui::ThemeColor>(
                                         ui::ThemeColor::water)),
                      symbol(id + ".star", palace.star.value_or(""),
-                            symbol_role), Align::center, {5.5f, 2.0f, 2.5f});
+                            symbol_role), Align::center, center_weights);
     row2.layout.height = SizeSpec::fill();
     push(inner, std::move(row2));
     Node row3 = palace_line(id + ".row3",
@@ -817,7 +822,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                              gate.style.custom_text_color = "sihai.po";
                          }
                          return gate;
-                     }(), Align::center, {5.5f, 2.0f, 2.5f});
+                     }(), Align::center, center_weights);
     push(inner, std::move(row3));
     push(cell, std::move(inner));
     return cell;
