@@ -624,34 +624,8 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
     const float cell_w = (grid_w - gap * 2.0f) / 3.0f;
     const float cell_h = (grid_h - gap * 2.0f) / 3.0f;
 
-    // 暗干 / 驿马带不再单独铺底色；Mini 透明露出中心卡片底色。
-    // 完整模式仍保留原来的 bg/surface 中间色，避免影响盘外带的层次。
-    if (!view.mini) {
-        if (const auto background = theme.color(ui::ThemeColor::bg)) {
-            libliui_color fill = to_c(*background);
-            if (const auto surface = theme.color(ui::ThemeColor::surface)) {
-                fill = libliui_color{
-                    background->r + (surface->r - background->r) * 0.5f,
-                    background->g + (surface->g - background->g) * 0.5f,
-                    background->b + (surface->b - background->b) * 0.5f, 1.0f};
-            }
-            const std::array<libliui_rect, 4> bands{{
-                {node.box.x, node.box.y, node.box.width, band},
-                {node.box.x, node.box.y + node.box.height - band,
-                 node.box.width, band},
-                {node.box.x, node.box.y + band, band, grid_h},
-                {node.box.x + node.box.width - band, node.box.y + band, band,
-                 grid_h},
-            }};
-            for (const libliui_rect &rect : bands) {
-                const libliui_result result =
-                    libliui_core_canvas_fill_rect(canvas, rect, fill, 0.0f);
-                if (result != LIBLIUI_RESULT_OK) {
-                    return result;
-                }
-            }
-        }
-    }
+    // 盘外带不铺独立底色：与 Qt 一样，环带直接落在盘区底色上。
+    // 外圈开关只改变文字层与宫格占用，不能出现淡色外圈底板。
 
     auto hidden_style =
         ui::text_style(theme, ui::TextRole::heading, ui::ThemeColor::text);
@@ -811,14 +785,16 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
     for (int row = 0; row < 3; ++row) {
         const int lp = left_palaces[static_cast<std::size_t>(row)];
         const int rp = right_palaces[static_cast<std::size_t>(row)];
+        // 单字位置沿用暗干带原中心；不能再叠加一份 ring，否则开外圈会
+        // 把左右单字阴干往宫格里推，和 Qt 的带内位置不一致。
         const float lx = qimen::utf8::count(hidden(lp)) > 1
                              ? node.box.x + ring + inner - 2.0f -
                                    hidden_width(lp) * 0.5f
-                             : node.box.x + ring + old_center;
+                             : node.box.x + old_center;
         const float rx = qimen::utf8::count(hidden(rp)) > 1
                              ? node.box.x + node.box.width - ring - inner +
                                    2.0f + hidden_width(rp) * 0.5f
-                             : node.box.x + node.box.width - ring - old_center;
+                             : node.box.x + node.box.width - old_center;
         result = draw_hidden(lp, lx, row_center(row));
         if (result != LIBLIUI_RESULT_OK) {
             return result;
