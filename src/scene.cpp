@@ -625,28 +625,26 @@ Node stem_symbols(const std::string &id, int palace, const std::string &text,
 
 Node palace_line(const std::string &id, std::optional<Node> left,
                  std::optional<Node> middle, std::optional<Node> right,
-                 Align vertical, bool wide_sides = false) {
+                 Align vertical, std::array<float, 3> weights) {
     Node line = make_node(id, Kind::row);
     fill_width(line);
     line.layout.height = SizeSpec::hug();
-    // 行内槽位按 vertical 对齐；行自身在宫内层里的位置由 place_row 控制。
+    // 行内槽位按 vertical 对齐；行自身在宫内 grid 里的位置由行高控制。
     line.layout.align_y = vertical;
     const auto fill_slot = [&](const char *suffix, Align align,
-                               std::optional<Node> &content) {
+                               std::optional<Node> &content, float weight) {
         Node cell = slot(id + suffix, align);
-        if (wide_sides) {
-            // Mini 隐藏人/地八神后中槽为空；左右槽加宽给两字天/地盘干与
-            // 星/门，保证窗口最小时干字不小于其余符号。
-            cell.layout.width = SizeSpec::fill(suffix[1] == 'm' ? 1.0f : 7.0f);
-        }
+        // 天/地盘干在左槽，星/门在右槽；左槽给两字干留足宽度，右槽只需
+        // 容纳单符号。外圈放大后仍不能让宫格内容溢出。
+        cell.layout.width = SizeSpec::fill(weight);
         if (content) {
             push(cell, std::move(*content));
         }
         push(line, std::move(cell));
     };
-    fill_slot(".l", Align::start, left);
-    fill_slot(".m", Align::center, middle);
-    fill_slot(".r", Align::end, right);
+    fill_slot(".l", Align::start, left, weights[0]);
+    fill_slot(".m", Align::center, middle, weights[1]);
+    fill_slot(".r", Align::end, right, weights[2]);
     return line;
 }
 
@@ -773,7 +771,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                                 ? chart.xuan_nv_corners[index]
                                 : std::string(),
                             "ypq.palace.corner"),
-                     std::move(kong), Align::center, true);
+                     std::move(kong), Align::center, {3.0f, 2.0f, 5.0f});
     push(inner, std::move(row1));
     Node row2 = palace_line(id + ".row2",
                      stem_symbols(id + ".heaven",
@@ -792,7 +790,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                                   : std::optional<ui::ThemeColor>(
                                         ui::ThemeColor::water)),
                      symbol(id + ".star", palace.star.value_or(""),
-                            symbol_role), Align::center, true);
+                            symbol_role), Align::center, {5.5f, 2.0f, 2.5f});
     row2.layout.height = SizeSpec::fill();
     push(inner, std::move(row2));
     Node row3 = palace_line(id + ".row3",
@@ -819,14 +817,14 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                              gate.style.custom_text_color = "sihai.po";
                          }
                          return gate;
-                     }(), Align::end, true);
+                     }(), Align::end, {5.5f, 2.0f, 2.5f});
     push(inner, std::move(row3));
     push(cell, std::move(inner));
     return cell;
 }
 
 // 盘型条：盘型全名 + 一句盘型专属摘要。
-std::string pan_summary(const ViewState &view, const qimen::ChartData &chart) {
+std::string pan_summary(const qimen::ChartData &chart) {
     switch (chart.pan_type) {
     case qimen::PanType::Xin: {
         int filled = 0;
@@ -859,26 +857,6 @@ std::string pan_summary(const ViewState &view, const qimen::ChartData &chart) {
         }
         break;
     default:
-        break;
-    }
-    if (chart.outer_ring_mode.empty() || view.compact() || view.mini ||
-        view.ring_mode == RingMode::none) {
-        return {};
-    }
-    switch (view.ring_mode) {
-    case RingMode::tianmen:
-        return "外圈 · " + chart.outer_ring_mode;
-    case RingMode::xuannv:
-        return "外圈 · 玄女";
-    case RingMode::general_year:
-        return "外圈 · 年神将";
-    case RingMode::general_month:
-        return "外圈 · 月神将";
-    case RingMode::general_day:
-        return "外圈 · 日神将";
-    case RingMode::general_hour:
-        return "外圈 · 时神将";
-    case RingMode::none:
         break;
     }
     return {};
@@ -1265,7 +1243,7 @@ Node make_center_header(const ViewState &view, const qimen::ChartData &chart) {
                            std::string(qimen::pan_type_full_name(chart.pan_type)),
                            "ypq.value.accent"));
     Node summary =
-        make_text("center.header.summary", pan_summary(view, chart),
+        make_text("center.header.summary", pan_summary(chart),
                   "ypq.label");
     fill_width(summary);
     single_line(summary);
@@ -1898,7 +1876,7 @@ Node make_legend_card() {
     return make_card(id, std::move(content));
 }
 
-// 盘型专属信息：山向 / 穿壬 / 命理 / 心盘 / 外圈。
+// 盘型专属信息：山向 / 穿壬 / 命理 / 心盘。
 Node make_pan_card(const ViewState &view, const qimen::ChartData &chart) {
     const std::string id = "side.pan";
     std::vector<Node> content;
@@ -1976,46 +1954,9 @@ Node make_pan_card(const ViewState &view, const qimen::ChartData &chart) {
                                     "点选宫位布盘；未布的宫显示原盘底图。",
                                     "ypq.label"));
         break;
-    default: {
-        content.push_back(
-            make_text(id + ".title", pan_summary(view, chart),
-                      "ypq.section"));
-        Node ring = make_node(id + ".ring", Kind::grid);
-        fill_width(ring);
-        ring.layout.height = SizeSpec::hug();
-        ring.layout.columns = 3;
-        gap_px(ring, 6.0f);
-        // 卡片列的是当前外圈模式的 12 位文本。
-        const std::array<std::string, 12> general =
-            view.ring_mode == RingMode::general_year
-                ? palette::general_ring(chart, 0)
-            : view.ring_mode == RingMode::general_month
-                ? palette::general_ring(chart, 1)
-            : view.ring_mode == RingMode::general_day
-                ? palette::general_ring(chart, 2)
-            : view.ring_mode == RingMode::general_hour
-                ? palette::general_ring(chart, 3)
-                : std::array<std::string, 12>{};
-        const bool has_general =
-            view.ring_mode == RingMode::general_year ||
-            view.ring_mode == RingMode::general_month ||
-            view.ring_mode == RingMode::general_day ||
-            view.ring_mode == RingMode::general_hour;
-        const bool xuannv = view.ring_mode == RingMode::xuannv;
-        for (std::size_t index = 0; index < chart.outer_ring.size(); ++index) {
-            Node item = make_text(
-                id + ".ring." + std::to_string(index),
-                has_general ? general[index]
-                            : (xuannv ? chart.xuan_nv_ring[index]
-                                      : chart.outer_ring[index]),
-                "ypq.value");
-            fill_width(item);
-            single_line(item);
-            push(ring, std::move(item));
-        }
-        content.push_back(std::move(ring));
+    default:
+        // 时盘 / 刻盘的外圈文字只在盘面外圈随开关显示，不在右栏重复。
         break;
-    }
     }
     if (content.empty()) {
         return make_node(id, Kind::column);
@@ -2073,6 +2014,9 @@ std::string default_side_tab(qimen::PanType pan) {
 
 // 右栏卡片：标题行改成「▼/▶ + 标题」的折叠头（折叠后只留标题行）。
 void push_side_card(Node &scroller, const ViewState &view, Node card) {
+    if (card.children.empty()) {
+        return;
+    }
     const std::string id = card.id;
     const std::string title_id = id + ".title";
     const bool collapsed =

@@ -98,7 +98,8 @@ inline constexpr float kBoardBand = 34.0f;
 // 这里全尺寸跟随 58，Mini 在 680 窗口下取能放下的 38，避免挤坏宫格。
 inline constexpr float kBoardBandWide = 58.0f;
 inline constexpr float kBoardBandMiniWide = 38.0f;
-inline constexpr float kBoardRing = 40.0f;
+// 外圈与暗干同用 heading（16px）；竖排含月将、地支、建除四字，带宽取 76。
+inline constexpr float kBoardRing = 76.0f;
 
 inline bool board_has_wide_hidden(const qimen::ChartData &chart) {
     for (const std::string &stem : chart.hidden_stems) {

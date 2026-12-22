@@ -656,7 +656,7 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
     auto hidden_style =
         ui::text_style(theme, ui::TextRole::heading, ui::ThemeColor::text);
     auto ring_style =
-        ui::text_style(theme, ui::TextRole::micro, ui::ThemeColor::text_dim);
+        ui::text_style(theme, ui::TextRole::heading, ui::ThemeColor::text_dim);
     auto horse_style = ui::text_style(
         theme,
         view.mini ? ui::TextRole::heading : ui::TextRole::body,
@@ -668,7 +668,7 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
             : (view.ring_mode == RingMode::xuannv ? ui::ThemeColor::metal
                                                   : ui::ThemeColor::text_dim);
     auto ring_main_style =
-        ui::text_style(theme, ui::TextRole::micro, ring_color);
+        ui::text_style(theme, ui::TextRole::heading, ring_color);
     if (!hidden_style || !ring_style || !horse_style || !ring_main_style) {
         return LIBLIUI_RESULT_INTERNAL;
     }
@@ -956,7 +956,7 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
         std::optional<CenteredText> branch_text;
         if (!branch.empty()) {
             const auto style = ui::text_style(
-                theme, ui::TextRole::micro,
+                theme, ui::TextRole::heading,
                 palette::wuxing_color(qimen::utf8::at_str(branch, 0)));
             if (!style) {
                 return LIBLIUI_RESULT_INTERNAL;
@@ -965,15 +965,17 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
         }
         const CenteredText &tail = branch_text ? *branch_text : ring_main;
         if (slot.vertical) {
-            // 竖排位只有 44px 高：月将全名 3 字（含着色地支）够了，建除不画。
+            // 竖排位与外圈带加宽后，月将 + 地支 + 建除共四字同字号排下。
             if (branch.empty()) {
                 head = qimen::utf8::prefix(head, 3);
             } else if (qimen::utf8::count(head) > 2) {
                 head = qimen::utf8::prefix(head, 2);
             }
             const std::size_t head_chars = qimen::utf8::count(head);
+            const std::size_t duty_chars = qimen::utf8::count(duty);
             const float pitch = ring_style->size * 1.08f;
-            const std::size_t total = head_chars + (branch.empty() ? 0 : 1);
+            const std::size_t total =
+                head_chars + (branch.empty() ? 0 : 1) + duty_chars;
             float baseline =
                 slot.y -
                 pitch * (static_cast<float>(total) - 1.0f) * 0.5f +
@@ -995,6 +997,17 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
                 if (result != LIBLIUI_RESULT_OK) {
                     return result;
                 }
+                baseline += pitch;
+            }
+            for (std::size_t at = 0; at < duty_chars; ++at) {
+                const std::string piece = qimen::utf8::at_str(duty, at);
+                const float width = measure(ring_main, piece);
+                result = draw_piece(ring_main, piece, slot.x - width * 0.5f,
+                                    baseline);
+                if (result != LIBLIUI_RESULT_OK) {
+                    return result;
+                }
+                baseline += pitch;
             }
             continue;
         }
