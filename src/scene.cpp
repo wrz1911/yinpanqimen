@@ -2428,39 +2428,87 @@ Node make_subchart_card(const ViewState &view,
             std::to_string(item.deg_start) + "～" +
             std::to_string(item.deg_end) + "°";
 
+        std::string part0;
+        std::string part1;
+        if (item.sx_shi_zhu_parts.size() >= 2) {
+            part0 = item.sx_shi_zhu_parts[0];
+            part1 = item.sx_shi_zhu_parts[1];
+        } else {
+            part0 = ganzhi;
+        }
+
         Node info = make_node(id + ".info." + std::to_string(index),
-                              Kind::grid);
+                              Kind::column);
         fill_width(info);
         info.layout.height = SizeSpec::hug();
-        info.layout.columns = 2;
         gap_px(info, 0.0f);
-        // 复用卡片底色；用网格边框形成连续信息表，不再单独铺白块。
+        // 复用卡片底色；与 JS 的 panHead 一样排成四行五列表格。
         info.style.fill = ui::ThemeColor::fill;
         info.style.radius = 0.0f;
-        const auto add_info = [&](const std::string &key,
-                                  const std::string &label,
-                                  const std::string &value) {
-            Node cell = info_row(id + ".info." + std::to_string(index) + "." +
-                                     key,
-                                 label, text_or_dash(value), "ypq.value", 0.78f,
-                                 true, true);
+
+        const auto info_cell = [&](const std::string &key,
+                                   const std::string &text,
+                                   const char *role, float weight) {
+            Node cell = make_text(id + ".info." + std::to_string(index) + "." +
+                                      key,
+                                  text, role);
+            cell.layout.width = SizeSpec::fill(weight);
+            cell.layout.height = SizeSpec::hug();
+            cell.style.text_align = Align::center;
+            cell.style.text_scale = 0.72f;
             cell.style.border = ui::ThemeColor::surface_edge;
             cell.style.border_width = 1.0f;
-            pad(cell, 4.0f, 2.0f, 4.0f, 2.0f);
-            push(info, std::move(cell));
+            pad(cell, 2.0f, 2.0f, 2.0f, 2.0f);
+            single_line(cell);
+            return cell;
         };
-        add_info("degree", "度数", degree);
-        add_info("year", "年",
-                 view.subchart_year > 0 ? std::to_string(view.subchart_year) + "年"
-                                        : std::string());
-        add_info("ganzhi", "干支", ganzhi);
-        add_info("huangquan", "黄泉", item.sx_hq);
-        add_info("ju", "局", item.ju_label);
-        add_info("xunshou", "旬首", item.xun_shou_gz);
-        add_info("zhifu", "值符", zhi_fu);
-        add_info("zhishi", "值使", zhi_shi);
-        add_info("kongwang", "空亡", item.kong_wang_str);
-        add_info("maxing", "马星", item.ma_str);
+        const auto info_row = [&](const std::string &key,
+                                  std::vector<Node> cells) {
+            Node row = make_node(id + ".info." + std::to_string(index) + "." +
+                                     key,
+                                 Kind::row);
+            fill_width(row);
+            row.layout.height = SizeSpec::hug();
+            gap_px(row, 0.0f);
+            for (Node &cell : cells) push(row, std::move(cell));
+            push(info, std::move(row));
+        };
+
+        info_row("degree",
+                 {info_cell("degree.label", "度数", "ypq.label", 1.0f),
+                  info_cell("degree.value", degree, "ypq.value", 3.0f),
+                  info_cell("degree.year",
+                            view.subchart_year > 0
+                                ? std::to_string(view.subchart_year) + "年"
+                                : std::string("—"),
+                            "ypq.value", 1.0f)});
+        info_row("ganzhi",
+                 {info_cell("ganzhi.label", "干支", "ypq.label", 1.0f),
+                  info_cell("ganzhi.year", text_or_dash(part0), "ypq.value",
+                            1.0f),
+                  info_cell("ganzhi.hour", text_or_dash(part1), "ypq.value",
+                            1.0f),
+                  info_cell("ganzhi.huangquan",
+                            "黄泉 " + text_or_dash(item.sx_hq), "ypq.value",
+                            1.0f),
+                  info_cell("ganzhi.ju", text_or_dash(item.ju_label),
+                            "ypq.value", 1.0f)});
+        info_row("labels",
+                 {info_cell("labels.xunshou", "旬首", "ypq.label", 1.0f),
+                  info_cell("labels.zhifu", "值符", "ypq.label", 1.0f),
+                  info_cell("labels.zhishi", "值使", "ypq.label", 1.0f),
+                  info_cell("labels.kongwang", "空亡", "ypq.label", 1.0f),
+                  info_cell("labels.maxing", "马星", "ypq.label", 1.0f)});
+        info_row("values",
+                 {info_cell("values.xunshou",
+                            text_or_dash(item.xun_shou_gz), "ypq.value", 1.0f),
+                  info_cell("values.zhifu", zhi_fu, "ypq.value", 1.0f),
+                  info_cell("values.zhishi", zhi_shi, "ypq.value", 1.0f),
+                  info_cell("values.kongwang",
+                            text_or_dash(item.kong_wang_str), "ypq.value",
+                            1.0f),
+                  info_cell("values.maxing", text_or_dash(item.ma_str),
+                            "ypq.value", 1.0f)});
         push(item_node, std::move(info));
 
         Node board = make_leaf(id + ".board." + std::to_string(index),
