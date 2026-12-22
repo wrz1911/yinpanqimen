@@ -17,8 +17,7 @@ namespace yinpanqimen {
 //   ypq.ring           空亡圈等圆环标记
 //   ypq.swatch         小色块（颜色取自节点 Style 的 fill）
 //   ypq.scrim          弹层遮罩
-//   ypq.mini_board     山向副盘缩略图（节点 id 末尾是副盘索引）
-//   ypq.mini_chart     移星换斗缩略图（节点 id 末尾是 rotation）
+//   ypq.subchart_board 静态完整副盘：移星换斗 1–7 / 山向 13；节点 id 前缀区分
 //   ypq.nav.bg         左栏项背景：阴影 + 底色，强度跟随选中 / 悬停弹簧
 //   ypq.fx             通用反馈层：按节点 Style 画填充 / 描边，透明度取 style.opacity
 //   ypq.board.fade     盘面淡入遮罩（按节点 opacity）

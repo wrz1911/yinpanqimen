@@ -669,6 +669,13 @@ qimen::CivilTime local_civil_now() {
                             local.tm_mday, local.tm_hour, local.tm_min, 0};
 }
 
+int local_civil_year() {
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+    localtime_r(&now, &local);
+    return local.tm_year + 1900;
+}
+
 int main(int argc, char **argv) {
     Options options;
     if (!parse_options(argc, argv, options)) {
@@ -1092,12 +1099,23 @@ int main(int argc, char **argv) {
             resources = xun::DrawResources{};
             register_leaves(resources, *theme, *chart, view);
             if (view.request.pan_type == qimen::PanType::ShanXiang) {
-                const int year = view.request.shanxiang_year >= 1900
-                                     ? view.request.shanxiang_year
-                                     : view.request.time.year;
-                view.subcharts =
-                    qimen::compute_shanxiang(view.request.degree, year);
+                // 副盘是独立展示：首次进入山向时取主盘当前向度，年份偏移默认 0；
+                // 之后主盘变化不重算；只有副盘自己的控件改变才重算。
+                if (view.subchart_degree < 0) {
+                    view.subchart_degree =
+                        chart->shan_xiang
+                            ? chart->shan_xiang->degree
+                            : view.request.degree;
+                    view.subchart_year_offset = 0;
+                    const int sub_year =
+                        local_civil_year() +
+                        std::clamp(view.subchart_year_offset, 0, 2);
+                    view.subcharts =
+                        qimen::compute_shanxiang(view.subchart_degree, sub_year);
+                }
             } else {
+                view.subchart_degree = -1;
+                view.subchart_year_offset = 0;
                 view.subcharts.clear();
             }
         }
@@ -3511,6 +3529,36 @@ int main(int argc, char **argv) {
             sink(Intent{.kind = Intent::Kind::set_jinkou,
                         .target = target,
                         .value = std::atoi(target.substr(dot + 1).c_str())});
+        } else if (target.starts_with("ctl.subchart.year.")) {
+            const int offset = std::atoi(target.substr(18).c_str());
+            if (offset >= 0 && offset <= 2) {
+                view.subchart_year_offset = offset;
+            }
+            if (view.subchart_degree >= 0) {
+                const int sub_year =
+                    local_civil_year() +
+                    std::clamp(view.subchart_year_offset, 0, 2);
+                view.subcharts =
+                    qimen::compute_shanxiang(view.subchart_degree, sub_year);
+            }
+            rebuild();
+        } else if (target == "ctl.subchart.degree.prev" ||
+                   target == "ctl.subchart.degree.next") {
+            if (view.subchart_degree < 0 && chart && chart->shan_xiang) {
+                view.subchart_degree = chart->shan_xiang->degree;
+            }
+            if (view.subchart_degree >= 0) {
+                const int direction =
+                    target.ends_with(".prev") ? -1 : 1;
+                view.subchart_degree =
+                    (view.subchart_degree + direction * 5 + 360) % 360;
+                const int sub_year =
+                    local_civil_year() +
+                    std::clamp(view.subchart_year_offset, 0, 2);
+                view.subcharts =
+                    qimen::compute_shanxiang(view.subchart_degree, sub_year);
+            }
+            rebuild();
         } else if (target.starts_with("ctl.sub.")) {
             const std::size_t dot = target.rfind('.');
             sink(Intent{.kind = Intent::Kind::select_subchart,

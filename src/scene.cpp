@@ -2025,7 +2025,7 @@ Node make_pan_card(const ViewState &view, const qimen::ChartData &chart) {
 
 Node make_xinpan_card(const ViewState &view, const qimen::ChartData &chart);
 Node make_jinkou_card(const ViewState &view, const qimen::ChartData &chart);
-Node make_subchart_card(const ViewState &view);
+Node make_subchart_card(const ViewState &view, const qimen::ChartData &chart);
 Node make_rotation_card(const ViewState &view);
 Node make_chuanren_card(const ViewState &view);
 // 右栏页签定义：盘型决定可见页签与默认页（顺序同 Qt：命理 / 移星换斗 / 详情）。
@@ -2156,9 +2156,7 @@ Node make_side(const ViewState &view, const qimen::ChartData &chart) {
     } else if (active == "rotation") {
         push_side_card(scroller, view, make_rotation_card(view));
     } else if (active == "sub") {
-        if (!view.subcharts.empty()) {
-            push_side_card(scroller, view, make_subchart_card(view));
-        }
+        push_side_card(scroller, view, make_subchart_card(view, chart));
     } else if (active == "jinkou") {
         if (chart.jin_kou) {
             push_side_card(scroller, view, make_jinkou_card(view, chart));
@@ -2174,43 +2172,32 @@ Node make_rotation_card(const ViewState &view) {
     const std::string id = "side.rotation";
     std::vector<Node> content;
     content.push_back(make_text(id + ".title", "移星换斗", "ypq.section"));
-    if (view.rotation != 0) {
-        content.push_back(
-            make_text(id + ".hint",
-                      "当前：顺转 " + std::to_string(view.rotation) + " 宫",
-                      "ypq.value.accent"));
-    }
-    Node grid = make_node(id + ".grid", Kind::grid);
-    fill_width(grid);
-    grid.layout.height = SizeSpec::hug();
-    grid.layout.columns = 4;
-    gap_px(grid, 8.0f);
+
+    Node list = make_node(id + ".list", Kind::column);
+    fill_width(list);
+    list.layout.height = SizeSpec::hug();
+    gap_px(list, 12.0f);
     for (int rotation = 1; rotation <= 7; ++rotation) {
-        const bool selected = view.rotation == rotation;
-        Node cell = make_node("ctl.rot." + std::to_string(rotation),
+        Node item = make_node(id + ".item." + std::to_string(rotation),
                               Kind::column);
-        fill_width(cell);
-        cell.layout.height = SizeSpec::hug();
-        cell.layout.align_x = Align::center;
-        gap_px(cell, 4.0f);
-        Node mini = make_leaf(id + ".mini." + std::to_string(rotation),
-                              "ypq.mini_chart");
-        // 宽度跟随卡片列宽，高度由 aspect 推出：窄窗口下不再固定 56 溢出。
-        mini.layout.width = SizeSpec::fill();
-        mini.layout.height = SizeSpec::hug();
-        mini.layout.aspect = 1.0f;
-        mini.style.border =
-            selected ? ui::ThemeColor::accent : ui::ThemeColor::line;
-        mini.style.border_width = selected ? 2.0f : 1.0f;
-        mini.style.radius = 6.0f;
-        push(cell, std::move(mini));
-        Node label = make_text(id + ".label." + std::to_string(rotation),
-                               std::to_string(rotation) + " 宫", "ypq.label");
+        fill_width(item);
+        item.layout.height = SizeSpec::hug();
+        item.layout.align_x = Align::center;
+        gap_px(item, 4.0f);
+        Node label = make_text(id + ".index." + std::to_string(rotation),
+                               "顺转 " + std::to_string(rotation) + " 宫",
+                               "ypq.label");
         single_line(label);
-        push(cell, std::move(label));
-        push(grid, std::move(cell));
+        push(item, std::move(label));
+        Node board = make_leaf(id + ".board." + std::to_string(rotation),
+                               "ypq.subchart_board");
+        board.layout.width = SizeSpec::fill();
+        board.layout.height = SizeSpec::hug();
+        board.layout.aspect = 1.0f;
+        push(item, std::move(board));
+        push(list, std::move(item));
     }
-    content.push_back(std::move(grid));
+    content.push_back(std::move(list));
     return make_card(id, std::move(content));
 }
 
@@ -2359,48 +2346,79 @@ Node make_jinkou_card(const ViewState &view, const qimen::ChartData &chart) {
     return make_card(id, std::move(content));
 }
 
-// 山向副盘：13 张缩略图，点选切换 shanxiang_variant。
-Node make_subchart_card(const ViewState &view) {
+// 山向副盘：13 张完整静态盘，顶部仅序号；年份/向度控件独立于主盘。
+Node make_subchart_card(const ViewState &view,
+                        const qimen::ChartData &chart) {
     const std::string id = "side.sub";
     std::vector<Node> content;
     content.push_back(
         make_text(id + ".title", "副盘 · 向度选局", "ypq.section"));
 
-    Node grid = make_node(id + ".grid", Kind::grid);
-    fill_width(grid);
-    grid.layout.height = SizeSpec::hug();
-    grid.layout.columns = 4;
-    gap_px(grid, 8.0f);
-    for (std::size_t index = 0; index < view.subcharts.size(); ++index) {
-        const qimen::ShanXiangItem &item = view.subcharts[index];
-        const bool selected =
-            static_cast<int>(index) == view.request.shanxiang_variant;
-        const std::string cell_id = "ctl.sub." + std::to_string(index);
-
-        Node cell = make_node(cell_id, Kind::column);
-        fill_width(cell);
-        cell.layout.height = SizeSpec::hug();
-        cell.layout.align_x = Align::center;
-        gap_px(cell, 4.0f);
-
-        Node mini = make_leaf(id + ".mini." + std::to_string(index),
-                              "ypq.mini_board");
-        mini.layout.width = SizeSpec::fill();
-        mini.layout.height = SizeSpec::hug();
-        mini.layout.aspect = 1.0f;
-        mini.style.border = selected ? ui::ThemeColor::accent
-                                     : ui::ThemeColor::line;
-        mini.style.border_width = selected ? 2.0f : 1.0f;
-        mini.style.radius = 6.0f;
-        push(cell, std::move(mini));
-
-        Node label = make_text(id + ".label." + std::to_string(index),
-                               std::to_string(item.deg) + "°", "ypq.label");
-        single_line(label);
-        push(cell, std::move(label));
-        push(grid, std::move(cell));
+    // 山向副盘的独立入口：年份（今年/明年/后年）和向度。它们不修改主盘。
+    Node year_row = make_node(id + ".controls.year", Kind::row);
+    fill_width(year_row);
+    year_row.layout.height = SizeSpec::hug();
+    year_row.layout.align_y = Align::center;
+    gap_px(year_row, 6.0f);
+    push(year_row, make_text(id + ".controls.year.label", "年", "ypq.label"));
+    static constexpr std::array<const char *, 3> years{"今年", "明年", "后年"};
+    for (int offset = 0; offset < 3; ++offset) {
+        Node chip = make_chip(view,
+                              "ctl.subchart.year." + std::to_string(offset),
+                              years[static_cast<std::size_t>(offset)], 8.0f);
+        if (view.subchart_year_offset == offset) {
+            chip.style.border = ui::ThemeColor::accent;
+            chip.style.border_width = 1.5f;
+        }
+        push(year_row, std::move(chip));
     }
-    content.push_back(std::move(grid));
+    content.push_back(std::move(year_row));
+
+    const int sub_degree =
+        view.subchart_degree >= 0
+            ? view.subchart_degree
+            : (chart.shan_xiang ? chart.shan_xiang->degree
+                                : view.request.degree);
+    Node angle_row = make_node(id + ".controls.degree", Kind::row);
+    fill_width(angle_row);
+    angle_row.layout.height = SizeSpec::hug();
+    angle_row.layout.align_y = Align::center;
+    gap_px(angle_row, 6.0f);
+    push(angle_row,
+         make_text(id + ".controls.degree.label", "向度", "ypq.label"));
+    push(angle_row, make_chip(view, "ctl.subchart.degree.prev", "‹", 7.0f));
+    Node angle = make_text(id + ".controls.degree.value",
+                           std::to_string(sub_degree) + "°", "ypq.value");
+    angle.layout.width = SizeSpec::hug();
+    push(angle_row, std::move(angle));
+    push(angle_row, make_chip(view, "ctl.subchart.degree.next", "›", 7.0f));
+    content.push_back(std::move(angle_row));
+
+    Node list = make_node(id + ".list", Kind::column);
+    fill_width(list);
+    list.layout.height = SizeSpec::hug();
+    gap_px(list, 12.0f);
+    for (std::size_t index = 0; index < view.subcharts.size(); ++index) {
+        Node item = make_node("side.sub.item." + std::to_string(index),
+                              Kind::column);
+        fill_width(item);
+        item.layout.height = SizeSpec::hug();
+        item.layout.align_x = Align::center;
+        gap_px(item, 4.0f);
+        Node label = make_text(id + ".index." + std::to_string(index),
+                               "第 " + std::to_string(index + 1) + " 盘",
+                               "ypq.label");
+        single_line(label);
+        push(item, std::move(label));
+        Node board = make_leaf(id + ".board." + std::to_string(index),
+                               "ypq.subchart_board");
+        board.layout.width = SizeSpec::fill();
+        board.layout.height = SizeSpec::hug();
+        board.layout.aspect = 1.0f;
+        push(item, std::move(board));
+        push(list, std::move(item));
+    }
+    content.push_back(std::move(list));
     return make_card(id, std::move(content));
 }
 

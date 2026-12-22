@@ -4,8 +4,11 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "libliui/ui/canvas.hpp"
 #include "libliui/ui/button.hpp"
@@ -1217,6 +1220,348 @@ libliui_result draw_mini_board(libliui_core_canvas *canvas,
     return result;
 }
 
+// ---- 静态完整副盘（移星换斗 1–7 / 山向 13 盘共用）----------------------
+// 只负责视觉：一个 leaf 画完整的基础盘面，不产生宫位节点、不参与命中。
+struct SubBoardCell {
+    std::string shen;
+    std::string tian;
+    std::string di;
+    std::string xing;
+    std::string men;
+    std::string an_gan;
+    bool kong = false;
+    bool gate_po = false;
+};
+
+struct SubBoardData {
+    std::array<SubBoardCell, 9> cells;
+    std::array<bool, 4> ma{};
+};
+
+enum class BoardAnchor { start, center, end };
+
+libliui_result draw_subchart_board(libliui_core_canvas *canvas,
+                                   const xun::SolvedNode &node,
+                                   const ui::Theme &theme,
+                                   const qimen::ChartData &chart,
+                                   const ViewState &view) {
+    const bool rotation_board =
+        node.id.rfind("side.rotation.board.", 0) == 0;
+    const bool shanxiang_board =
+        node.id.rfind("side.sub.board.", 0) == 0;
+    if (!rotation_board && !shanxiang_board) {
+        return LIBLIUI_RESULT_UNSUPPORTED;
+    }
+    const std::size_t dot = node.id.rfind('.');
+    const int index = dot == std::string::npos
+                          ? -1
+                          : std::atoi(node.id.substr(dot + 1).c_str());
+    if (index < 0) {
+        return LIBLIUI_RESULT_UNSUPPORTED;
+    }
+
+    SubBoardData data;
+    if (rotation_board) {
+        const qimen::ChartData rotated =
+            palette::rotated_chart(chart, index);
+        for (int g = 1; g <= 9; ++g) {
+            const qimen::PalaceData &src = rotated[g];
+            SubBoardCell &dst = data.cells[static_cast<std::size_t>(g - 1)];
+            dst.shen = src.deity.value_or("");
+            dst.tian = src.heaven_stem.value_or("");
+            dst.di = src.earth_stem.value_or("");
+            dst.xing = src.star.value_or("");
+            dst.men = src.gate.value_or("");
+            dst.an_gan = rotated.hidden_stems[static_cast<std::size_t>(g - 1)];
+            dst.kong = src.is_kong;
+            dst.gate_po = src.is_gate_po();
+        }
+        for (std::size_t at = 0; at < data.ma.size(); ++at) {
+            data.ma[at] = !rotated.ma_markers[at].empty();
+        }
+    } else {
+        if (static_cast<std::size_t>(index) >= view.subcharts.size()) {
+            return LIBLIUI_RESULT_UNSUPPORTED;
+        }
+        const qimen::ShanXiangItem &item =
+            view.subcharts[static_cast<std::size_t>(index)];
+        for (int g = 1; g <= 9; ++g) {
+            const qimen::ShanXiangPalace &src =
+                item.palaces[static_cast<std::size_t>(g)];
+            SubBoardCell &dst = data.cells[static_cast<std::size_t>(g - 1)];
+            dst.shen = src.shen;
+            dst.tian = src.tian;
+            dst.di = src.di;
+            dst.xing = src.xing;
+            dst.men = src.men;
+            dst.an_gan = src.an_gan;
+            dst.kong = item.kong_palaces[static_cast<std::size_t>(g)];
+            dst.gate_po = src.is_men_po;
+        }
+        if (!item.ma_str.empty()) {
+            int slot = -1;
+            if (item.ma_pos_id == "ma1") slot = 0;
+            else if (item.ma_pos_id == "ma2") slot = 1;
+            else if (item.ma_pos_id == "ma3") slot = 2;
+            else if (item.ma_pos_id == "ma4") slot = 3;
+            if (slot >= 0) data.ma[static_cast<std::size_t>(slot)] = true;
+        }
+    }
+
+    const auto surface = theme.color(ui::ThemeColor::surface);
+    const auto ink = theme.color(ui::ThemeColor::text);
+    if (!surface || !ink) {
+        return LIBLIUI_RESULT_INTERNAL;
+    }
+    const libliui_rect box = rect_of(node);
+    if (box.width <= 1.0f || box.height <= 1.0f) {
+        return LIBLIUI_RESULT_OK;
+    }
+    const float scale = box.width / 600.0f;
+    // 与主盘一致的盘外带：两字暗干加宽，不使用外圈。
+    bool wide_hidden = false;
+    for (int g = 1; g <= 9; ++g) {
+        if (qimen::utf8::count(data.cells[static_cast<std::size_t>(g - 1)].an_gan) > 1) {
+            wide_hidden = true;
+            break;
+        }
+    }
+    const float band = (wide_hidden ? 58.0f : 34.0f) * scale;
+    const float gap = 2.0f * scale;
+    const libliui_rect grid{box.x + band, box.y + band,
+                            box.width - band * 2.0f,
+                            box.height - band * 2.0f};
+    const float cell_w = (grid.width - gap * 2.0f) / 3.0f;
+    const float cell_h = (grid.height - gap * 2.0f) / 3.0f;
+    if (cell_w <= 0.0f || cell_h <= 0.0f) {
+        return LIBLIUI_RESULT_OK;
+    }
+
+    libliui_result result = libliui_core_canvas_fill_rect(
+        canvas, box, to_c(*surface), std::max(0.0f, node.style.radius));
+    if (result != LIBLIUI_RESULT_OK) return result;
+
+    const auto measure = [&](const core::TextStyle &style,
+                             const std::string &text, float *width) {
+        const libliui_text_style c_style = to_c_text_style(style);
+        return libliui_core_canvas_measure_text(
+            canvas, text.data(), static_cast<std::uint32_t>(text.size()),
+            &c_style, width);
+    };
+    const auto centered = [&](const core::TextStyle &style) {
+        CenteredText text;
+        text.canvas = canvas;
+        text.style = to_c_text_style(style);
+        libliui_core_text_metrics metrics{};
+        metrics.struct_size = sizeof(metrics);
+        if (libliui_core_canvas_text_metrics(canvas, &text.style, &metrics) ==
+            LIBLIUI_RESULT_OK) {
+            text.baseline_offset = (metrics.ascent - metrics.descent) * 0.5f;
+        }
+        return text;
+    };
+    const auto draw_chars = [&](const std::string &text,
+                                const core::TextStyle &base,
+                                float anchor_x, float center_y,
+                                BoardAnchor anchor,
+                                const std::function<core::Color(std::size_t, const std::string &)> &color_at) -> libliui_result {
+        if (text.empty()) return LIBLIUI_RESULT_OK;
+        const std::size_t count = qimen::utf8::count(text);
+        std::vector<float> widths(count, 0.0f);
+        float total = 0.0f;
+        for (std::size_t at = 0; at < count; ++at) {
+            const std::string ch = qimen::utf8::at_str(text, at);
+            core::TextStyle style = base;
+            style.color = color_at(at, ch);
+            if (measure(style, ch, &widths[at]) != LIBLIUI_RESULT_OK) {
+                return LIBLIUI_RESULT_INTERNAL;
+            }
+            total += widths[at];
+        }
+        float cursor = anchor_x;
+        if (anchor == BoardAnchor::center) cursor -= total * 0.5f;
+        else if (anchor == BoardAnchor::end) cursor -= total;
+        for (std::size_t at = 0; at < count; ++at) {
+            const std::string ch = qimen::utf8::at_str(text, at);
+            core::TextStyle style = base;
+            style.color = color_at(at, ch);
+            const CenteredText glyph = centered(style);
+            const libliui_result drawn =
+                glyph.draw(ch, cursor + widths[at] * 0.5f, center_y);
+            if (drawn != LIBLIUI_RESULT_OK) return drawn;
+            cursor += widths[at];
+        }
+        return LIBLIUI_RESULT_OK;
+    };
+    const auto state_color = [&](qimen::SiHai state) -> core::Color {
+        if (const auto custom = hidden_stem_color(theme, state)) {
+            return *custom;
+        }
+        return *ink;
+    };
+
+    // 盘外带与网格：沿用主盘的深浅和几何关系，全部按 600 基准缩放。
+    const libliui_color line_color = to_c(*ink);
+    const float grid_line = std::max(1.0f, 1.6f * scale);
+    result = libliui_core_canvas_stroke_rect(
+        canvas, grid, line_color, 0.0f, grid_line);
+    if (result != LIBLIUI_RESULT_OK) return result;
+    for (int at = 1; at < 3; ++at) {
+        result = libliui_core_canvas_fill_rect(
+            canvas,
+            libliui_rect{grid.x + static_cast<float>(at) * (cell_w + gap) - gap * 0.5f,
+                         grid.y, gap, grid.height},
+            line_color, 0.0f);
+        if (result != LIBLIUI_RESULT_OK) return result;
+        result = libliui_core_canvas_fill_rect(
+            canvas,
+            libliui_rect{grid.x, grid.y + static_cast<float>(at) * (cell_h + gap) - gap * 0.5f,
+                         grid.width, gap},
+            line_color, 0.0f);
+        if (result != LIBLIUI_RESULT_OK) return result;
+    }
+
+    auto symbol_style = ui::text_style(theme, ui::TextRole::display,
+                                       ui::ThemeColor::text);
+    if (!symbol_style) return LIBLIUI_RESULT_INTERNAL;
+    symbol_style->size *= scale;
+    auto hidden_style = ui::text_style(theme, ui::TextRole::heading,
+                                       ui::ThemeColor::text);
+    if (!hidden_style) return LIBLIUI_RESULT_INTERNAL;
+    hidden_style->size *= scale;
+    auto ma_style = ui::text_style(theme, ui::TextRole::body,
+                                   ui::ThemeColor::danger);
+    if (!ma_style) return LIBLIUI_RESULT_INTERNAL;
+    ma_style->size *= scale;
+    if (const auto ma_color = theme.custom_color("sihai.ma")) {
+        ma_style->color = *ma_color;
+    }
+
+    const float pad_x = 8.0f * scale;
+    const float pad_y = 4.0f * scale;
+    const float symbol_h = symbol_style->size;
+    for (std::size_t position = 0; position < palette::palace_grid.size();
+         ++position) {
+        const int g = palette::palace_grid[position];
+        if (g == 5) continue;
+        const SubBoardCell &cell =
+            data.cells[static_cast<std::size_t>(g - 1)];
+        const libliui_rect c{
+            grid.x + static_cast<float>(position % 3) * (cell_w + gap),
+            grid.y + static_cast<float>(position / 3) * (cell_h + gap),
+            cell_w, cell_h};
+        const float left = c.x + pad_x;
+        const float right = c.x + c.width - pad_x;
+        const float top = c.y + pad_y + symbol_h * 0.55f;
+        const float middle = c.y + c.height * 0.5f;
+        const float bottom = c.y + c.height - pad_y - symbol_h * 0.55f;
+        const auto solid = [&](const std::string &text, float x, float y,
+                               BoardAnchor anchor,
+                               const core::TextStyle &base) -> libliui_result {
+            return draw_chars(text, base, x, y, anchor,
+                              [&](std::size_t, const std::string &) {
+                                  return base.color;
+                              });
+        };
+        result = solid(cell.shen, left, top, BoardAnchor::start,
+                       *symbol_style);
+        if (result != LIBLIUI_RESULT_OK) return result;
+        result = solid(cell.xing, right, middle, BoardAnchor::end,
+                       *symbol_style);
+        if (result != LIBLIUI_RESULT_OK) return result;
+        result = draw_chars(cell.tian, *symbol_style, left, middle,
+                            BoardAnchor::start,
+                            [&](std::size_t, const std::string &ch) {
+                                return state_color(qimen::sihai::for_palace_stem(
+                                    g, ch));
+                            });
+        if (result != LIBLIUI_RESULT_OK) return result;
+        result = draw_chars(cell.di, *symbol_style, left, bottom,
+                            BoardAnchor::start,
+                            [&](std::size_t, const std::string &ch) {
+                                return state_color(qimen::sihai::for_palace_stem(
+                                    g, ch));
+                            });
+        if (result != LIBLIUI_RESULT_OK) return result;
+        core::TextStyle gate_style = *symbol_style;
+        if (cell.gate_po) {
+            gate_style.color = state_color(qimen::SiHai::Po);
+        }
+        result = solid(cell.men, right, bottom, BoardAnchor::end, gate_style);
+        if (result != LIBLIUI_RESULT_OK) return result;
+        if (cell.kong) {
+            if (const auto kong_color = hidden_stem_color(
+                    theme, qimen::SiHai::Kong)) {
+                const float ring = symbol_h * 0.82f;
+                result = libliui_core_canvas_draw_arc(
+                    canvas,
+                    libliui_rect{right - ring, top - ring * 0.5f, ring, ring},
+                    std::max(1.0f, 1.5f * scale), 0.0f, 6.2831853f,
+                    to_c(*kong_color));
+                if (result != LIBLIUI_RESULT_OK) return result;
+            }
+        }
+    }
+
+    // 暗干：上离9、下坎1、左巽4/震3/艮8、右坤2/兑7/乾6。
+    const auto hidden_at = [&](int g, float x, float y, BoardAnchor anchor)
+        -> libliui_result {
+        const SubBoardCell &cell = data.cells[static_cast<std::size_t>(g - 1)];
+        if (cell.an_gan.empty()) return LIBLIUI_RESULT_OK;
+        return draw_chars(cell.an_gan, *hidden_style, x, y, anchor,
+                          [&](std::size_t, const std::string &ch) {
+                              return state_color(
+                                  qimen::sihai::for_hidden_stem(g, ch));
+                          });
+    };
+    const float hidden_line = hidden_style->size * 1.2f;
+    const float top_hidden = grid.y - 5.0f * scale - hidden_line * 0.5f;
+    const float bottom_hidden =
+        grid.y + grid.height + 5.0f * scale + hidden_line * 0.5f;
+    const auto column_center = [&](int col) {
+        return grid.x + static_cast<float>(col) * (cell_w + gap) + cell_w * 0.5f;
+    };
+    const auto row_center = [&](int row) {
+        return grid.y + static_cast<float>(row) * (cell_h + gap) + cell_h * 0.5f;
+    };
+    result = hidden_at(9, column_center(1), top_hidden, BoardAnchor::center);
+    if (result != LIBLIUI_RESULT_OK) return result;
+    result = hidden_at(1, column_center(1), bottom_hidden, BoardAnchor::center);
+    if (result != LIBLIUI_RESULT_OK) return result;
+    const std::array<int, 3> left_palaces{4, 3, 8};
+    const std::array<int, 3> right_palaces{2, 7, 6};
+    for (int row = 0; row < 3; ++row) {
+        const int lp = left_palaces[static_cast<std::size_t>(row)];
+        const int rp = right_palaces[static_cast<std::size_t>(row)];
+        result = hidden_at(lp, grid.x - 5.0f * scale, row_center(row),
+                           BoardAnchor::end);
+        if (result != LIBLIUI_RESULT_OK) return result;
+        result = hidden_at(rp, grid.x + grid.width + 5.0f * scale,
+                           row_center(row), BoardAnchor::start);
+        if (result != LIBLIUI_RESULT_OK) return result;
+    }
+
+    // 驿马：四角一个「马」字。
+    const std::array<std::pair<float, float>, 4> corners{{
+        {box.x + band * 0.5f, box.y + band * 0.5f},
+        {box.x + box.width - band * 0.5f, box.y + band * 0.5f},
+        {box.x + band * 0.5f, box.y + box.height - band * 0.5f},
+        {box.x + box.width - band * 0.5f,
+         box.y + box.height - band * 0.5f}}};
+    for (std::size_t at = 0; at < corners.size(); ++at) {
+        if (!data.ma[at]) continue;
+        result = draw_chars(
+            "马", *ma_style, corners[at].first, corners[at].second,
+            BoardAnchor::center,
+            [&](std::size_t, const std::string &) {
+                return ma_style->color;
+            });
+        if (result != LIBLIUI_RESULT_OK) return result;
+    }
+
+    return LIBLIUI_RESULT_OK;
+}
+
 } // namespace
 
 void register_leaves(xun::DrawResources &resources, const ui::Theme &theme,
@@ -1345,6 +1690,12 @@ void register_leaves(xun::DrawResources &resources, const ui::Theme &theme,
         [&theme](libliui_core_canvas *canvas,
                  const xun::SolvedNode &node) -> libliui_result {
             return draw_board_fade(canvas, node, theme);
+        });
+    (void)resources.leaves.add(
+        "ypq.subchart_board",
+        [&theme, &chart, &view](libliui_core_canvas *canvas,
+                                const xun::SolvedNode &node) -> libliui_result {
+            return draw_subchart_board(canvas, node, theme, chart, view);
         });
     (void)resources.leaves.add(
         "ypq.mini_chart",

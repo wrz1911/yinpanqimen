@@ -239,7 +239,10 @@ struct ViewState {
     // 金口诀地分索引；-1 = 自动。
     int jinkou_difen = -1;
 
-    // 山向 13 张副盘（由控制器用 compute_shanxiang 填充）。
+    // 山向 13 张副盘是独立展示：年份偏移 0/1/2（今年/明年/后年），
+    // 首次进入山向时角度取主盘当前向度，之后只由副盘顶部控件改变。
+    int subchart_year_offset = 0;
+    int subchart_degree = -1;  // -1：尚未初始化，取主盘当前向度
     std::vector<qimen::ShanXiangItem> subcharts;
 
     // 左栏六项的过渡动画（顺序同 palette::pan_types）。
