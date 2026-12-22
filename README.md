@@ -74,7 +74,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--size WxH` | 窗口逻辑尺寸（默认 1440×900，最小 1024×680；窄于 1180 或矮于 740 进入紧凑布局） |
 | `--screenshot PATH` | 捕获一帧写 PNG 后退出 |
 | `--quit-after-ms N` | 超时退出 |
-| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（80 行 ok，含 27 项场景诊断） |
+| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（98 行 ok，含 29 项场景诊断） |
 | `scripts/lap_events.py` | LAP host-only 过滤与 observe.subscribe 通知冒烟 |
 | `scripts/atspi_smoke.py` | AT-SPI host-only 顶部信息 / 四柱冒烟 |
 | `scripts/persistence_smoke.py` | 本地保存 / 历史恢复 / 删除 / 导出冒烟 |
@@ -292,7 +292,7 @@ struct Intent {
 ## 验证
 
 ```sh
-# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（80 行 ok，含 27 项场景诊断）
+# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（98 行 ok，含 29 项场景诊断）
 WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   ./build/yinpanqimen --selftest --quit-after-ms 25000
 

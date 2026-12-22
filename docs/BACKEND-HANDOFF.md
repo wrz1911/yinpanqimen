@@ -29,7 +29,7 @@
 
 | 项 | 期望 |
 |---|---|
-| `./build/yinpanqimen --selftest --quit-after-ms 30000` | `selftest PASS`；80 行 ok（含 27 项场景诊断）；末尾 `rendered N frame(s)` |
+| `./build/yinpanqimen --selftest --quit-after-ms 30000` | `selftest PASS`；98 行 ok（含 29 项场景诊断）；末尾 `rendered N frame(s)` |
 | `python3 scripts/lap_smoke.py` | **76 项 PASS**（约 10 s） |
 | `./build/yinpanqimen_probe golden` | `golden probe passed: tests/golden/layout.json (18 cases)`，3 档尺寸诊断全空 |
 | `probe popups` / `probe mingli` | `popup layout probe passed`；mingli 行含 `panel_tables=5 panel_cells=205 panel_runs=372 table_columns=10 table_years=96` |
@@ -77,7 +77,7 @@ cd ~/jing/yinpanqimen
 cmake -S . -B build -G Ninja && cmake --build build -j 8
 
 export WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000
-./build/yinpanqimen --selftest --quit-after-ms 30000    # 期望 selftest PASS（80 行 ok / 27 诊断）
+./build/yinpanqimen --selftest --quit-after-ms 30000    # 期望 selftest PASS（98 行 ok / 29 诊断）
 python3 scripts/lap_smoke.py                            # 期望 76 项 PASS
 ./build/yinpanqimen --pan 1 --select 4 --screenshot /tmp/out.png --quit-after-ms 8000
 ./build/yinpanqimen_probe golden                        # 期望 golden probe passed (18 cases)
@@ -425,7 +425,7 @@ selftest / lap_smoke / 各 smoke 与 LAP 命令都依赖这些 id，改动要同
 | [`history/LIBLIUI-2026-12-21.md`](history/LIBLIUI-2026-12-21.md) 与 `history/LIBLIUI-2026-12-21-*.md`（31 篇） | libliui B-703…B-743 复验总表与每项采用记录 |
 | [`history/MINI-MODE.md`](history/MINI-MODE.md) | Mini 模式契约 + 前端实现（第 56 / 58 / 59 轮） |
 
-每轮收尾 checklist：构建 → selftest（80 行 / 27 诊断）→ lap_smoke（76 项）→ probe
+每轮收尾 checklist：构建 → selftest（98 行 / 29 诊断）→ lap_smoke（76 项）→ probe
 golden（18 cases，0 诊断；有意改动才 `--write`）→ popups / mingli / terms / history /
 xinpan / bench → 13 个 smoke → 文档（`history/DEVLOG.md` 追加轮次；主文档只留有效
 状态；本文待办 / 基线 / 坐标同步）→ 链接检查 → 中文 commit → `git push origin main` →
