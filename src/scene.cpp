@@ -802,8 +802,9 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
         kong = std::move(holder);
     }
 
-    // Mini 左右槽加宽后，天/地盘干与神/星/门同字号；普通紧凑仍用 0.9。
-    const float stem_scale = view.compact() && !view.mini ? 0.9f : 1.0f;
+    // Mini 左右槽加宽后，天/地盘干与神/星/门同字号；普通紧凑下两字干要
+    // 放进更窄的左槽（1024×680 时槽宽 50px），缩到 0.85 才能不溢出。
+    const float stem_scale = view.compact() && !view.mini ? 0.85f : 1.0f;
     // 完整模式左右槽对称，保证人/地八神落在天/地盘干首字与星/门的中线；
     // Mini 不显示人/地八神，但仍要给两字寄干留够 58px，沿用非对称槽宽。
     const std::array<float, 3> center_weights =

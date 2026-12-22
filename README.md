@@ -74,7 +74,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--size WxH` | 窗口逻辑尺寸（默认 1440×900，最小 1024×680；窄于 1180 或矮于 740 进入紧凑布局） |
 | `--screenshot PATH` | 捕获一帧写 PNG 后退出 |
 | `--quit-after-ms N` | 超时退出 |
-| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（98 行 ok，含 29 项场景诊断） |
+| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（99 行 ok，含 29 项场景诊断） |
 | `scripts/lap_events.py` | LAP host-only 过滤与 observe.subscribe 通知冒烟 |
 | `scripts/atspi_smoke.py` | AT-SPI host-only 顶部信息 / 四柱冒烟 |
 | `scripts/persistence_smoke.py` | 本地保存 / 历史恢复 / 删除 / 导出冒烟 |
@@ -123,7 +123,7 @@ src/png.hpp       窗口捕获 BGRA8 → PNG
 src/agency.cpp    LAP：World 节点投影、action / command / input、render.snapshot
 tools/probe_layout.cpp  headless 布局探针：solve 并打印 box；`bench` 测耗时，`history`/`mingli`/`xinpan` 测后端，`popups` 查弹层诊断，`golden` 比 `tests/golden/layout.json` 的节点指纹与诊断
 tools/probe_frame.cpp   窗口边框探针：客户端装饰 + 阴影边距下公开 API 的实际行为
-scripts/lap_smoke.py     LAP 冒烟测试：启动应用，经 LAP 断言 76 项关键交互
+scripts/lap_smoke.py     LAP 冒烟测试：启动应用，经 LAP 断言 74 项关键交互
 scripts/build-deps.sh    tyme4cpp + libqimen → _prefix
 ```
 
@@ -292,11 +292,11 @@ struct Intent {
 ## 验证
 
 ```sh
-# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（98 行 ok，含 29 项场景诊断）
+# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（99 行 ok，含 29 项场景诊断）
 WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   ./build/yinpanqimen --selftest --quit-after-ms 25000
 
-# 2. LAP 冒烟：启动应用，经 LAP 断言 76 项关键交互（约 10 s）
+# 2. LAP 冒烟：启动应用，经 LAP 断言 74 项关键交互（约 10 s）
 python3 scripts/lap_smoke.py
 
 # 3. 本地存盘 / 历史 / 导出冒烟
@@ -377,7 +377,7 @@ p90 2.2 ms（通道化前 3.1 / 3.8 ms）；静态帧 solve 0.4–0.5 ms；首�
   标题/备注对话框，同签名（请求 + 心盘 overlay）再去重替换；玄女说明仍抄自 Qt。
 - 宫位完整详解里 libliui 没有字重，术语块的粗体 span 用强调色近似；`wu_cheng:san_qi`
   也接进了「干支」页。
-- 盘面符号字号：紧凑布局里两字干用 `Style::text_scale = 0.9` 缩小，缩略图用
+- 盘面符号字号：紧凑布局里两字干用 `Style::text_scale = 0.85` 缩小，缩略图用
   `Fill + aspect = 1`（不再固定 56px），1100×720 与 1024×680 诊断都已归零；
   固定高度的按钮 / 胶囊文字已接入 `Layout::shrink_text`（高度不足时自动缩小）；最小尺寸仍为 1024×680（`shrink_text` 只按高度收缩，不解决宽度溢出）。
 - 外圈竖排位只有 44px 高，五个字放不下，竖排时取前 3 字（月将全名 / 天将 + 地支）；

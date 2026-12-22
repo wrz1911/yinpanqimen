@@ -25,12 +25,12 @@
   - `~/jing/libliui`——框架（**巽为风 / libliui 侧，只读引用，用户此前明确不改源码**；
     第 77 轮附近 HEAD `cbd8557`，含 B-740 LayoutCache 修复、B-741 自动动画时钟、
     B-742 / B-743 公共轻量 Markdown）。
-- **验证基线（第 81 轮实测）**：
+- **验证基线（第 84 轮实测）**：
 
 | 项 | 期望 |
 |---|---|
-| `./build/yinpanqimen --selftest --quit-after-ms 30000` | `selftest PASS`；98 行 ok（含 29 项场景诊断）；末尾 `rendered N frame(s)` |
-| `python3 scripts/lap_smoke.py` | **76 项 PASS**（约 10 s） |
+| `./build/yinpanqimen --selftest --quit-after-ms 30000` | `selftest PASS`；99 行 ok（含 29 项场景诊断）；末尾 `rendered N frame(s)` |
+| `python3 scripts/lap_smoke.py` | **74 项 PASS**（约 10 s） |
 | `./build/yinpanqimen_probe golden` | `golden probe passed: tests/golden/layout.json (18 cases)`，3 档尺寸诊断全空 |
 | `probe popups` / `probe mingli` | `popup layout probe passed`；mingli 行含 `panel_tables=5 panel_cells=205 panel_runs=372 table_columns=10 table_years=96` |
 | `probe terms` / `history` / `xinpan` / `bench` / `fill` / `align` / `app` | 通过（tail 看输出） |
@@ -77,8 +77,8 @@ cd ~/jing/yinpanqimen
 cmake -S . -B build -G Ninja && cmake --build build -j 8
 
 export WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000
-./build/yinpanqimen --selftest --quit-after-ms 30000    # 期望 selftest PASS（98 行 ok / 29 诊断）
-python3 scripts/lap_smoke.py                            # 期望 76 项 PASS
+./build/yinpanqimen --selftest --quit-after-ms 30000    # 期望 selftest PASS（99 行 ok / 29 诊断）
+python3 scripts/lap_smoke.py                            # 期望 74 项 PASS
 ./build/yinpanqimen --pan 1 --select 4 --screenshot /tmp/out.png --quit-after-ms 8000
 ./build/yinpanqimen_probe golden                        # 期望 golden probe passed (18 cases)
 ```
@@ -102,9 +102,10 @@ python3 scripts/lap_smoke.py
 ./build/yinpanqimen_probe golden --write      # 只在意结构改动后；先跑不带 --write 看 0 诊断
 ./build/yinpanqimen_probe golden; ./build/yinpanqimen_probe popups; ./build/yinpanqimen_probe mingli
 for s in persistence settings last_state xinpan_persist font_history remote_history \
-         auth_history async_history offline_outbox single_instance tls_history atspi lap_events; do
+         auth_history async_history offline_outbox single_instance tls_history atspi; do
   python3 scripts/${s}_smoke.py || echo "FAIL $s"
 done
+python3 scripts/lap_events.py || echo "FAIL lap_events"
 ```
 
 - `scripts/` 现有 14 个脚本（13 个 smoke + `lap_smoke.py`），另有 `history_server.py`
@@ -181,7 +182,7 @@ Wayland 会话）。
 | `src/motion.hpp` / `baseline.hpp` / `png.hpp` | 动画转发（libliui Bezier/Spring/ease + 本项目 pace）；C++26 强制守卫；BGRA8→PNG。 |
 | `tools/probe_layout.cpp`（约 888 行） | headless 探针：`fill` / `align` / `app` / `terms` / `mingli` / `xinpan` / `history` / `popups` / `golden` / `bench`。**探针主题必须带 `brand` 与 `sihai.*` 自定义色**（`add_qimen_custom_colors`），golden 指纹才一致。 |
 | `tools/probe_frame.cpp` | 窗口边框 / 阴影探针。 |
-| `scripts/*.py` | 14 个验证脚本；`lap_smoke.py` 是交互冒烟（76 项）；`history_server.py` 参考服务；其它 smoke 见 §3。 |
+| `scripts/*.py` | 14 个验证脚本；`lap_smoke.py` 是交互冒烟（74 项）；`history_server.py` 参考服务；其它 smoke 见 §3。 |
 | `tests/golden/layout.json` | golden：18 cases × 3 档尺寸的节点 box 指纹与诊断。有意改结构后 `probe golden --write`。 |
 | `CMakeLists.txt` / `scripts/build-deps.sh` | 构建定义；依赖脚本。 |
 
@@ -425,7 +426,7 @@ selftest / lap_smoke / 各 smoke 与 LAP 命令都依赖这些 id，改动要同
 | [`history/LIBLIUI-2026-12-21.md`](history/LIBLIUI-2026-12-21.md) 与 `history/LIBLIUI-2026-12-21-*.md`（31 篇） | libliui B-703…B-743 复验总表与每项采用记录 |
 | [`history/MINI-MODE.md`](history/MINI-MODE.md) | Mini 模式契约 + 前端实现（第 56 / 58 / 59 轮） |
 
-每轮收尾 checklist：构建 → selftest（98 行 / 29 诊断）→ lap_smoke（76 项）→ probe
+每轮收尾 checklist：构建 → selftest（99 行 / 29 诊断）→ lap_smoke（74 项）→ probe
 golden（18 cases，0 诊断；有意改动才 `--write`）→ popups / mingli / terms / history /
 xinpan / bench → 13 个 smoke → 文档（`history/DEVLOG.md` 追加轮次；主文档只留有效
 状态；本文待办 / 基线 / 坐标同步）→ 链接检查 → 中文 commit → `git push origin main` →

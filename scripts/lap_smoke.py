@@ -165,14 +165,13 @@ def main() -> int:
             check("World 节点齐全", not missing,
                   f"缺 {missing}" if missing else f"{len(n0)} 个节点")
 
-            # 右栏页签：移星换斗页才绘制 7 张缩略盘。
+            # 右栏页签：移星换斗页现在是 7 张静态完整副盘（没有 ctl.rot.* 交互节点），
+            # 进入 World 的是卡片折叠按钮；旧 ctl.rot.* 节点不应再出现。
             check("act ctl.side.tab.rotation", lap.act("ctl.side.tab.rotation"))
-            ok, n = lap.wait(lambda n: all(f"ctl.rot.{i}" in n
-                                           for i in range(1, 8)))
-            check("移星换斗页签 → 缩略盘", ok)
-            check("act ctl.rot.3", lap.act("ctl.rot.3"))
-            ok, n = lap.wait(lambda n: selected(n.get("ctl.rot.3")))
-            check("移星换斗选中 ctl.rot.3", ok)
+            ok, n = lap.wait(
+                lambda n: "ctl.side.collapse.side.rotation" in n and
+                not any(i.startswith("ctl.rot.") for i in n))
+            check("移星换斗页签（静态翻盘，无 ctl.rot.*）", ok)
             check("act ctl.side.tab.detail", lap.act("ctl.side.tab.detail"))
             ok, n = lap.wait(
                 lambda n: "ctl.side.collapse.side.detail" in n)

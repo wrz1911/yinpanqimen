@@ -4307,15 +4307,19 @@ int main(int argc, char **argv) {
                                     !view.show_human_deity,
                                 "人八神 / 地八神默认关闭");
                 {
+                    // e263703 起四柱/五柱对齐离宫（方盘中心），不再对齐窗口中心：
+                    // 完整模式栏宽不等，柱心应等于盘面 grid 的中心。
                     const xun::SolvedNode *pillar_row =
                         xun::find_node(plan->root, "top.pillars.row");
+                    const xun::SolvedNode *board_grid =
+                        xun::find_node(plan->root, "board.grid");
                     selftest.expect(
-                        pillar_row != nullptr &&
+                        pillar_row != nullptr && board_grid != nullptr &&
                             std::abs(pillar_row->box.x +
                                          pillar_row->box.width * 0.5f -
-                                     (plan->root.box.x +
-                                      plan->root.box.width * 0.5f)) < 1.0f,
-                        "四柱水平居中");
+                                     (board_grid->box.x +
+                                      board_grid->box.width * 0.5f)) < 1.0f,
+                        "四柱对齐盘面中心");
                     const xun::SolvedNode *gan =
                         xun::find_node(plan->root,
                                        "top.pillar.0.chars.0");

@@ -103,6 +103,7 @@
 | 81 | 命理入口对齐 Qt：出生时间从右栏删除，改为主界面顶栏时间字段（命理态读写 `mingli_time`，时间下拉/此刻/方向键同一来源）；移除右栏「命理下钻」独立步进器与旧计时 helper，大运 / 流年 / 流月 / 流日 / 流时全部走下方表格点选；右栏保留姓名 / 性别 / 生肖与 MingLiPanel 五表框线 | app 构建 / selftest 79 行（27 诊断）/ lap_smoke 76 项 / probe golden 18 cases（`--write` 更新，命理节点 1076→1002）/ popups / mingli / 1440×900 命理页截图 | 顶栏时间字段在命理态换成出生时间，非命理盘不变；`ctl.mingli.drill.*` 步进分发留作兼容但已无 UI 节点 |
 | 82 | 命理右栏表格改 Excel 式连续网格：去掉逐格 1px border 与 2/4px 格间距；grid 用 `line` 底色 + 1px gap + 外框线，单元格铺 `fill` 底色并加内边距，主表与密集表行列线连续 | app 构建 / selftest / lap_smoke / probe golden / popups / mingli / 1440×900 命理页截图 | 仍不做 row_span/col_span 合并；内边距会略增加表格高度 |
 | 83 | 人八神 / 地八神默认关闭（`ViewState` / `ViewSnapshot` 同步）；加 `deity_defaults_v2` 兼容标记：旧 last / 历史快照缺失时迁移为关，新存盘后保留用户选择；修保存主题路径：旧 `theme_text` 缺 `custom.sihai.*` / `custom.brand` 时补默认四害色与 brand，已有自定义色保留 | app 构建 / selftest 80 行（27 诊断）/ lap_smoke 76 项 / probe golden·popups·mingli·history / 13 个 smoke / 临时旧快照验证四害色恢复、旧标记迁移、新标记保留 | 四害色丢失根因是 `saved_theme_applied` 分支跳过了 sihai/brand 默认注入；`show_life_stage` 默认未改 |
+| 84 | 按验证矩阵全量复跑并补齐旧失败：紧凑两字干 `text_scale` 0.9→0.85（1024×680 左槽 50px 放不下 52px）；selftest 四柱断言改为对齐盘面 grid 中心（e263703 新语义）；`lap_smoke.py` 移星换斗页签断言改静态 7 副盘（无 `ctl.rot.*`）；golden 18 cases 重写；`BACKEND-HANDOFF.md` 验证矩阵把 `lap_events.py` 从 `${s}_smoke.py` 循环拆出 | 构建 / selftest PASS（99 行 ok，29 诊断）/ lap_smoke 74 项 / probe 10 模式 / 13 个 smoke / LAP 手动观察 rotation 页签快照 | 1024 溢出根因是 8cffd97 对称 4/2/4 权重后紧凑左槽变窄；旧 selftest 断言早于 e263703 |
 
 ## 现在的规模
 
