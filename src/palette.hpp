@@ -94,10 +94,10 @@ inline constexpr std::array<int, 9> palace_grid{4, 9, 2, 3, 5, 7, 8, 1, 6};
 // 盘面几何（逻辑像素）：九宫 grid 四周的带宽（暗干带 + 外圈带）与宫格线宽。
 // Scene（作者值）与 board.marks leaf（画法）共用这一份。
 inline constexpr float kBoardBand = 34.0f;
-// 有寄干（两字暗干）时，带内要容纳两个字同时保持字号；Qt 用 58px，
-// 这里全尺寸跟随 58，Mini 在 680 窗口下取能放下的 38，避免挤坏宫格。
+// 有寄干（两字暗干）时，带内要容纳两个字同时保持字号，并统一留出
+// 离外框 8px 的距离；Qt 用 58px，Mini 取 42px 以放下两字和 8px 边距。
 inline constexpr float kBoardBandWide = 58.0f;
-inline constexpr float kBoardBandMiniWide = 38.0f;
+inline constexpr float kBoardBandMiniWide = 42.0f;
 // 外圈与暗干同用 heading（16px）；竖排含月将、地支、建除四字，带宽取 76。
 inline constexpr float kBoardRing = 76.0f;
 

@@ -761,17 +761,13 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
         }
         return LIBLIUI_RESULT_OK;
     };
-    // 单字暗干保持原来的带中心；双字（寄干）远离外框、往宫格一侧靠，
-    // 不按带中心居中。
-    const float old_center = ring + palette::kBoardBand * 0.5f;
-    const auto top_y = qimen::utf8::count(hidden(9)) > 1
-                           ? node.box.y + ring + inner - 2.0f -
-                                 hidden_line_height * 0.5f
-                           : node.box.y + old_center;
-    const auto bottom_y = qimen::utf8::count(hidden(1)) > 1
-                              ? node.box.y + node.box.height - ring - inner +
-                                    2.0f + hidden_line_height * 0.5f
-                              : node.box.y + node.box.height - old_center;
+    // 暗干统一离外框（盘外带靠外的一侧）8px：单字与双字寄干同侧边缘
+    // 对齐，不再让双字贴宫格、单字留在带中心。
+    constexpr float kHiddenOuterGap = 8.0f;
+    const float top_y =
+        node.box.y + ring + kHiddenOuterGap + hidden_line_height * 0.5f;
+    const float bottom_y = node.box.y + node.box.height - ring -
+                           kHiddenOuterGap - hidden_line_height * 0.5f;
     libliui_result result = draw_hidden(9, column_center(1), top_y);
     if (result != LIBLIUI_RESULT_OK) {
         return result;
@@ -785,16 +781,10 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
     for (int row = 0; row < 3; ++row) {
         const int lp = left_palaces[static_cast<std::size_t>(row)];
         const int rp = right_palaces[static_cast<std::size_t>(row)];
-        // 单字位置沿用暗干带原中心；不能再叠加一份 ring，否则开外圈会
-        // 把左右单字阴干往宫格里推，和 Qt 的带内位置不一致。
-        const float lx = qimen::utf8::count(hidden(lp)) > 1
-                             ? node.box.x + ring + inner - 2.0f -
-                                   hidden_width(lp) * 0.5f
-                             : node.box.x + old_center;
-        const float rx = qimen::utf8::count(hidden(rp)) > 1
-                             ? node.box.x + node.box.width - ring - inner +
-                                   2.0f + hidden_width(rp) * 0.5f
-                             : node.box.x + node.box.width - old_center;
+        const float lx = node.box.x + ring + kHiddenOuterGap +
+                         hidden_width(lp) * 0.5f;
+        const float rx = node.box.x + node.box.width - ring -
+                         kHiddenOuterGap - hidden_width(rp) * 0.5f;
         result = draw_hidden(lp, lx, row_center(row));
         if (result != LIBLIUI_RESULT_OK) {
             return result;
