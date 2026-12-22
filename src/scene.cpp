@@ -713,7 +713,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
     // 三宫通气：选中宫标"本"，同时标出它的先天宫与后天宫。
     std::string relation;
     ui::ThemeColor relation_color = ui::ThemeColor::accent;
-    if (view.selected_palace != 0 &&
+    if (view.show_three_palaces && view.selected_palace != 0 &&
         chart.pan_type != qimen::PanType::ShanXiang) {
         if (number == view.selected_palace) {
             relation = "本";
@@ -2023,7 +2023,7 @@ Node make_pan_card(const ViewState &view, const qimen::ChartData &chart) {
     return make_card(id, std::move(content));
 }
 
-Node make_xinpan_card(const ViewState &view, const qimen::ChartData &chart);
+Node make_xinpan_popup(const ViewState &view, const qimen::ChartData &chart);
 Node make_jinkou_card(const ViewState &view, const qimen::ChartData &chart);
 Node make_subchart_card(const ViewState &view, const qimen::ChartData &chart);
 Node make_rotation_card(const ViewState &view);
@@ -2142,9 +2142,6 @@ Node make_side(const ViewState &view, const qimen::ChartData &chart) {
     scroller.layout.scroll_y_channel = "side.scroll";
     gap_px(scroller, 12.0f);
     if (active == "detail") {
-        if (view.xinpan) {
-            push_side_card(scroller, view, make_xinpan_card(view, chart));
-        }
         if (chart.pan_type != qimen::PanType::MingLi) {
             push_side_card(scroller, view, make_pan_card(view, chart));
         }
@@ -2523,14 +2520,46 @@ Node make_subchart_card(const ViewState &view,
     return make_card(id, std::move(content));
 }
 
-// 心盘布盘编辑器：五个字段各带 ‹ ›，底部三个动作。全部只发意图。
-Node make_xinpan_card(const ViewState &view, const qimen::ChartData &chart) {
+// 心盘单宫编辑器弹层：字段各带 ‹ ›，底部三个动作。全部只发意图。
+Node make_xinpan_popup(const ViewState &view,
+                       const qimen::ChartData &chart) {
     const XinPanDraft &draft = *view.xinpan;
-    const std::string id = "side.xinpan";
-    std::vector<Node> content;
-    content.push_back(
-        make_text(id + ".title", "布盘 · " + chart[draft.palace].display_name(),
-                  "ypq.section"));
+    const std::string id = "xinpan";
+    Node popup = make_node(id + ".popup", Kind::overlay);
+    fill_size(popup);
+
+    Node scrim = make_leaf("ctl.xinpan.scrim", "ypq.scrim");
+    fill_size(scrim);
+    push(popup, std::move(scrim));
+
+    Node center = make_node("ctl.xinpan.center", Kind::column);
+    fill_size(center);
+    center.layout.align_x = Align::center;
+    center.layout.align_y = Align::center;
+
+    Node card = make_node(id + ".card", Kind::column);
+    card.layout.width = SizeSpec::fixed(Length::px(480.0f));
+    card.layout.height = SizeSpec::hug();
+    pad(card, 20.0f, 18.0f, 20.0f, 18.0f);
+    gap_px(card, 10.0f);
+    card.style.fill = ui::ThemeColor::elevated;
+    card.style.border = ui::ThemeColor::border;
+    card.style.border_width = 1.0f;
+    card.style.radius = 12.0f;
+
+    Node head = make_node(id + ".head", Kind::row);
+    fill_width(head);
+    head.layout.height = SizeSpec::hug();
+    head.layout.align_y = Align::center;
+    gap_px(head, 10.0f);
+    Node title = make_text(id + ".title",
+                           chart[draft.palace].display_name() + "宫 编辑",
+                           "ypq.pillar.char");
+    fill_width(title);
+    single_line(title);
+    push(head, std::move(title));
+    push(head, make_chip(view, "ctl.xinpan.close", "关闭"));
+    push(card, std::move(head));
 
     struct Field {
         const char *key;
@@ -2556,7 +2585,7 @@ Node make_xinpan_card(const ViewState &view, const qimen::ChartData &chart) {
         gap_px(row, 6.0f);
         Node label = make_text(std::string("xinpan.") + field.key + ".label",
                                field.label, "ypq.label");
-        label.layout.width = SizeSpec::fixed(Length::px(58.0f));
+        label.layout.width = SizeSpec::fixed(Length::px(64.0f));
         push(row, std::move(label));
         push(row, make_chip(view, row_id + ".prev", "‹", 7.0f));
         Node value = make_text(std::string("xinpan.") + field.key + ".value",
@@ -2566,7 +2595,7 @@ Node make_xinpan_card(const ViewState &view, const qimen::ChartData &chart) {
         single_line(value);
         push(row, std::move(value));
         push(row, make_chip(view, row_id + ".next", "›", 7.0f));
-        content.push_back(std::move(row));
+        push(card, std::move(row));
     }
 
     if (draft.palace == 2 && !view.xinpan_kun2_options[0].empty()) {
@@ -2595,7 +2624,7 @@ Node make_xinpan_card(const ViewState &view, const qimen::ChartData &chart) {
                                     view.xinpan_kun2_options[1],
                                 6.0f));
         push(kun2, std::move(buttons));
-        content.push_back(std::move(kun2));
+        push(card, std::move(kun2));
     }
 
     Node actions = make_node("xinpan.actions.row", Kind::row);
@@ -2604,8 +2633,11 @@ Node make_xinpan_card(const ViewState &view, const qimen::ChartData &chart) {
     push(actions, make_chip(view, "ctl.xinpan.apply", "应用"));
     push(actions, make_chip(view, "ctl.xinpan.fill", "推算全盘"));
     push(actions, make_chip(view, "ctl.xinpan.clear", "清除"));
-    content.push_back(std::move(actions));
-    return make_card(id, std::move(content));
+    push(card, std::move(actions));
+
+    push(center, std::move(card));
+    push(popup, std::move(center));
+    return popup;
 }
 
 // 术语释义弹层：遮罩 + 居中卡片（标题 / 关闭 / 可滚动正文）。
@@ -3774,6 +3806,10 @@ xun::Scene build_scene(const ViewState &view, const qimen::ChartData &chart) {
     }
     if (view.detail) {
         push(scene.root, make_detail_popup(view));
+        scene.root.children.back().layout_exempt = true;
+    }
+    if (view.xinpan) {
+        push(scene.root, make_xinpan_popup(view, chart));
         scene.root.children.back().layout_exempt = true;
     }
     if (view.history) {

@@ -586,6 +586,7 @@ struct SelfTest {
     int scroll_intents = 0;
     std::vector<std::string> failures;
     std::string last_activate;
+    std::string xinpan_expected_star;
 
     void expect(bool ok, const std::string &what) {
         std::fprintf(stderr, "  %s: %s\n", ok ? "ok" : "FAIL", what.c_str());
@@ -2440,6 +2441,7 @@ int main(int argc, char **argv) {
         case Intent::Kind::switch_pan:
             view.request.pan_type = qimen::pan_type_from_value(intent.value);
             view.selected_palace = 0;
+            view.show_three_palaces = true;
             view.side_scroll = 0.0f;
             view.side_scroll_target = 0.0f;
             view.side_tab.clear();
@@ -2454,8 +2456,13 @@ int main(int argc, char **argv) {
             if (intent.value == 5) {
                 break;
             }
-            view.selected_palace =
-                view.selected_palace == intent.value ? 0 : intent.value;
+            if (view.request.pan_type == qimen::PanType::Xin) {
+                // 心盘左键始终是“选中并打开单宫编辑器”，同一宫再点也不取消。
+                view.selected_palace = intent.value;
+            } else {
+                view.selected_palace =
+                    view.selected_palace == intent.value ? 0 : intent.value;
+            }
             view.xinpan.reset();
             if (view.request.pan_type == qimen::PanType::Xin &&
                 view.selected_palace != 0 && view.selected_palace != 5 &&
@@ -3370,6 +3377,7 @@ int main(int argc, char **argv) {
                     operation.palace = palace;
                     operation.cell = view.xinpan->cell;
                     xinpan_overlay->operations.push_back(std::move(operation));
+                    view.xinpan.reset();
                 }
             } else if (intent.target.ends_with("fill")) {
                 qimen::XinPanFillInput input;
@@ -3392,6 +3400,7 @@ int main(int argc, char **argv) {
                     operation.palace = palace;
                     operation.fill_result = fill;
                     xinpan_overlay->operations.push_back(std::move(operation));
+                    view.xinpan.reset();
                 } else {
                     std::fprintf(stderr, "心盘推算失败: %s\n",
                                  fill.error.c_str());
@@ -3731,6 +3740,11 @@ int main(int argc, char **argv) {
             sink(Intent{.kind = Intent::Kind::step_field,
                         .target = target,
                         .value = target.ends_with(".prev") ? -1 : 1});
+        } else if (target == "ctl.xinpan.close" ||
+                   target == "ctl.xinpan.scrim" ||
+                   target == "ctl.xinpan.center") {
+            view.xinpan.reset();
+            rebuild();
         } else if (target.starts_with("ctl.xinpan.")) {
             if (target.ends_with(".prev") || target.ends_with(".next")) {
                 sink(Intent{.kind = Intent::Kind::edit_xinpan,
@@ -4486,13 +4500,17 @@ int main(int argc, char **argv) {
                     view.xinpan.has_value() &&
                         !view.xinpan->cell.heaven_stem2.empty(),
                     "点天盘次干 › → 寄宫第二字改变");
+                if (view.xinpan) {
+                    selftest.xinpan_expected_star = view.xinpan->cell.star;
+                }
                 click("ctl.xinpan.apply");
                 break;
             case 43:
                 selftest.expect(
-                    chart && (*chart)[4].star ==
-                                 view.xinpan->cell.star,
-                    "点「应用」→ apply_xinpan 意图 → 宫内九星落到盘面");
+                    chart &&
+                        (*chart)[4].star == selftest.xinpan_expected_star &&
+                        !view.xinpan.has_value(),
+                    "点「应用」→ apply_xinpan 意图 → 宫内九星落到盘面并关闭弹层");
                 break;
             case 46:
                 click(nav_id(qimen::PanType::MingLi));
@@ -5005,12 +5023,25 @@ int main(int argc, char **argv) {
                 rebuild();
             }
             if (event.button == PointerButton::right) {
-                // 玄女十六诀：右键看说明；宫位上右键打开完整详解。
+                // 玄女十六诀：右键看说明；一般盘型右键看宫位详解。
+                // 心盘例外：右键是先后天三宫标记（本/先/后），不是解释。
                 if (target == "ctl.tool.xuannv") {
                     sink(Intent{.kind = Intent::Kind::show_term,
                                 .target = "help:xuannv"});
                 } else if (const int palace = palace_of(target); palace != 0) {
-                    open_detail(palace, false);
+                    if (view.request.pan_type == qimen::PanType::Xin) {
+                        if (view.selected_palace == palace &&
+                            view.show_three_palaces) {
+                            view.show_three_palaces = false;
+                        } else {
+                            view.selected_palace = palace;
+                            view.show_three_palaces = true;
+                        }
+                        view.xinpan.reset();
+                        rebuild();
+                    } else {
+                        open_detail(palace, false);
+                    }
                 }
                 break;
             }
@@ -5183,6 +5214,9 @@ int main(int argc, char **argv) {
             } else if (view.about) {
                 sink(Intent{.kind = Intent::Kind::activate,
                             .target = "ctl.about.close"});
+            } else if (view.xinpan) {
+                view.xinpan.reset();
+                rebuild();
             } else if (view.detail) {
                 sink(Intent{.kind = Intent::Kind::activate,
                             .target = "ctl.detail.close"});

@@ -245,8 +245,14 @@ inline std::string interactive_id(std::string_view id) {
         }
         // 字段步进器与心盘字段的容器行本身不可点，只有 .prev / .next 与动作按钮可点。
         if (base.starts_with("ctl.field.") || base.starts_with("ctl.xinpan.")) {
+            if (base == "ctl.xinpan.close" ||
+                base == "ctl.xinpan.scrim" ||
+                base == "ctl.xinpan.center") {
+                return std::string(base);
+            }
             for (const std::string_view action :
-                 {".prev", ".next", ".pick", ".apply", ".fill", ".clear"}) {
+                 {".prev", ".next", ".pick", ".apply", ".fill", ".clear",
+                  ".close"}) {
                 if (base.ends_with(action)) {
                     return std::string(base);
                 }

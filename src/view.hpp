@@ -138,6 +138,8 @@ struct ViewState {
     // 选中 / 悬停的宫号（1–9）；0 表示没有。
     int selected_palace = 0;
     int hovered_palace = 0;
+    // 三宫通气标记（本/先/后）。心盘右键可切换；其他盘型默认显示。
+    bool show_three_palaces = true;
 
     // 当前悬停 / 按下的节点 id（空 = 无）。命中由巽为风的 hit_test 给出。
     std::string hovered_id;
@@ -200,7 +202,7 @@ struct ViewState {
     FontSelection fonts;
     std::string theme_name = "light";
 
-    // 心盘布盘草稿（非空时右栏显示编辑器）。
+    // 心盘布盘草稿（非空时显示居中的单宫编辑器弹层）。
     std::optional<XinPanDraft> xinpan;
 
     // 命理下钻：选择值与 MingLiSource 算好的视图 / 列式表格（scene 只读）。
