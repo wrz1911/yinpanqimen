@@ -584,8 +584,9 @@ libliui_result draw_board_frame(libliui_core_canvas *canvas,
     const float band =
         view.mini ? inner_band
         : view.compact() ? 0.0f
-                         : inner_band +
-                               (has_ring ? palette::kBoardRing : 0.0f);
+                         : (has_ring
+                                ? std::max(inner_band, palette::kBoardRingBand)
+                                : inner_band);
     const float width = node.box.width - band * 2.0f;
     const float height = node.box.height - band * 2.0f;
     if (width <= 0.0f || height <= 0.0f) {
@@ -609,12 +610,16 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
     const bool has_ring =
         !view.mini &&
         (chart.chuan_ren.has_value() || view.ring_mode != RingMode::none);
-    const float ring = has_ring ? palette::kBoardRing : 0.0f;
     const float inner = palette::board_has_wide_hidden(chart)
                             ? (view.mini ? palette::kBoardBandMiniWide
                                          : palette::kBoardBandWide)
                             : palette::kBoardBand;
-    const float band = ring + inner;
+    const float band =
+        view.mini ? inner
+        : view.compact() ? 0.0f
+                         : (has_ring
+                                ? std::max(inner, palette::kBoardRingBand)
+                                : inner);
     const float gap = palette::kBoardGap;
     const float grid_w = node.box.width - band * 2.0f;
     const float grid_h = node.box.height - band * 2.0f;
@@ -691,8 +696,12 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
         return node.box.y + band + (static_cast<float>(row) + 0.5f) * cell_h +
                static_cast<float>(row) * gap;
     };
-    // 暗干带与驿马角标在内层（紧贴宫格），外圈在更外一层。
-    const float inner_center = ring + inner * 0.5f;
+    // 暗干紧贴宫格外框，外圈文字再叠在阴干外侧；两者共用一条盘外带。
+    const float grid_left = node.box.x + band;
+    const float grid_top = node.box.y + band;
+    const float grid_right = node.box.x + node.box.width - band;
+    const float grid_bottom = node.box.y + node.box.height - band;
+    const float inner_center = band - inner * 0.5f;
     const float left = node.box.x + inner_center;
     const float right = node.box.x + node.box.width - inner_center;
     const float top = node.box.y + inner_center;
@@ -771,14 +780,12 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
         }
         return LIBLIUI_RESULT_OK;
     };
-    // 暗干统一离外框（盘外带靠外的一侧）5px：单字与双字寄干同侧边缘
-    // 对齐，不再让双字贴宫格、单字留在带中心。
+    // 暗干统一离九宫格外框 5px：单字与双字寄干同侧边缘对齐。
     constexpr float kHiddenOuterGap = 5.0f;
     constexpr float kRingHiddenGap = 3.0f;
-    const float top_y =
-        node.box.y + ring + kHiddenOuterGap + hidden_line_height * 0.5f;
-    const float bottom_y = node.box.y + node.box.height - ring -
-                           kHiddenOuterGap - hidden_line_height * 0.5f;
+    const float top_y = grid_top - kHiddenOuterGap - hidden_line_height * 0.5f;
+    const float bottom_y =
+        grid_bottom + kHiddenOuterGap + hidden_line_height * 0.5f;
     libliui_result result = draw_hidden(9, column_center(1), top_y);
     if (result != LIBLIUI_RESULT_OK) {
         return result;
@@ -792,10 +799,10 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
     for (int row = 0; row < 3; ++row) {
         const int lp = left_palaces[static_cast<std::size_t>(row)];
         const int rp = right_palaces[static_cast<std::size_t>(row)];
-        const float lx = node.box.x + ring + kHiddenOuterGap +
+        const float lx = grid_left - kHiddenOuterGap -
                          hidden_width(lp) * 0.5f;
-        const float rx = node.box.x + node.box.width - ring -
-                         kHiddenOuterGap - hidden_width(rp) * 0.5f;
+        const float rx = grid_right + kHiddenOuterGap +
+                         hidden_width(rp) * 0.5f;
         result = draw_hidden(lp, lx, row_center(row));
         if (result != LIBLIUI_RESULT_OK) {
             return result;
@@ -857,21 +864,27 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
         }
         return std::string();
     };
-    const float third_w = node.box.width / 3.0f;
-    const float third_h = node.box.height / 3.0f;
-    // 外圈文字贴阴干一侧：文字近边离阴干 3px，外圈带只保留文字本身宽度。
-    const float ring_inner_near =
-        ring + kHiddenOuterGap - kRingHiddenGap;
+    // 外圈文字在阴干外侧再留 3px，和阴干共用盘外带，不单独占环带。
     const float ring_glyph_half = ring_style->size * 0.5f;
-    const float ring_top =
-        node.box.y + ring_inner_near - ring_line_height * 0.5f;
-    const float ring_bottom =
-        node.box.y + node.box.height - ring_inner_near +
-        ring_line_height * 0.5f;
-    const float ring_left =
-        node.box.x + ring_inner_near - ring_glyph_half;
-    const float ring_right =
-        node.box.x + node.box.width - ring_inner_near + ring_glyph_half;
+    float max_left_hidden = 0.0f;
+    float max_right_hidden = 0.0f;
+    for (int palace : {4, 3, 8}) {
+        max_left_hidden =
+            std::max(max_left_hidden, hidden_width(palace));
+    }
+    for (int palace : {2, 7, 6}) {
+        max_right_hidden =
+            std::max(max_right_hidden, hidden_width(palace));
+    }
+    const float ring_top = grid_top - kHiddenOuterGap - hidden_line_height -
+                           kRingHiddenGap - ring_line_height * 0.5f;
+    const float ring_bottom = grid_bottom + kHiddenOuterGap +
+                              hidden_line_height + kRingHiddenGap +
+                              ring_line_height * 0.5f;
+    const float ring_left = grid_left - kHiddenOuterGap - max_left_hidden -
+                            kRingHiddenGap - ring_glyph_half;
+    const float ring_right = grid_right + kHiddenOuterGap + max_right_hidden +
+                             kRingHiddenGap + ring_glyph_half;
     struct Slot {
         int position;
         float x;
@@ -879,18 +892,18 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
         bool vertical;
     };
     const std::array<Slot, 12> slots{{
-        {2, node.box.x + third_w * 0.5f, ring_bottom, false},
-        {1, node.box.x + third_w * 1.5f, ring_bottom, false},
-        {12, node.box.x + third_w * 2.5f, ring_bottom, false},
-        {3, ring_left, node.box.y + third_h * 2.5f, true},
-        {4, ring_left, node.box.y + third_h * 1.5f, true},
-        {5, ring_left, node.box.y + third_h * 0.5f, true},
-        {6, node.box.x + third_w * 0.5f, ring_top, false},
-        {7, node.box.x + third_w * 1.5f, ring_top, false},
-        {8, node.box.x + third_w * 2.5f, ring_top, false},
-        {9, ring_right, node.box.y + third_h * 0.5f, true},
-        {10, ring_right, node.box.y + third_h * 1.5f, true},
-        {11, ring_right, node.box.y + third_h * 2.5f, true},
+        {2, column_center(0), ring_bottom, false},
+        {1, column_center(1), ring_bottom, false},
+        {12, column_center(2), ring_bottom, false},
+        {3, ring_left, row_center(2), true},
+        {4, ring_left, row_center(1), true},
+        {5, ring_left, row_center(0), true},
+        {6, column_center(0), ring_top, false},
+        {7, column_center(1), ring_top, false},
+        {8, column_center(2), ring_top, false},
+        {9, ring_right, row_center(0), true},
+        {10, ring_right, row_center(1), true},
+        {11, ring_right, row_center(2), true},
     }};
     const auto draw_piece = [&](const CenteredText &text,
                                 const std::string &piece, float left,

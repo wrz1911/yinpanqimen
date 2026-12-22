@@ -1279,8 +1279,9 @@ Node make_board_grid(const ViewState &view, const qimen::ChartData &chart) {
     const float band =
         view.mini ? inner_band
         : view.compact() ? 0.0f
-                         : inner_band +
-                               (has_ring ? palette::kBoardRing : 0.0f);
+                         : (has_ring
+                                ? std::max(inner_band, palette::kBoardRingBand)
+                                : inner_band);
     pad(grid, band, band, band, band);
     // 九宫框线统一黑色；宫格底色统一用 elevated（浅色主题纯白）。
     grid.style.fill = ui::ThemeColor::text;

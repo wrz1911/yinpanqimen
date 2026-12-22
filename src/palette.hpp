@@ -98,9 +98,9 @@ inline constexpr float kBoardBand = 34.0f;
 // 离外框 5px 的距离；Qt 用 58px，Mini 取 38px 以放下两字和 5px 边距。
 inline constexpr float kBoardBandWide = 58.0f;
 inline constexpr float kBoardBandMiniWide = 38.0f;
-// 外圈与暗干同用 heading（16px）；外圈文字靠阴干一侧留 3px，
-// 外圈带只保留容纳文字本身的宽度，避免不常用的外圈抢占盘面。
-inline constexpr float kBoardRing = 26.0f;
+// 外圈与暗干同用 heading（16px）；外圈文字在阴干外侧留 3px，
+// 与暗干共用同一条盘外带，不单独再占一圈环带。
+inline constexpr float kBoardRingBand = 58.0f;
 
 inline bool board_has_wide_hidden(const qimen::ChartData &chart) {
     for (const std::string &stem : chart.hidden_stems) {
