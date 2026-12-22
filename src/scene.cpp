@@ -1328,10 +1328,18 @@ Node make_center(const ViewState &view, const qimen::ChartData &chart) {
     // 标记由 custom leaf 画在 grid 之上。
     Node board = make_node("board", Kind::overlay);
     fill_size(board);
-    // overlay 的 align_x 对所有子层生效：Mini 的正方形 grid 靠它水平居中；
-    // 完整模式下 grid 铺满，不受影响。
+    // overlay 的 align_x 对所有子层生效；Mini 保持既有正方形 grid，
+    // 完整模式额外套一层正方形面：高度吃满，宽度由 aspect 锁成同高。
     board.layout.align_x = Align::center;
-    push(board, make_board_grid(view, chart));
+    Node square = make_node("board.square", Kind::overlay);
+    Node *board_surface = &board;
+    if (!view.mini) {
+        square.layout.width = SizeSpec::hug();
+        square.layout.height = SizeSpec::fill();
+        square.layout.aspect = 1.0f;
+        board_surface = &square;
+    }
+    push(*board_surface, make_board_grid(view, chart));
 
     if (!view.compact() || view.mini) {
         Node marks = make_leaf("board.marks", "ypq.board.marks");
@@ -1345,7 +1353,7 @@ Node make_center(const ViewState &view, const qimen::ChartData &chart) {
         }
         // 盘外暗干 / 驿马是绘制层，不参与命中；点击应落到宫内符号或宫位。
         marks.hit_transparent = true;
-        push(board, std::move(marks));
+        push(*board_surface, std::move(marks));
     }
     {
         Node frame = make_leaf("board.grid.frame", "ypq.board.frame");
@@ -1357,7 +1365,7 @@ Node make_center(const ViewState &view, const qimen::ChartData &chart) {
             fill_size(frame);
         }
         frame.hit_transparent = true;
-        push(board, std::move(frame));
+        push(*board_surface, std::move(frame));
     }
 
     // 盘面淡入遮罩：盘型 / 时间 / 局数变化后从 1 淡到 0。
@@ -1366,7 +1374,7 @@ Node make_center(const ViewState &view, const qimen::ChartData &chart) {
     fade.style.opacity = 1.0f - std::clamp(view.board_fade, 0.0f, 1.0f);
     fade.style.opacity_channel = "board.fade";
     fade.hit_transparent = true;
-    push(board, std::move(fade));
+    push(*board_surface, std::move(fade));
 
     // 盘型切换交叉淡化：旧盘画在最上层，透明度从 1 降到 0（通道 board.crossfade）。
     if (view.previous_display.has_value() && view.crossfade > 0.0f) {
@@ -1379,7 +1387,10 @@ Node make_center(const ViewState &view, const qimen::ChartData &chart) {
         wrap.style.opacity_channel = "board.crossfade";
         wrap.hit_transparent = true;
         push(wrap, std::move(old_grid));
-        push(board, std::move(wrap));
+        push(*board_surface, std::move(wrap));
+    }
+    if (!view.mini) {
+        push(board, std::move(square));
     }
 
     Node body = make_node("center.body", Kind::row);
