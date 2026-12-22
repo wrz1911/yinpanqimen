@@ -103,6 +103,8 @@ struct Options {
     bool explicit_history_url = false;
     std::string history_token;
     bool selftest = false;
+    // 显式 --time：普通启动也以它为准，不回到当下。
+    bool explicit_time = false;
     // 任一显式状态参数（时间/盘型/选中/主题/字体/外圈）出现时跳过自动恢复。
     bool explicit_state = false;
     float width = 1440.0f;
@@ -249,6 +251,7 @@ bool parse_options(int argc, char **argv, Options &options) {
                 std::fprintf(stderr, "--time expects \"YYYY-MM-DD HH:MM\"\n");
                 return false;
             }
+            options.explicit_time = true;
             options.explicit_state = true;
         } else if (argument == "--select") {
             const char *value = next();
@@ -658,10 +661,27 @@ bool valid_history_date(std::string_view text) {
     return month >= 1 && month <= 12 && day >= 1 && day <= 31;
 }
 
+qimen::CivilTime local_civil_now() {
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+    localtime_r(&now, &local);
+    return qimen::CivilTime{local.tm_year + 1900, local.tm_mon + 1,
+                            local.tm_mday, local.tm_hour, local.tm_min, 0};
+}
+
 int main(int argc, char **argv) {
     Options options;
     if (!parse_options(argc, argv, options)) {
         return 2;
+    }
+    // 普通交互启动默认落在“当下”：时盘取当前时辰，刻盘取当前刻。
+    // 显式 --time 不被覆盖；截图 / 自测 / 自动化（--agency）仍用固定基准，
+    // 保持黄金图与脚本可重复。
+    const bool live_start_time = options.screenshot.empty() &&
+                                 !options.selftest &&
+                                 options.agency.empty();
+    if (live_start_time && !options.explicit_time) {
+        options.time = local_civil_now();
     }
 
     const std::filesystem::path state_dir =
@@ -900,6 +920,12 @@ int main(int argc, char **argv) {
     view.cjk_font_families = system_font_families(true);
     if (startup_snapshot) {
         view.request = startup_snapshot->request;
+        if (live_start_time && !options.explicit_time) {
+            // 盘型、主题、选中宫照旧恢复；时间回到当下，避免昨天/上次的
+            // 时辰被当成今天的默认。
+            view.request.time = options.time;
+            view.request.now_year = options.time.year;
+        }
         view.jinkou_difen = startup_snapshot->jinkou_difen;
         view.rotation = startup_snapshot->rotation;
         view.ring_mode = static_cast<RingMode>(startup_snapshot->ring_mode);
