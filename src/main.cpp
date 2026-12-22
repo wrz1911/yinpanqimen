@@ -1099,20 +1099,17 @@ int main(int argc, char **argv) {
             resources = xun::DrawResources{};
             register_leaves(resources, *theme, *chart, view);
             if (view.request.pan_type == qimen::PanType::ShanXiang) {
-                // 副盘是独立展示：首次进入山向时取主盘当前向度，年份偏移默认 0；
-                // 之后主盘变化不重算；只有副盘自己的控件改变才重算。
-                if (view.subchart_degree < 0) {
-                    view.subchart_degree =
-                        chart->shan_xiang
-                            ? chart->shan_xiang->degree
-                            : view.request.degree;
-                    view.subchart_year_offset = 0;
-                    const int sub_year =
-                        local_civil_year() +
-                        std::clamp(view.subchart_year_offset, 0, 2);
-                    view.subcharts =
-                        qimen::compute_shanxiang(view.subchart_degree, sub_year);
-                }
+                // 主盘时间选择器 / 山向向度变化后，副盘重新以主盘向度为中心，
+                // 年份偏移回到 0（今年），一次性重算 13 张；副盘自己的控件
+                // 改变时不会走这里，也不会改动主盘。
+                view.subchart_degree =
+                    chart->shan_xiang
+                        ? chart->shan_xiang->degree
+                        : view.request.degree;
+                view.subchart_year_offset = 0;
+                const int sub_year = local_civil_year();
+                view.subcharts =
+                    qimen::compute_shanxiang(view.subchart_degree, sub_year);
             } else {
                 view.subchart_degree = -1;
                 view.subchart_year_offset = 0;
