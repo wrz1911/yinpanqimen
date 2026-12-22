@@ -303,13 +303,21 @@ def main() -> int:
             check("关闭历史弹层（日期）", ok)
 
             # Mini：左右栏从 World 消失 / 回来（窗口尺寸由应用自己改）。
+            def center(nodes: dict, node: str):
+                x, y, w, h = nodes[node]["bounds"]
+                return float(x) + float(w) * 0.5, float(y) + float(h) * 0.5
+
             full_bounds = n.get("board.palace.5", {}).get("bounds")
             check("act ctl.mini", lap.act("ctl.mini"))
             ok, n = lap.wait(
                 lambda n: not any(i.startswith("nav.") or i.startswith("side.")
                                   for i in n))
             check("Mini 隐藏左栏与右栏", ok)
-            check("act ctl.mini（还原）", lap.act("ctl.mini"))
+            # Mini 680 顶栏只保留存盘/历史与窗口按钮，退出靠双击中宫。
+            cx, cy = center(n, "board.palace.5")
+            check("注入双击中宫（还原）", lap.inject({
+                "type": "pointer", "phase": "press", "button": "left",
+                "x": cx, "y": cy, "double_click": True}))
             ok, n = lap.wait(
                 lambda n: any(i.startswith("nav.pan.") for i in n) and
                 full_bounds is not None and
@@ -319,10 +327,6 @@ def main() -> int:
             check("Mini 还原左右栏", ok)
 
             # 双击中宫切换 Mini（注入真实路径的 double_click）。
-            def center(nodes: dict, node: str):
-                x, y, w, h = nodes[node]["bounds"]
-                return float(x) + float(w) * 0.5, float(y) + float(h) * 0.5
-
             cx, cy = center(n, "board.palace.5")
             check("注入双击中宫", lap.inject({
                 "type": "pointer", "phase": "press", "button": "left",

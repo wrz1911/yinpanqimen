@@ -710,7 +710,11 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
         push(cell, std::move(selected));
     }
 
-    Node inner = make_node(id + ".inner", Kind::overlay);
+    // 三行直接做 1 列 grid：row2 垂直 fill，row1/row3 按内容高度，
+    // 避免 full-size overlay 行层盖住其它行的点击目标。
+    Node inner = make_node(id + ".inner", Kind::grid);
+    inner.layout.columns = 1;
+    gap_px(inner, 0.0f);
     fill_size(inner);
     // 衬页模式内容区更矮：宫内上下 padding 再收 2px。
     const float pad_y =
@@ -761,17 +765,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
     // Mini 左右槽加宽后，天/地盘干与神/星/门同字号；普通紧凑仍用 0.9。
     const float stem_scale = view.compact() && !view.mini ? 0.9f : 1.0f;
 
-    // inner 是 overlay：父 overlay 的 align_y 对所有子节点生效，不能给三个
-    // 行分别指定 top/center/bottom。每行先包一层 fill 的 overlay，把行放在
-    // 各自的层里，再由层的 align_y 决定它在宫内的垂直位置。
-    const auto place_row = [&inner](Node line, Align vertical, const char *key) {
-        Node layer = make_node(line.id + "." + key, Kind::overlay);
-        fill_size(layer);
-        layer.layout.align_y = vertical;
-        push(layer, std::move(line));
-        push(inner, std::move(layer));
-    };
-    place_row(palace_line(id + ".row1",
+    Node row1 = palace_line(id + ".row1",
                      symbol(id + ".deity", palace.deity.value_or(""),
                             symbol_role),
                      symbol(id + ".corner",
@@ -779,9 +773,9 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                                 ? chart.xuan_nv_corners[index]
                                 : std::string(),
                             "ypq.palace.corner"),
-                     std::move(kong), Align::center, true), Align::start,
-               "layer");
-    place_row(palace_line(id + ".row2",
+                     std::move(kong), Align::center, true);
+    push(inner, std::move(row1));
+    Node row2 = palace_line(id + ".row2",
                      stem_symbols(id + ".heaven",
                                   number, palace.heaven_stem.value_or(""),
                                   symbol_role, palace.heaven_state,
@@ -798,9 +792,10 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                                   : std::optional<ui::ThemeColor>(
                                         ui::ThemeColor::water)),
                      symbol(id + ".star", palace.star.value_or(""),
-                            symbol_role), Align::center, true),
-               Align::center, "layer");
-    place_row(palace_line(id + ".row3",
+                            symbol_role), Align::center, true);
+    row2.layout.height = SizeSpec::fill();
+    push(inner, std::move(row2));
+    Node row3 = palace_line(id + ".row3",
                      stem_symbols(id + ".earth",
                                   number, palace.earth_stem.value_or(""),
                                   symbol_role, palace.earth_state,
@@ -824,8 +819,8 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                              gate.style.custom_text_color = "sihai.po";
                          }
                          return gate;
-                     }(), Align::end, true),
-               Align::end, "layer");
+                     }(), Align::end, true);
+    push(inner, std::move(row3));
     push(cell, std::move(inner));
     return cell;
 }

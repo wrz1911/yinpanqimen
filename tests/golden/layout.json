@@ -4,39 +4,39 @@
       "1024x680": {
         "diagnostics": [],
         "node_count": 444,
-        "nodes_fingerprint": "14903011582211606518",
+        "nodes_fingerprint": "10189188070252779466",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
         "node_count": 444,
-        "nodes_fingerprint": "14903011582211606518",
+        "nodes_fingerprint": "10189188070252779466",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
         "node_count": 509,
-        "nodes_fingerprint": "13573934766211855398",
+        "nodes_fingerprint": "9434014852310354654",
         "solve": true
       }
     },
     "ke": {
       "1024x680": {
         "diagnostics": [],
-        "node_count": 411,
-        "nodes_fingerprint": "8452067202525040546",
+        "node_count": 413,
+        "nodes_fingerprint": "12156587998191557501",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
-        "node_count": 411,
-        "nodes_fingerprint": "8452067202525040546",
+        "node_count": 413,
+        "nodes_fingerprint": "12156587998191557501",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
-        "node_count": 491,
-        "nodes_fingerprint": "14271184423127977745",
+        "node_count": 493,
+        "nodes_fingerprint": "1484668826158787266",
         "solve": true
       }
     },
@@ -44,39 +44,39 @@
       "1024x680": {
         "diagnostics": [],
         "node_count": 923,
-        "nodes_fingerprint": "8330622816297986671",
+        "nodes_fingerprint": "384273841551680883",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
         "node_count": 923,
-        "nodes_fingerprint": "8330622816297986671",
+        "nodes_fingerprint": "384273841551680883",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
         "node_count": 1002,
-        "nodes_fingerprint": "14156832300169648533",
+        "nodes_fingerprint": "16769859714589126417",
         "solve": true
       }
     },
     "shanxiang": {
       "1024x680": {
         "diagnostics": [],
-        "node_count": 360,
-        "nodes_fingerprint": "15550327258180665206",
+        "node_count": 356,
+        "nodes_fingerprint": "7528341910879854962",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
-        "node_count": 360,
-        "nodes_fingerprint": "15550327258180665206",
+        "node_count": 356,
+        "nodes_fingerprint": "7528341910879854962",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
-        "node_count": 430,
-        "nodes_fingerprint": "11435950202324199347",
+        "node_count": 426,
+        "nodes_fingerprint": "6054874792736359783",
         "solve": true
       }
     },
@@ -84,19 +84,19 @@
       "1024x680": {
         "diagnostics": [],
         "node_count": 410,
-        "nodes_fingerprint": "7027960584709555826",
+        "nodes_fingerprint": "12028231033253963622",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
         "node_count": 410,
-        "nodes_fingerprint": "7027960584709555826",
+        "nodes_fingerprint": "12028231033253963622",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
         "node_count": 490,
-        "nodes_fingerprint": "13223822076685222047",
+        "nodes_fingerprint": "3465796520090871655",
         "solve": true
       }
     },
@@ -104,19 +104,19 @@
       "1024x680": {
         "diagnostics": [],
         "node_count": 465,
-        "nodes_fingerprint": "1588096926297888052",
+        "nodes_fingerprint": "250500692791130188",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
         "node_count": 465,
-        "nodes_fingerprint": "1588096926297888052",
+        "nodes_fingerprint": "250500692791130188",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
         "node_count": 545,
-        "nodes_fingerprint": "10406052870892371859",
+        "nodes_fingerprint": "16000539998584272579",
         "solve": true
       }
     },
@@ -124,19 +124,19 @@
       "1024x680": {
         "diagnostics": [],
         "node_count": 464,
-        "nodes_fingerprint": "17766222184472727523",
+        "nodes_fingerprint": "5489901159727162139",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
         "node_count": 464,
-        "nodes_fingerprint": "17766222184472727523",
+        "nodes_fingerprint": "5489901159727162139",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
         "node_count": 544,
-        "nodes_fingerprint": "7758949305056871648",
+        "nodes_fingerprint": "12995550224744257824",
         "solve": true
       }
     },
@@ -144,39 +144,39 @@
       "1024x680": {
         "diagnostics": [],
         "node_count": 506,
-        "nodes_fingerprint": "4385774365043123758",
+        "nodes_fingerprint": "15197983389732289350",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
         "node_count": 506,
-        "nodes_fingerprint": "4385774365043123758",
+        "nodes_fingerprint": "15197983389732289350",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
         "node_count": 586,
-        "nodes_fingerprint": "7645833763920107605",
+        "nodes_fingerprint": "15069992849133060581",
         "solve": true
       }
     },
     "state.mini": {
       "1024x680": {
         "diagnostics": [],
-        "node_count": 336,
-        "nodes_fingerprint": "18225691238285306530",
+        "node_count": 356,
+        "nodes_fingerprint": "8354190436817057871",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
-        "node_count": 336,
-        "nodes_fingerprint": "18225691238285306530",
+        "node_count": 356,
+        "nodes_fingerprint": "8354190436817057871",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
-        "node_count": 409,
-        "nodes_fingerprint": "17322510900904053123",
+        "node_count": 362,
+        "nodes_fingerprint": "6921660952768197195",
         "solve": true
       }
     },
@@ -184,19 +184,19 @@
       "1024x680": {
         "diagnostics": [],
         "node_count": 451,
-        "nodes_fingerprint": "15589570389670165627",
+        "nodes_fingerprint": "16926898113364582403",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
         "node_count": 451,
-        "nodes_fingerprint": "15589570389670165627",
+        "nodes_fingerprint": "16926898113364582403",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
         "node_count": 531,
-        "nodes_fingerprint": "293903458384279544",
+        "nodes_fingerprint": "16208710037668982104",
         "solve": true
       }
     },
@@ -204,19 +204,19 @@
       "1024x680": {
         "diagnostics": [],
         "node_count": 526,
-        "nodes_fingerprint": "11235299228373620438",
+        "nodes_fingerprint": "11021907731338349982",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
         "node_count": 526,
-        "nodes_fingerprint": "11235299228373620438",
+        "nodes_fingerprint": "11021907731338349982",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
         "node_count": 606,
-        "nodes_fingerprint": "17821158566211817089",
+        "nodes_fingerprint": "7471083669981784337",
         "solve": true
       }
     },
@@ -224,19 +224,19 @@
       "1024x680": {
         "diagnostics": [],
         "node_count": 409,
-        "nodes_fingerprint": "3596383110399763227",
+        "nodes_fingerprint": "8693278055191970355",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
         "node_count": 409,
-        "nodes_fingerprint": "3596383110399763227",
+        "nodes_fingerprint": "8693278055191970355",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
         "node_count": 489,
-        "nodes_fingerprint": "9553925298186910930",
+        "nodes_fingerprint": "6043118187071210370",
         "solve": true
       }
     },
@@ -244,19 +244,19 @@
       "1024x680": {
         "diagnostics": [],
         "node_count": 494,
-        "nodes_fingerprint": "13219559813852742011",
+        "nodes_fingerprint": "17212974149646633315",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
         "node_count": 494,
-        "nodes_fingerprint": "13219559813852742011",
+        "nodes_fingerprint": "17212974149646633315",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
         "node_count": 574,
-        "nodes_fingerprint": "1341443320530795450",
+        "nodes_fingerprint": "8888682952698208234",
         "solve": true
       }
     },
@@ -264,19 +264,19 @@
       "1024x680": {
         "diagnostics": [],
         "node_count": 408,
-        "nodes_fingerprint": "10501521293379704449",
+        "nodes_fingerprint": "15446308858882053625",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
         "node_count": 408,
-        "nodes_fingerprint": "10501521293379704449",
+        "nodes_fingerprint": "15446308858882053625",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
         "node_count": 488,
-        "nodes_fingerprint": "4779431908628076122",
+        "nodes_fingerprint": "3061409300680119978",
         "solve": true
       }
     },
@@ -284,19 +284,19 @@
       "1024x680": {
         "diagnostics": [],
         "node_count": 462,
-        "nodes_fingerprint": "16606860363328100311",
+        "nodes_fingerprint": "3862067372268808831",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
         "node_count": 462,
-        "nodes_fingerprint": "16606860363328100311",
+        "nodes_fingerprint": "3862067372268808831",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
         "node_count": 542,
-        "nodes_fingerprint": "9415083415331658332",
+        "nodes_fingerprint": "3869532638108370252",
         "solve": true
       }
     },
@@ -304,19 +304,19 @@
       "1024x680": {
         "diagnostics": [],
         "node_count": 505,
-        "nodes_fingerprint": "3308664861799981464",
+        "nodes_fingerprint": "8338472473395087392",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
         "node_count": 505,
-        "nodes_fingerprint": "3308664861799981464",
+        "nodes_fingerprint": "8338472473395087392",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
         "node_count": 585,
-        "nodes_fingerprint": "6379235550394673775",
+        "nodes_fingerprint": "8558688008675755439",
         "solve": true
       }
     },
@@ -324,19 +324,19 @@
       "1024x680": {
         "diagnostics": [],
         "node_count": 496,
-        "nodes_fingerprint": "12882866831192721993",
+        "nodes_fingerprint": "15329779996812865169",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
         "node_count": 496,
-        "nodes_fingerprint": "12882866831192721993",
+        "nodes_fingerprint": "15329779996812865169",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
         "node_count": 560,
-        "nodes_fingerprint": "3952753407692673218",
+        "nodes_fingerprint": "1555107184535492890",
         "solve": true
       }
     },
@@ -344,19 +344,19 @@
       "1024x680": {
         "diagnostics": [],
         "node_count": 398,
-        "nodes_fingerprint": "4892276725026909328",
+        "nodes_fingerprint": "477035706429195716",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
         "node_count": 398,
-        "nodes_fingerprint": "4892276725026909328",
+        "nodes_fingerprint": "477035706429195716",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
         "node_count": 462,
-        "nodes_fingerprint": "9991727794984915743",
+        "nodes_fingerprint": "4018252466548682755",
         "solve": true
       }
     }
