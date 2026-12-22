@@ -51,7 +51,7 @@ struct ViewSnapshot {
     int jinkou_difen = -1;
     int rotation = 0;
     int ring_mode = 0;
-    bool show_life_stage = true;
+    bool show_life_stage = false;
     bool show_earth_deity = false;
     bool show_human_deity = false;
     // 旧快照（无此字段）按 Qt 默认把人 / 地八神归零；新存盘置 true 后保留用户开关。

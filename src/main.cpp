@@ -80,7 +80,7 @@ struct Options {
     bool sheet = false;
     bool csd = true;
     bool stats = false;
-    RingMode ring_mode = RingMode::tianmen;
+    RingMode ring_mode = RingMode::none;
     unsigned quit_after_ms = 0;
     qimen::PanType pan = qimen::PanType::Shi;
     qimen::CivilTime time{2026, 9, 23, 14, 0, 0};

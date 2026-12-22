@@ -227,9 +227,9 @@ struct ViewState {
     std::string config_path_label;
     std::string history_dir_label;
 
-    // 外圈模式与三个显示开关（工具列）。
-    RingMode ring_mode = RingMode::tianmen;
-    bool show_life_stage = true;
+    // 外圈模式与三个显示开关（工具列）。这些都是额外信息层，默认关闭。
+    RingMode ring_mode = RingMode::none;
+    bool show_life_stage = false;
     bool show_earth_deity = false;
     bool show_human_deity = false;
 
