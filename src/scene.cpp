@@ -333,7 +333,25 @@ Node pillar(const std::string &id, const std::string &label,
     return column;
 }
 
-// 顶部信息区：左 5 行 / 居中四柱 / 右 5 行。三块等宽，四柱永远落在正中。
+// 盘面中心相对窗口中心的横向偏移：左右栏不等宽、完整模式还有盘面工具列，
+// 所以顶部四柱需要向左移，才能落在离九宫（也就是方盘中心）的正上方。
+float pillars_board_offset(const ViewState &view) {
+    if (view.mini) {
+        // Mini 隐藏左右栏，只留右侧 134px 工具列和 8px 间距。
+        return (134.0f + 8.0f) / 2.0f;
+    }
+    const float nav = view.compact() ? kCompactNavWidth : kNavWidth;
+    const float side = view.compact() ? kCompactSideWidth : kSideWidth;
+    float offset = (side - nav) / 2.0f;
+    if (!view.compact()) {
+        // 完整模式右侧有 100px 工具列和 8px 间距。
+        offset += (100.0f + 8.0f) / 2.0f;
+    }
+    return offset;
+}
+
+// 顶部信息区：左 5 行 / 居中四柱 / 右 5 行。三块等宽；空间允许时，
+// 中间的四柱（刻盘五柱）向左移到主盘离宫的正上方。
 Node make_top(const ViewState &view, const qimen::ChartData &chart) {
     Node top = make_node("top", Kind::row);
     fill_width(top);
@@ -381,7 +399,28 @@ Node make_top(const ViewState &view, const qimen::ChartData &chart) {
         return info_row(id, label, value, value_role, info_scale, true, wrap);
     };
 
+    const float top_width =
+        view.viewport_width - 2.0f * view.sheet_inset;
+    const float middle_width =
+        (top_width - 2.0f * kTopPadX) / 3.0f;
+    const float pillar_row_width =
+        static_cast<float>(pillar_count) * 28.0f * pillar_scale +
+        static_cast<float>(pillar_count > 1 ? pillar_count - 1 : 0) *
+            pillar_gap;
+    const float shift = pillars_board_offset(view);
+    // 为了把中间块的中心从窗口中心挪到离宫中心，左块收窄 shift，
+    // 中间块保持等宽并整体左移；右块吃掉剩余空间。左块仍需按原宽度
+    // 容纳五行信息，空间不足就维持原三栏等宽，不硬挤。
+    constexpr float kTopLeftMinWidth = 260.0f;
+    const bool align_pillars =
+        shift > 0.0f && middle_width >= pillar_row_width &&
+        middle_width - shift >= kTopLeftMinWidth;
+
     Node left = make_block("top.left", Align::start);
+    if (align_pillars) {
+        left.layout.width =
+            SizeSpec::fixed(Length::px(middle_width - shift));
+    }
     push(left, top_row("top.left.solar", "公历", chart.solar_text));
     push(left, top_row("top.left.lunar", "农历", chart.lunar_text_full));
     // Mini 也恢复节气；文本较长时在左块内换行，不挤占右侧四柱。
@@ -393,6 +432,9 @@ Node make_top(const ViewState &view, const qimen::ChartData &chart) {
     push(top, std::move(left));
 
     Node middle = make_block("top.pillars", Align::center);
+    if (align_pillars) {
+        middle.layout.width = SizeSpec::fixed(Length::px(middle_width));
+    }
     Node pillars = make_node("top.pillars.row", Kind::row);
     hug_size(pillars);
     gap_px(pillars, pillar_gap);
