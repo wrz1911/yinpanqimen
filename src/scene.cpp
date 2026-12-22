@@ -2399,24 +2399,73 @@ Node make_subchart_card(const ViewState &view,
     list.layout.height = SizeSpec::hug();
     gap_px(list, 12.0f);
     for (std::size_t index = 0; index < view.subcharts.size(); ++index) {
-        Node item = make_node("side.sub.item." + std::to_string(index),
-                              Kind::column);
-        fill_width(item);
-        item.layout.height = SizeSpec::hug();
-        item.layout.align_x = Align::center;
-        gap_px(item, 4.0f);
-        Node label = make_text(id + ".index." + std::to_string(index),
-                               "第 " + std::to_string(index + 1) + " 盘",
-                               "ypq.label");
-        single_line(label);
-        push(item, std::move(label));
+        const qimen::ShanXiangItem &item = view.subcharts[index];
+        Node item_node = make_node("side.sub.item." + std::to_string(index),
+                                   Kind::column);
+        fill_width(item_node);
+        item_node.layout.height = SizeSpec::hug();
+        item_node.layout.align_x = Align::center;
+        gap_px(item_node, 4.0f);
+
+        const auto text_or_dash = [](const std::string &text) {
+            return text.empty() ? std::string("—") : text;
+        };
+        std::string ganzhi;
+        if (!item.sx_shi_zhu_parts.empty()) {
+            for (const std::string &part : item.sx_shi_zhu_parts) {
+                if (!ganzhi.empty()) ganzhi += " ";
+                ganzhi += part;
+            }
+        } else {
+            ganzhi = item.sx_shi_zhu;
+        }
+        const std::string zhi_fu =
+            item.zhi_fu.empty() ? "—" : "天" + item.zhi_fu + "星";
+        const std::string zhi_shi =
+            item.zhi_shi.empty() ? "—" : item.zhi_shi + "门";
+        const std::string degree =
+            std::to_string(item.deg) + "° " + item.sx_name + " " +
+            std::to_string(item.deg_start) + "～" +
+            std::to_string(item.deg_end) + "°";
+
+        Node info = make_node(id + ".info." + std::to_string(index),
+                              Kind::grid);
+        fill_width(info);
+        info.layout.height = SizeSpec::hug();
+        info.layout.columns = 2;
+        gap_px(info, 2.0f);
+        pad(info, 6.0f, 4.0f, 6.0f, 4.0f);
+        info.style.fill = ui::ThemeColor::elevated;
+        info.style.radius = 4.0f;
+        const auto add_info = [&](const std::string &key,
+                                  const std::string &label,
+                                  const std::string &value) {
+            push(info, info_row(id + ".info." + std::to_string(index) + "." +
+                                    key,
+                                label, text_or_dash(value), "ypq.value", 0.78f,
+                                true, true));
+        };
+        add_info("degree", "度数", degree);
+        add_info("year", "年",
+                 view.subchart_year > 0 ? std::to_string(view.subchart_year) + "年"
+                                        : std::string());
+        add_info("ganzhi", "干支", ganzhi);
+        add_info("huangquan", "黄泉", item.sx_hq);
+        add_info("ju", "局", item.ju_label);
+        add_info("xunshou", "旬首", item.xun_shou_gz);
+        add_info("zhifu", "值符", zhi_fu);
+        add_info("zhishi", "值使", zhi_shi);
+        add_info("kongwang", "空亡", item.kong_wang_str);
+        add_info("maxing", "马星", item.ma_str);
+        push(item_node, std::move(info));
+
         Node board = make_leaf(id + ".board." + std::to_string(index),
                                "ypq.subchart_board");
         board.layout.width = SizeSpec::fill();
         board.layout.height = SizeSpec::hug();
         board.layout.aspect = 1.0f;
-        push(item, std::move(board));
-        push(list, std::move(item));
+        push(item_node, std::move(board));
+        push(list, std::move(item_node));
     }
     content.push_back(std::move(list));
     return make_card(id, std::move(content));

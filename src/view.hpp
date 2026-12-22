@@ -242,6 +242,7 @@ struct ViewState {
     // 山向 13 张副盘是独立展示：年份偏移 0/1/2（今年/明年/后年），
     // 首次进入山向时角度取主盘当前向度，之后只由副盘顶部控件改变。
     int subchart_year_offset = 0;
+    int subchart_year = 0;  // 副盘实际年份（当前年 + 偏移）
     int subchart_degree = -1;  // -1：尚未初始化，取主盘当前向度
     std::vector<qimen::ShanXiangItem> subcharts;
 

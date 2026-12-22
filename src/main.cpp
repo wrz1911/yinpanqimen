@@ -1107,12 +1107,14 @@ int main(int argc, char **argv) {
                         ? chart->shan_xiang->degree
                         : view.request.degree;
                 view.subchart_year_offset = 0;
-                const int sub_year = local_civil_year();
+                view.subchart_year = local_civil_year();
                 view.subcharts =
-                    qimen::compute_shanxiang(view.subchart_degree, sub_year);
+                    qimen::compute_shanxiang(view.subchart_degree,
+                                             view.subchart_year);
             } else {
                 view.subchart_degree = -1;
                 view.subchart_year_offset = 0;
+                view.subchart_year = 0;
                 view.subcharts.clear();
             }
         }
@@ -3532,11 +3534,12 @@ int main(int argc, char **argv) {
                 view.subchart_year_offset = offset;
             }
             if (view.subchart_degree >= 0) {
-                const int sub_year =
+                view.subchart_year =
                     local_civil_year() +
                     std::clamp(view.subchart_year_offset, 0, 2);
                 view.subcharts =
-                    qimen::compute_shanxiang(view.subchart_degree, sub_year);
+                    qimen::compute_shanxiang(view.subchart_degree,
+                                             view.subchart_year);
             }
             rebuild();
         } else if (target == "ctl.subchart.degree.prev" ||
@@ -3549,11 +3552,12 @@ int main(int argc, char **argv) {
                     target.ends_with(".prev") ? -1 : 1;
                 view.subchart_degree =
                     (view.subchart_degree + direction * 5 + 360) % 360;
-                const int sub_year =
+                view.subchart_year =
                     local_civil_year() +
                     std::clamp(view.subchart_year_offset, 0, 2);
                 view.subcharts =
-                    qimen::compute_shanxiang(view.subchart_degree, sub_year);
+                    qimen::compute_shanxiang(view.subchart_degree,
+                                             view.subchart_year);
             }
             rebuild();
         } else if (target.starts_with("ctl.sub.")) {
