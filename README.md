@@ -174,7 +174,7 @@ struct Intent {
         show_term,       // 术语释义；target = "shen:符" / "xing:任" / "men:杜" /
                          // "gan:己" / "gong:4" / "stage:旺衰" / "help:<name>"
         dismiss_term,    // 关闭术语弹层
-        edit_xinpan,     // 心盘草稿字段步进；target = "ctl.xinpan.<field>"；value = ±1
+        edit_xinpan,     // 心盘草稿字段选值（Qt 式按钮行）；target = "ctl.xinpan.<field>"；value = 选项下标（0 起）
         apply_xinpan,    // 心盘草稿落地；target = "ctl.xinpan.<apply|fill|clear>"
         set_jinkou,      // 金口诀选课；target = "ctl.jinkou.<0..11>"；value = 地分索引
         select_subchart, // 山向副盘；target = "ctl.sub.<0..12>"；value = 副盘索引
@@ -210,7 +210,7 @@ struct Intent {
 | `ctl.name` | 命理姓名（点击进入编辑，Enter 提交 / Esc 取消） |
 | `ctl.cr.<yongshen\|guiren\|nianming\|shike\|ziju>` | 穿壬起课参数（循环） |
 | `ctl.rot.<1..7>` | 移星换斗（再点同一个 = 还原） |
-| `ctl.xinpan.<deity\|star\|gate\|heaven_stem\|heaven_stem2\|earth_stem\|earth_stem2>.<prev\|next>` | 心盘布盘草稿（stem2 = 寄宫第二字，可为空） |
+| `ctl.xinpan.<deity\|star\|gate\|heaven_stem\|earth_stem>.<选项下标>` | 心盘布盘草稿按钮（Qt 五组按钮行：八神 0–7 / 九星 0–7 / 八门 0–7 / 天盘干 0–8 / 地盘干 0–8） |
 | `ctl.xinpan.<apply\|fill\|clear>` | 应用 / 以此宫推算全盘 / 清除 |
 | `ctl.jinkou.<0..11>` | 金口诀十二课 |
 | `ctl.jinkou.jiang` / `ctl.jinkou.help` | 金口诀换将口径 / 说明 |

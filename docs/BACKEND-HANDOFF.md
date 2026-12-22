@@ -212,7 +212,8 @@ Wayland 会话）。
   `.fx.press` / `.fx.sel` 后**原样返回**（如 `ctl.history.date.from.value` →
   `ctl.history.date.from`；`ctl.mingli.shi_shen.0` 本身就是目标）。
 - `ctl.field.*` / `ctl.xinpan.*`：只有 `.prev` / `.next` / `.pick` / `.apply` /
-  `.fill` / `.clear` 可点；`ctl.xinpan.kun2.0` / `.1` 例外；容器行不可点。
+  `.fill` / `.clear` 可点；`ctl.xinpan.kun2.0` / `.1` 与按钮式字段选项
+  `ctl.xinpan.<deity|star|gate|heaven_stem|earth_stem>.<选项下标>` 例外；容器行不可点。
 - `popup.*`：除 `popup.scrim` / `popup.center` → `popup.scrim`、
   `popup.card.close*` → `popup.card.close` 之外都不可交互。
 - `board.palace.<N>[.xxx]` → `board.palace.<N>`；`nav.pan.<x>` → `nav.pan.<x>`；

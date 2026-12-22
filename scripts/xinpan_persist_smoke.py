@@ -76,10 +76,10 @@ def main(argv: list[str] | None = None) -> int:
                  lambda n: n.get("nav.pan.xin", {}).get("state", {}).get(
                      "selected") is True, "select xin pan")
         client1.act("board.palace.4")
-        wait_for(client1, lambda n: "ctl.xinpan.star.next" in n,
+        wait_for(client1, lambda n: "ctl.xinpan.star.2" in n,
                  "xinpan editor")
         before = client1.snapshot()["board.palace.4"]["name"]
-        client1.act("ctl.xinpan.star.next")
+        client1.act("ctl.xinpan.star.2")
         client1.act("ctl.xinpan.apply")
         nodes = wait_for(
             client1,

@@ -4,6 +4,7 @@
 #include <array>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -2521,7 +2522,9 @@ Node make_subchart_card(const ViewState &view,
     return make_card(id, std::move(content));
 }
 
-// 心盘单宫编辑器弹层：字段各带 ‹ ›，底部三个动作。全部只发意图。
+// 心盘单宫编辑器弹层：参考 Qt 版 XinPanDialog 的按钮式布局——八神 / 九星 /
+// 八门 / 天盘干 / 地盘干 五组按钮行，点按钮直接选值；选干会清掉寄宫的次干
+//（JS/Qt 同款行为）。底部三个动作。全部只发意图。
 Node make_xinpan_popup(const ViewState &view,
                        const qimen::ChartData &chart) {
     const XinPanDraft &draft = *view.xinpan;
@@ -2539,7 +2542,8 @@ Node make_xinpan_popup(const ViewState &view,
     center.layout.align_y = Align::center;
 
     Node card = make_node(id + ".card", Kind::column);
-    card.layout.width = SizeSpec::fixed(Length::px(480.0f));
+    // Qt 版对话框 680×360；五行 8–9 个按钮要放得下，卡片比旧步进版加宽到 560。
+    card.layout.width = SizeSpec::fixed(Length::px(560.0f));
     card.layout.height = SizeSpec::hug();
     pad(card, 20.0f, 18.0f, 20.0f, 18.0f);
     gap_px(card, 10.0f);
@@ -2562,41 +2566,53 @@ Node make_xinpan_popup(const ViewState &view,
     push(head, make_chip(view, "ctl.xinpan.close", "关闭"));
     push(card, std::move(head));
 
-    struct Field {
+    const auto tail8 = [](const std::array<std::string_view, 9> &all) {
+        return std::span<const std::string_view>(all).subspan(1);
+    };
+    struct ChoiceRow {
         const char *key;
         const char *label;
         std::string value;
+        std::span<const std::string_view> options;
     };
-    const std::array<Field, 7> fields{{
-        {"deity", "八神", draft.cell.deity},
-        {"star", "九星", draft.cell.star},
-        {"gate", "八门", draft.cell.gate},
-        {"heaven_stem", "天盘干", draft.cell.heaven_stem},
-        {"heaven_stem2", "天盘次干", draft.cell.heaven_stem2},
-        {"earth_stem", "地盘干", draft.cell.earth_stem},
-        {"earth_stem2", "地盘次干", draft.cell.earth_stem2},
+    // 与 Qt 版 XinPanDialog 同序：八神 → 九星 → 八门 → 天盘干 → 地盘干。
+    const std::array<ChoiceRow, 5> rows{{
+        {"deity", "八神", draft.cell.deity,
+         tail8(chart.yin_yang == "阴" ? qimen::names::kDeityAbbrYin
+                                      : qimen::names::kDeityAbbrYang)},
+        {"star", "九星", draft.cell.star, tail8(qimen::names::kStarAbbr)},
+        {"gate", "八门", draft.cell.gate, tail8(qimen::names::kGateAbbr)},
+        {"heaven_stem", "天盘干", draft.cell.heaven_stem,
+         std::span<const std::string_view>(qimen::names::kSixYiAndThreeQi)},
+        {"earth_stem", "地盘干", draft.cell.earth_stem,
+         std::span<const std::string_view>(qimen::names::kSixYiAndThreeQi)},
     }};
-    for (const Field &field : fields) {
-        const std::string row_id = std::string("ctl.xinpan.") + field.key;
-        Node row = make_node(std::string("xinpan.") + field.key + ".row",
-                             Kind::row);
-        fill_width(row);
-        row.layout.height = SizeSpec::hug();
-        row.layout.align_y = Align::center;
-        gap_px(row, 6.0f);
-        Node label = make_text(std::string("xinpan.") + field.key + ".label",
-                               field.label, "ypq.label");
-        label.layout.width = SizeSpec::fixed(Length::px(64.0f));
-        push(row, std::move(label));
-        push(row, make_chip(view, row_id + ".prev", "‹", 7.0f));
-        Node value = make_text(std::string("xinpan.") + field.key + ".value",
-                               field.value.empty() ? "—" : field.value,
-                               "ypq.value");
-        fill_width(value);
-        single_line(value);
-        push(row, std::move(value));
-        push(row, make_chip(view, row_id + ".next", "›", 7.0f));
-        push(card, std::move(row));
+    for (const ChoiceRow &row : rows) {
+        Node line = make_node(std::string("xinpan.") + row.key + ".row",
+                              Kind::row);
+        fill_width(line);
+        line.layout.height = SizeSpec::hug();
+        line.layout.align_y = Align::center;
+        gap_px(line, 4.0f);
+        Node label = make_text(std::string("xinpan.") + row.key + ".label",
+                               row.label, "ypq.label");
+        label.layout.width = SizeSpec::fixed(Length::px(60.0f));
+        push(line, std::move(label));
+        for (std::size_t at = 0; at < row.options.size(); ++at) {
+            const std::string value(row.options[at]);
+            Node chip = make_chip(
+                view,
+                "ctl.xinpan." + std::string(row.key) + "." +
+                    std::to_string(at),
+                value, 2.0f);
+            chip.layout.width = SizeSpec::fill(1.0f);
+            if (row.value == value) {
+                chip.style.border = ui::ThemeColor::accent;
+                chip.style.border_width = 1.5f;
+            }
+            push(line, std::move(chip));
+        }
+        push(card, std::move(line));
     }
 
     if (draft.palace == 2 && !view.xinpan_kun2_options[0].empty()) {

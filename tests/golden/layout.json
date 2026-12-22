@@ -323,20 +323,20 @@
     "state.xinpan": {
       "1024x680": {
         "diagnostics": [],
-        "node_count": 500,
-        "nodes_fingerprint": "17243177346125266246",
+        "node_count": 545,
+        "nodes_fingerprint": "9165545638270118376",
         "solve": true
       },
       "1100x720": {
         "diagnostics": [],
-        "node_count": 500,
-        "nodes_fingerprint": "17243177346125266246",
+        "node_count": 545,
+        "nodes_fingerprint": "9165545638270118376",
         "solve": true
       },
       "1440x900": {
         "diagnostics": [],
-        "node_count": 564,
-        "nodes_fingerprint": "2464904069570409649",
+        "node_count": 609,
+        "nodes_fingerprint": "18208659135880398309",
         "solve": true
       }
     },

@@ -17,7 +17,7 @@ namespace yinpanqimen {
 //   nav.pan.<shi|ke|xin|shanxiang|chuanren|mingli>   左栏盘型
 //   board.palace.<1..9>                              九宫
 //   ctl.<group>.<name>                               顶部控件（时间 / 自选局 / 盘型参数）
-//   ctl.xinpan.<field>.<prev|next>                   心盘布盘草稿
+//   ctl.xinpan.<field>.<option-index>                心盘布盘草稿（Qt 式按钮选值）
 //   ctl.xinpan.<apply|fill|clear>                    心盘布盘动作
 //   popup.scrim / popup.card.close                   术语弹层遮罩与关闭
 //   side.*                                           右栏

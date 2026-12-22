@@ -261,6 +261,23 @@ inline std::string interactive_id(std::string_view id) {
             if (base.starts_with("ctl.xinpan.kun2.")) {
                 return std::string(base);
             }
+            // 心盘按钮式字段选项：ctl.xinpan.<field>.<选项下标>（Qt 五组按钮）。
+            for (const std::string_view field :
+                 {"deity", "star", "gate", "heaven_stem", "earth_stem"}) {
+                const std::string prefix =
+                    std::string("ctl.xinpan.") + std::string(field) + ".";
+                if (base.size() > prefix.size() &&
+                    base.substr(0, prefix.size()) == prefix) {
+                    const std::string_view index = base.substr(prefix.size());
+                    bool digits = true;
+                    for (const char ch : index) {
+                        digits = digits && ch >= '0' && ch <= '9';
+                    }
+                    if (digits) {
+                        return std::string(base);
+                    }
+                }
+            }
             return {};
         }
         return std::string(base);

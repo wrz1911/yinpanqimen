@@ -3287,56 +3287,38 @@ int main(int argc, char **argv) {
             rebuild();
             break;
         case Intent::Kind::edit_xinpan: {
-            if (!view.xinpan) {
+            if (!view.xinpan || !chart) {
                 break;
             }
             qimen::XinPanCell &cell = view.xinpan->cell;
-            const int direction = intent.value < 0 ? -1 : 1;
-            const auto cycle = [direction](
-                                   std::string &value,
-                                   std::span<const std::string_view> options) {
-                std::size_t index = options.size();
-                for (std::size_t at = 0; at < options.size(); ++at) {
-                    if (value == options[at]) {
-                        index = at;
-                    }
+            // 按钮式选值（Qt 五组按钮）：target = "ctl.xinpan.<field>"，
+            // value = 选项下标（0 起）。选干会清掉寄宫次干（JS/Qt 同款）。
+            const auto pick = [&](std::string &value,
+                                  std::span<const std::string_view> options) {
+                if (intent.value >= 0 &&
+                    static_cast<std::size_t>(intent.value) < options.size()) {
+                    value = std::string(
+                        options[static_cast<std::size_t>(intent.value)]);
                 }
-                index = index == options.size()
-                            ? 0
-                            : (index + options.size() + direction) %
-                                  options.size();
-                value = std::string(options[index]);
             };
-            const auto first8 =
-                [](const std::array<std::string_view, 9> &all) {
-                    return std::span<const std::string_view>(all).first(8);
-                };
-            const auto cycle_optional =
-                [&cycle](std::string &value,
-                         std::span<const std::string_view> options) {
-                    std::vector<std::string_view> all(options.begin(),
-                                                      options.end());
-                    all.emplace_back(); // 空 = 不设第二字
-                    cycle(value, all);
-                };
-            if (intent.target.find("heaven_stem2") != std::string::npos) {
-                cycle_optional(cell.heaven_stem2, qimen::names::kHeavenStems);
-            } else if (intent.target.find("earth_stem2") !=
-                       std::string::npos) {
-                cycle_optional(cell.earth_stem2, qimen::names::kHeavenStems);
-            } else if (intent.target.find("deity") != std::string::npos) {
-                cycle(cell.deity,
-                      first8(chart->yin_yang == "阴"
-                                 ? qimen::names::kDeityAbbrYin
-                                 : qimen::names::kDeityAbbrYang));
-            } else if (intent.target.find("star") != std::string::npos) {
-                cycle(cell.star, first8(qimen::names::kStarAbbr));
-            } else if (intent.target.find("gate") != std::string::npos) {
-                cycle(cell.gate, first8(qimen::names::kGateAbbr));
-            } else if (intent.target.find("heaven_stem") != std::string::npos) {
-                cycle(cell.heaven_stem, qimen::names::kHeavenStems);
-            } else if (intent.target.find("earth_stem") != std::string::npos) {
-                cycle(cell.earth_stem, qimen::names::kHeavenStems);
+            const auto tail8 = [](const std::array<std::string_view, 9> &all) {
+                return std::span<const std::string_view>(all).subspan(1);
+            };
+            if (intent.target == "ctl.xinpan.deity") {
+                pick(cell.deity,
+                     tail8(chart->yin_yang == "阴"
+                               ? qimen::names::kDeityAbbrYin
+                               : qimen::names::kDeityAbbrYang));
+            } else if (intent.target == "ctl.xinpan.star") {
+                pick(cell.star, tail8(qimen::names::kStarAbbr));
+            } else if (intent.target == "ctl.xinpan.gate") {
+                pick(cell.gate, tail8(qimen::names::kGateAbbr));
+            } else if (intent.target == "ctl.xinpan.heaven_stem") {
+                pick(cell.heaven_stem, qimen::names::kSixYiAndThreeQi);
+                cell.heaven_stem2.clear();
+            } else if (intent.target == "ctl.xinpan.earth_stem") {
+                pick(cell.earth_stem, qimen::names::kSixYiAndThreeQi);
+                cell.earth_stem2.clear();
             }
             rebuild();
             break;
@@ -3746,10 +3728,28 @@ int main(int argc, char **argv) {
             view.xinpan.reset();
             rebuild();
         } else if (target.starts_with("ctl.xinpan.")) {
-            if (target.ends_with(".prev") || target.ends_with(".next")) {
+            // 按钮式字段选项：ctl.xinpan.<field>.<选项下标> → edit_xinpan；
+            // 其它（apply / fill / clear / kun2.*）→ apply_xinpan。
+            const std::string_view rest = std::string_view(target).substr(
+                std::string_view("ctl.xinpan.").size());
+            const std::size_t dot = rest.rfind('.');
+            const std::string_view field =
+                dot == std::string_view::npos ? rest : rest.substr(0, dot);
+            const std::string_view tail =
+                dot == std::string_view::npos ? std::string_view{}
+                                              : rest.substr(dot + 1);
+            bool digits = !tail.empty();
+            for (const char ch : tail) {
+                digits = digits && ch >= '0' && ch <= '9';
+            }
+            const bool is_field = field == "deity" || field == "star" ||
+                                  field == "gate" ||
+                                  field == "heaven_stem" ||
+                                  field == "earth_stem";
+            if (is_field && digits) {
                 sink(Intent{.kind = Intent::Kind::edit_xinpan,
-                            .target = target,
-                            .value = target.ends_with(".prev") ? -1 : 1});
+                            .target = "ctl.xinpan." + std::string(field),
+                            .value = std::atoi(std::string(tail).c_str())});
             } else {
                 sink(Intent{.kind = Intent::Kind::apply_xinpan,
                             .target = target});
@@ -4493,17 +4493,20 @@ int main(int argc, char **argv) {
                 selftest.expect(view.xinpan.has_value() &&
                                     view.xinpan->palace == 4,
                                 "心盘选中巽4 → 布盘草稿");
-                click("ctl.xinpan.star.next");
-                click("ctl.xinpan.heaven_stem2.next");
+                click("ctl.xinpan.star.2");
+                click("ctl.xinpan.heaven_stem.4");
                 break;
             case 40:
-                selftest.expect(view.xinpan.has_value() &&
-                                    !view.xinpan->cell.star.empty(),
-                                "点九星 › → edit_xinpan 意图 → 草稿九星改变");
                 selftest.expect(
                     view.xinpan.has_value() &&
-                        !view.xinpan->cell.heaven_stem2.empty(),
-                    "点天盘次干 › → 寄宫第二字改变");
+                        view.xinpan->cell.star == qimen::names::kStarAbbr[3],
+                    "点九星「冲」按钮 → edit_xinpan 意图 → 草稿九星=冲");
+                selftest.expect(
+                    view.xinpan.has_value() &&
+                        view.xinpan->cell.heaven_stem ==
+                            qimen::names::kSixYiAndThreeQi[4] &&
+                        view.xinpan->cell.heaven_stem2.empty(),
+                    "点天盘干「壬」按钮 → 草稿天盘干=壬、次干清空");
                 if (view.xinpan) {
                     selftest.xinpan_expected_star = view.xinpan->cell.star;
                 }

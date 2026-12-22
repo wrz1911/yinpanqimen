@@ -23,7 +23,7 @@ struct Intent {
         show_term,      // 术语释义；target = "shen:符" / "xing:任" / "men:杜" /
                         // "gan:己" / "gong:4" / "stage:旺衰"
         dismiss_term,   // 关闭术语弹层
-        edit_xinpan,    // 心盘草稿字段步进；target = "ctl.xinpan.<field>"；value = ±1
+        edit_xinpan,    // 心盘草稿字段选值（Qt 式按钮行）；target = "ctl.xinpan.<field>"；value = 选项下标（0 起）
         apply_xinpan,   // 心盘草稿落地；target = "ctl.xinpan.<apply|fill|clear>"
         set_jinkou,     // 金口诀选课；target = "ctl.jinkou.<0..11>"；value = 地分索引
         select_subchart, // 山向副盘；target = "ctl.sub.<0..12>"；value = 副盘索引
