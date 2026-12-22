@@ -672,6 +672,16 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
     }
     const CenteredText horse = make_text(horse_base);
     const CenteredText ring_main = make_text(*ring_main_style);
+    float ring_line_height = ring_style->size * 1.2f;
+    {
+        const libliui_text_style c_style = to_c_text_style(*ring_style);
+        libliui_core_text_metrics metrics{};
+        metrics.struct_size = sizeof(metrics);
+        if (libliui_core_canvas_text_metrics(canvas, &c_style, &metrics) ==
+            LIBLIUI_RESULT_OK) {
+            ring_line_height = metrics.line_height;
+        }
+    }
 
     const auto column_center = [&](int column) {
         return node.box.x + band + (static_cast<float>(column) + 0.5f) * cell_w +
@@ -761,9 +771,10 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
         }
         return LIBLIUI_RESULT_OK;
     };
-    // 暗干统一离外框（盘外带靠外的一侧）8px：单字与双字寄干同侧边缘
+    // 暗干统一离外框（盘外带靠外的一侧）5px：单字与双字寄干同侧边缘
     // 对齐，不再让双字贴宫格、单字留在带中心。
-    constexpr float kHiddenOuterGap = 8.0f;
+    constexpr float kHiddenOuterGap = 5.0f;
+    constexpr float kRingHiddenGap = 3.0f;
     const float top_y =
         node.box.y + ring + kHiddenOuterGap + hidden_line_height * 0.5f;
     const float bottom_y = node.box.y + node.box.height - ring -
@@ -846,13 +857,21 @@ libliui_result draw_board_marks(libliui_core_canvas *canvas,
         }
         return std::string();
     };
-    const float ring_center = ring * 0.5f;
     const float third_w = node.box.width / 3.0f;
     const float third_h = node.box.height / 3.0f;
-    const float ring_top = node.box.y + ring_center;
-    const float ring_bottom = node.box.y + node.box.height - ring_center;
-    const float ring_left = node.box.x + ring_center;
-    const float ring_right = node.box.x + node.box.width - ring_center;
+    // 外圈文字贴阴干一侧：文字近边离阴干 3px，外圈带只保留文字本身宽度。
+    const float ring_inner_near =
+        ring + kHiddenOuterGap - kRingHiddenGap;
+    const float ring_glyph_half = ring_style->size * 0.5f;
+    const float ring_top =
+        node.box.y + ring_inner_near - ring_line_height * 0.5f;
+    const float ring_bottom =
+        node.box.y + node.box.height - ring_inner_near +
+        ring_line_height * 0.5f;
+    const float ring_left =
+        node.box.x + ring_inner_near - ring_glyph_half;
+    const float ring_right =
+        node.box.x + node.box.width - ring_inner_near + ring_glyph_half;
     struct Slot {
         int position;
         float x;

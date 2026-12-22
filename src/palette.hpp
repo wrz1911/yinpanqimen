@@ -95,11 +95,12 @@ inline constexpr std::array<int, 9> palace_grid{4, 9, 2, 3, 5, 7, 8, 1, 6};
 // Scene（作者值）与 board.marks leaf（画法）共用这一份。
 inline constexpr float kBoardBand = 34.0f;
 // 有寄干（两字暗干）时，带内要容纳两个字同时保持字号，并统一留出
-// 离外框 8px 的距离；Qt 用 58px，Mini 取 42px 以放下两字和 8px 边距。
+// 离外框 5px 的距离；Qt 用 58px，Mini 取 38px 以放下两字和 5px 边距。
 inline constexpr float kBoardBandWide = 58.0f;
-inline constexpr float kBoardBandMiniWide = 42.0f;
-// 外圈与暗干同用 heading（16px）；竖排含月将、地支、建除四字，带宽取 76。
-inline constexpr float kBoardRing = 76.0f;
+inline constexpr float kBoardBandMiniWide = 38.0f;
+// 外圈与暗干同用 heading（16px）；外圈文字靠阴干一侧留 3px，
+// 外圈带只保留容纳文字本身的宽度，避免不常用的外圈抢占盘面。
+inline constexpr float kBoardRing = 26.0f;
 
 inline bool board_has_wide_hidden(const qimen::ChartData &chart) {
     for (const std::string &stem : chart.hidden_stems) {
