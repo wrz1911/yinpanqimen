@@ -2405,7 +2405,7 @@ Node make_subchart_card(const ViewState &view,
         fill_width(item_node);
         item_node.layout.height = SizeSpec::hug();
         item_node.layout.align_x = Align::center;
-        gap_px(item_node, 4.0f);
+        gap_px(item_node, 0.0f);
 
         const auto text_or_dash = [](const std::string &text) {
             return text.empty() ? std::string("—") : text;
@@ -2433,17 +2433,21 @@ Node make_subchart_card(const ViewState &view,
         fill_width(info);
         info.layout.height = SizeSpec::hug();
         info.layout.columns = 2;
-        gap_px(info, 2.0f);
-        pad(info, 6.0f, 4.0f, 6.0f, 4.0f);
-        info.style.fill = ui::ThemeColor::elevated;
-        info.style.radius = 4.0f;
+        gap_px(info, 0.0f);
+        // 复用卡片底色；用网格边框形成连续信息表，不再单独铺白块。
+        info.style.fill = ui::ThemeColor::fill;
+        info.style.radius = 0.0f;
         const auto add_info = [&](const std::string &key,
                                   const std::string &label,
                                   const std::string &value) {
-            push(info, info_row(id + ".info." + std::to_string(index) + "." +
-                                    key,
-                                label, text_or_dash(value), "ypq.value", 0.78f,
-                                true, true));
+            Node cell = info_row(id + ".info." + std::to_string(index) + "." +
+                                     key,
+                                 label, text_or_dash(value), "ypq.value", 0.78f,
+                                 true, true);
+            cell.style.border = ui::ThemeColor::surface_edge;
+            cell.style.border_width = 1.0f;
+            pad(cell, 4.0f, 2.0f, 4.0f, 2.0f);
+            push(info, std::move(cell));
         };
         add_info("degree", "度数", degree);
         add_info("year", "年",
