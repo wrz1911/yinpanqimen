@@ -1,5 +1,9 @@
 # 交接心得：yinpanqimen（前端 → 后端；后端同时接手前端）
 
+> 2026-12-22 的当前 UI 状态、山向 13 盘静态副盘与心盘弹层改动见
+> [HANDOVER-2026-12-22.md](HANDOVER-2026-12-22.md)。本页是更早的架构与接口总览；
+> 两处冲突时，以较新的交接记录和最近提交为准。
+>
 > 第 1–77 轮全部完成（libliui 采用、后端 MVP、前端 UI 与收尾、后端 68–77 轮、前端接
 > B3/B4 面板）。所有已完成 / 历史文档都已归档在 [history/](history/README.md)（含
 > [DEVLOG](history/DEVLOG.md)、[QT-PARITY-AUDIT](history/QT-PARITY-AUDIT.md)、
