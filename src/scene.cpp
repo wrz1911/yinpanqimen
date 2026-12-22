@@ -229,13 +229,13 @@ std::vector<xun::RoleRecipe> make_roles() {
         recipe("ypq.palace.symbol",
                shadowed(text(ui::TextRole::display, ui::ThemeColor::text, true),
                         7.0f, 0.30f)),
-        // 盘面：四维字（玄女）
+        // 盘面：四维字（玄女），与八神 / 九星 / 星门同字号
         recipe("ypq.palace.corner",
-               shadowed(text(ui::TextRole::body, ui::ThemeColor::metal, true),
+               shadowed(text(ui::TextRole::display, ui::ThemeColor::metal, true),
                         4.0f, 0.24f)),
-        // 盘面：人八神 / 地八神
+        // 盘面：人八神 / 地八神，与天/地盘干、九星、八门同字号
         recipe("ypq.palace.minor",
-               shadowed(text(ui::TextRole::body, ui::ThemeColor::text_dim, true),
+               shadowed(text(ui::TextRole::display, ui::ThemeColor::text_dim, true),
                         3.5f, 0.22f)),
         // 心盘底图：原盘符号的淡色影子
         recipe("ypq.palace.ghost",
@@ -771,7 +771,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                                 ? chart.xuan_nv_corners[index]
                                 : std::string(),
                             "ypq.palace.corner"),
-                     std::move(kong), Align::center, {3.0f, 2.0f, 5.0f});
+                     std::move(kong), Align::center, {4.0f, 2.0f, 4.0f});
     push(inner, std::move(row1));
     Node row2 = palace_line(id + ".row2",
                      stem_symbols(id + ".heaven",
@@ -817,7 +817,7 @@ Node make_palace(const ViewState &view, const qimen::ChartData &chart,
                              gate.style.custom_text_color = "sihai.po";
                          }
                          return gate;
-                     }(), Align::end, {5.5f, 2.0f, 2.5f});
+                     }(), Align::center, {5.5f, 2.0f, 2.5f});
     push(inner, std::move(row3));
     push(cell, std::move(inner));
     return cell;
