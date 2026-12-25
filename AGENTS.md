@@ -2,14 +2,22 @@
 
 ## 目标与边界
 
-用 libliui 的**巽为风**（`libliui/xun.hpp`）画一个三栏式阴盘奇门前端：左栏六种盘型、
-顶部信息区、中间九宫盘面、右栏信息与功能区。
+基于主线 libliui 实现一个完整的阴盘奇门桌面应用：左栏六种盘型、顶部信息区、
+中间九宫盘面、右栏信息与功能区。界面用 libliui 的**巽为风**（`libliui/xun.hpp`）、
+公开 UI / Canvas 与 Wayland 窗口实现；排盘、释义、命理与历史由独立领域库
+libqimen 提供。界面与领域库已经连接，可直接运行。
 
-- 前端只负责"画"和"把输入翻译成意图"；排盘与规则在后端。存盘 / 历史 /
-  导出已有 `HistoryStore` 本地最小实现（`--state-dir`）。
-- 后端接口是 `ChartSource`（默认实现直接包 libqimen 的 `create_chart_data`）与
-  `IntentSink`。前端不含任何业务状态机。
-- 这是一次框架实验：巽为风与 Canvas 都还不成熟，做不成由后端接手。
+- **应用定位**：这是一个正常应用程序，不是待后端填充的前端骨架。用户 2026-12-25
+  明确：性质是“基于主线 libliui 实现的完整应用程序”，不再是“前端”。
+- **职责分层**：应用层负责 `ViewState`、纯函数 `build_scene`、输入翻译与展示；
+  领域库负责算法、规则、数据与持久化。应用层不负责任何排盘规则，也不把领域
+  真源复制进 UI；业务状态由领域库 / 宿主拥有，应用只持临时交互态。
+- **领域接口**：通过 `ChartSource`（默认实现直接包 libqimen 的
+  `create_chart_data`）、`TermSource`、`MingLiSource`、`HistorySource` 取数据，
+  通过 `IntentSink` 把用户意图交回应用 / 领域库。鼠标、键盘、LAP、AT-SPI 动作走
+  同一条意图路径。分层规范见 `~/jing/libliui/docs/APP-LAYERING.md`。
+- 存盘 / 历史 / 导出已有 `HistoryStore` 本地实现与 HTTP + SQLite 服务端实现
+  （`--state-dir` / `--history-url`）。
 
 ## 用户决定（2026-12-21）
 
@@ -24,8 +32,8 @@
 | 时间口径 | 不做真太阳时 / 时区换算；直接用输入的时辰 / 本地时间 |
 | 多用户 | **不做**——这是单用户排盘程序；历史服务的多用户隔离 / 多租户不列入待办 |
 | Mini 真实合成器手测 | 用户 2026-12-21 已在真实合成器上测过双击中宫 / 切换 / 还原，没问题；用户同日决定 Mini 只用工具栏按钮 + 左键双击中宫，**不做右键菜单 / 命令入口** |
-| B 组视觉/行为（20:20 决定） | B1 图标对齐 Qt；B2 页签 + 折叠按 Qt 类似、我们的实现；B3 命理列式表格交后端模块；B4 配色按 Qt 口径；B5 时间改下拉；B6 主题选项保留我们的 |
-| 交接 | **第 78 轮起后端同时接手前端**：完整操作手册见 [`docs/BACKEND-HANDOFF.md`](docs/BACKEND-HANDOFF.md)（代码地图 / 改动流程 / 待办与归属 / 约定 / 验证）；交接心得与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md)；所有已完成 / 历史文档归档在 [`docs/history/`](docs/history/README.md) |
+| B 组视觉/行为（20:20 决定） | B1 图标对齐 Qt；B2 页签 + 折叠按 Qt 类似、我们的实现；B3 命理列式表格交 libqimen 模块；B4 配色按 Qt 口径；B5 时间改下拉；B6 主题选项保留我们的 |
+| 交接 | **第 78 轮起后端同时接手界面层（历史记录）**：完整操作手册见 [`docs/BACKEND-HANDOFF.md`](docs/BACKEND-HANDOFF.md)（代码地图 / 改动流程 / 待办与归属 / 约定 / 验证）；交接心得与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md)；所有已完成 / 历史文档归档在 [`docs/history/`](docs/history/README.md) |
 
 ## 环境与构建
 
@@ -148,7 +156,7 @@ ROUNDS-21-43 / 44-59、[`DEVLOG.md`](docs/history/DEVLOG.md)。
 11. **文本编辑**：统一 `text_focus` + `text_buffer`；`callbacks.key` 处理 Enter/Esc，
    `callbacks.text_input` 收字符，帧回调里 `TextInputState` 锚点按 `text_focus` 映射到
    节点 id（IME 用）；历史日期等输入校验失败提示且不改值。
-12. **命理面板 / 前端测试约定**：交互 id 沿用 `ctl.mingli.*` 语义（大运同值重复格只首个
+12. **命理面板 / 应用测试约定**：交互 id 沿用 `ctl.mingli.*` 语义（大运同值重复格只首个
    可点），其它术语 `ctl.mingli.panel.term.<t>.<r>.<c>.<b>.<k>`；`lap_smoke.py` 的
    `ctl.mingli.` 计数排除 `ctl.mingli.panel.`；改结构要同步 selftest / lap_smoke /
    probe golden（`--write` 前确认 0 诊断）。
@@ -160,20 +168,20 @@ ROUNDS-21-43 / 44-59、[`DEVLOG.md`](docs/history/DEVLOG.md)。
 - `palaces` 是 0-based 存储，`operator[](宫号 1–9)`。
 - `PalaceData` 的 `four_corner_word` / `human_deity` / `earth_deity` / 十二长生工厂不填；
   四维字与人 / 地八神取 `ChartData::xuan_nv_corners` / `human_deities` / `earth_deities`。
-- 心盘 `palaces` 为空、原盘在 `background_palaces`（前端把空宫画成淡色底图）。
+- 心盘 `palaces` 为空、原盘在 `background_palaces`（界面把空宫画成淡色底图）。
 - 没有公开的"单字 → 五行"查询；`src/palette.hpp` 里的映射只用于着色。
 - 无时区 / 真太阳时换算；本应用按用户输入的时辰 / 本地时间直接使用。`now_year` 要显式传；`custom_ju` 必须配 `custom_ju_yinyang`。
 
 ## 框架使用笔记
 
-对 libliui / LAP / 巽为风的看法与"前端还缺什么"的清单见
+对 libliui / LAP / 巽为风的看法与“界面层还缺什么”的清单见
 [`docs/history/FRAMEWORK-NOTES.md`](docs/history/FRAMEWORK-NOTES.md)（含已验证 / 推测 /
 未验证标注）。libliui 更新（B-703…B-743）的复验总表、采用记录与已修条目都在
 [`docs/history/`](docs/history/README.md)。
 
 逐轮遇到的问题（现象 / 复现 / 定位 / 建议 / 本项目处理）见
 [`docs/history/USAGE-NOTES.md`](docs/history/USAGE-NOTES.md)。**第 78 轮起后端同时
-接手前端**：完整操作手册见 [`docs/BACKEND-HANDOFF.md`](docs/BACKEND-HANDOFF.md)，
+接手界面层（历史记录）**：完整操作手册见 [`docs/BACKEND-HANDOFF.md`](docs/BACKEND-HANDOFF.md)，
 交接心得与坑见 [`docs/HANDOVER.md`](docs/HANDOVER.md)。验证与复现工具：
 `./build/yinpanqimen --selftest`（99 行 ok，含 29 项场景诊断）、`python3 scripts/lap_smoke.py`
 （74 项 LAP 断言）、`python3 scripts/persistence_smoke.py`、

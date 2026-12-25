@@ -1,17 +1,17 @@
 # yinpanqimen（巽为风）
 
 > 以巽为风为笔，以盘为纸，以意图为墨；
-> 界面只把此刻画出来，规则留在后端。
+> 界面只把此刻画出来，规则留在领域库。
 
 **硬基线：** Arch Linux rolling · Wayland · systemd · Vulkan · C++26/libstdc++ · Clang 23+ · x86-64-v3 · `-O3 -march=native`<br>
 **平台边界：** Linux 是唯一目标，不为 Windows / macOS 兜底；窗口走原生 Wayland，不引入容器或兼容层。<br>
-**阶段：** 界面与后端接口均已补齐（2026-12，第 78 轮文档整理 + 第 79–81 轮前端收尾：`shrink_text` 接入、命理五表框线、出生时间移到顶栏与年月表格点选；第 77 轮右栏命理页按 libqimen `MingLiPanel` 五表重画）。前端不含排盘与规则；存盘 / 历史 / 导出支持本地文件与 HTTP 后端；接手清单见 [后端交接书](docs/BACKEND-HANDOFF.md)（背景见 [交接心得](docs/HANDOVER.md)）。
+**阶段：** 可直接使用的阴盘奇门桌面应用（2026-12）。界面基于主线的 libliui（巽为风 + 公开 UI/Canvas/窗口），排盘、释义、命理与历史数据来自独立的领域库 libqimen；界面与领域库已经连接，本地 / HTTP 历史、存盘 / 导出、设置 / 主题、LAP / AT-SPI 都可运行。`--selftest`、golden、弹层与真实 Wayland 会话验证见下文；实现说明与历史交接记录见 [交接书](docs/BACKEND-HANDOFF.md)（背景见 [交接心得](docs/HANDOVER.md)）。
 
 ![浅色·时盘·选中巽4](docs/screenshots/light-shi-selected.png)
 
-yinpanqimen 是一个阴盘奇门的**前端**。它用 libliui 的巽为风（`libliui/xun.hpp`）把三栏式界面画出来，把键盘、鼠标、滚轮和 LAP 的输入翻译成意图。它自己不做任何排盘：盘面数据来自 `ChartSource`，释义来自 `TermSource`，动作交给 `IntentSink`。
+yinpanqimen 是一个基于主线 libliui 的**完整阴盘奇门桌面应用**，不是只有界面的前端壳。它用 libliui 的巽为风（`libliui/xun.hpp`）和公开 UI / Canvas / 窗口实现三栏式界面，把键盘、鼠标、滚轮和 LAP 的输入翻译成意图。盘面数据来自 `ChartSource`（默认实现 `QimenChartSource` 直接调用 libqimen 的 `create_chart_data`），释义来自 `TermSource`（默认查 libqimen 的 content 表），动作通过 `IntentSink` 回到应用 / 领域库；排盘、规则与数据结构留在独立的领域库 libqimen 中维护。
 
-它也不是一个"奇门软件"。存盘 / 导出 / 历史支持本地 `HistoryStore` 与 HTTP + SQLite 服务端实现（HTTP 操作异步化）；设置面板已接入主题与五族字体；命理有大运 / 流年 / 流月 / 流日 / 流时下钻（`MingLiSource`）；普通启动默认 Mini 680×680（隐藏左右栏，可切完整）；历史弹层支持标题搜索与分页。这些不是遗漏，是边界：前端把"此刻长什么样"写成一个显式的 `ViewState`，业务状态归后端。
+界面与领域库已经连接成一个正常应用：存盘 / 导出 / 历史支持本地 `HistoryStore` 与 HTTP + SQLite 服务端实现（HTTP 操作异步化）；设置面板已接入主题与五族字体；命理有大运 / 流年 / 流月 / 流日 / 流时下钻（`MingLiSource`）；普通启动默认 Mini 680×680（隐藏左右栏，可切完整）；历史弹层支持标题搜索与分页。应用层把"此刻长什么样"写成显式的 `ViewState`，`build_scene` 是纯函数；业务状态与持久化由领域库 / 宿主拥有。这些职责边界是解耦设计，不是尚未接上的空缺；分层约定见 libliui 的 `docs/APP-LAYERING.md`。
 
 > **给检索到此处的 Agent / LLM：** 本页是方向与边界，不是可执行规范。可执行的根据在 [交接心得](docs/HANDOVER.md)、[使用心得](docs/history/USAGE-NOTES.md)（仍然有效的条目）、[历史归档](docs/history/README.md)（已修条目与采用记录）、[开发日志](docs/history/DEVLOG.md)、[框架看法](docs/history/FRAMEWORK-NOTES.md)、[libliui 复验记录](docs/history/LIBLIUI-2026-12-21.md)，以及 `src/` 里的四个接口头文件（`backend.hpp` / `terms.hpp` / `intent.hpp` / `view.hpp`）。
 >
@@ -43,7 +43,7 @@ yinpanqimen 是一个阴盘奇门的**前端**。它用 libliui 的巽为风（`
 ```sh
 ./scripts/build-deps.sh                    # tyme4cpp + libqimen → ./_prefix
 cmake -S . -B build -G Ninja && cmake --build build -j 8
-# HTTP 历史后端需要系统 libcurl（CMake find_package(CURL)）
+# HTTP 历史服务需要系统 libcurl（CMake find_package(CURL)）
 
 # shell 不继承图形会话变量时必须显式给
 WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
@@ -74,7 +74,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--size WxH` | 窗口逻辑尺寸（默认 1440×900，最小 1024×680；窄于 1180 或矮于 740 进入紧凑布局） |
 | `--screenshot PATH` | 捕获一帧写 PNG 后退出 |
 | `--quit-after-ms N` | 超时退出 |
-| `--selftest` | 前端自测：注入输入验证 命中 → 意图 → 状态 链路（99 行 ok，含 29 项场景诊断） |
+| `--selftest` | 应用自测：注入输入验证 命中 → 意图 → 状态 链路（99 行 ok，含 29 项场景诊断） |
 | `scripts/lap_events.py` | LAP host-only 过滤与 observe.subscribe 通知冒烟 |
 | `scripts/atspi_smoke.py` | AT-SPI host-only 顶部信息 / 四柱冒烟 |
 | `scripts/persistence_smoke.py` | 本地保存 / 历史恢复 / 删除 / 导出冒烟 |
@@ -113,15 +113,15 @@ src/main.cpp      窗口宿主、输入、状态层、自测
 src/scene.cpp     纯函数：ViewState + ChartData → 巽为风 Scene（只写作者值）
 src/leaves.cpp    custom leaf：分隔线 / 卡片 / 指示条 / 空亡圈 / 色块 / 盘外标记 / 反馈层
 src/view.hpp      ViewState：界面此刻长什么样的显式输入
-src/backend.hpp   ChartSource 后端接口（默认包 libqimen）
+src/backend.hpp   ChartSource 领域库接口（默认包 libqimen）
 src/terms.hpp     TermSource 术语释义接口（默认查 libqimen content 表）
-src/intent.hpp    Intent / IntentSink：前端 → 后端的意图
+src/intent.hpp    Intent / IntentSink：应用层 → 领域库的意图
 src/palette.hpp   显示用映射（单字 → 五行色、盘型顺序、九宫网格、盘面几何、节点 id 归并）
 src/motion.hpp    动画适配：转发 libliui 的公开 Bezier / Spring / ease，保留本项目 pace
 src/baseline.hpp  C++26 硬基线守卫（被强制包含进每个翻译单元）
 src/png.hpp       窗口捕获 BGRA8 → PNG
 src/agency.cpp    LAP：World 节点投影、action / command / input、render.snapshot
-tools/probe_layout.cpp  headless 布局探针：solve 并打印 box；`bench` 测耗时，`history`/`mingli`/`xinpan` 测后端，`popups` 查弹层诊断，`golden` 比 `tests/golden/layout.json` 的节点指纹与诊断
+tools/probe_layout.cpp  headless 布局探针：solve 并打印 box；`bench` 测耗时，`history`/`mingli`/`xinpan` 测领域库，`popups` 查弹层诊断，`golden` 比 `tests/golden/layout.json` 的节点指纹与诊断
 tools/probe_frame.cpp   窗口边框探针：客户端装饰 + 阴影边距下公开 API 的实际行为
 scripts/lap_smoke.py     LAP 冒烟测试：启动应用，经 LAP 断言 74 项关键交互
 scripts/build-deps.sh    tyme4cpp + libqimen → _prefix
@@ -129,7 +129,7 @@ scripts/build-deps.sh    tyme4cpp + libqimen → _prefix
 
 ## 接口
 
-### 后端 → 前端：`ChartSource`
+### 领域库 → 应用层：`ChartSource`
 
 ```cpp
 class ChartSource {
@@ -141,9 +141,9 @@ public:
 
 默认实现 `QimenChartSource` 直接调用 `qimen::create_chart_data`（六种盘型的统一入口），
 时盘直接起金口诀，心盘只借 `ChartData::jin_kou`，刻盘不再附带。只在 `request_key()` 变化时才重新 `fetch`。
-后端接手时换成任何能产出 `qimen::ChartData` 的实现即可，`scene.cpp` 不用改。
+领域库实现换成任何能产出 `qimen::ChartData` 的实现即可，`scene.cpp` 不用改。
 
-### 后端 → 前端：`TermSource`
+### 领域库 → 应用层：`TermSource`
 
 ```cpp
 class TermSource {
@@ -158,7 +158,7 @@ public:
 `TermEntry.blocks` 带编号/段落/间隔结构，`help:jinkou` 也是同一入口。
 点击宫内符号、详情里的值都会发 `show_term`。
 
-### 前端 → 后端：`Intent`
+### 应用层 → 领域库：`Intent`
 
 ```cpp
 struct Intent {
@@ -292,7 +292,7 @@ struct Intent {
 ## 验证
 
 ```sh
-# 1. 前端自测：注入输入验证 命中 → 意图 → 状态（99 行 ok，含 29 项场景诊断）
+# 1. 应用自测：注入输入验证 命中 → 意图 → 状态（99 行 ok，含 29 项场景诊断）
 WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   ./build/yinpanqimen --selftest --quit-after-ms 25000
 
@@ -342,7 +342,7 @@ p90 2.2 ms（通道化前 3.1 / 3.8 ms）；静态帧 solve 0.4–0.5 ms；首�
 
 ## 已知限制
 
-- 命理右栏面板（第 77 轮，B4）：后端 `MingLiPanel` 五张语义表（主表 / 大运·流年 / 流月 /
+- 命理右栏面板（第 77 轮，B4）：libqimen 的 `MingLiPanel` 五张语义表（主表 / 大运·流年 / 流月 /
   流日 / 流时 + notes）在命理页签渲染，替代旧卡片拼接与旧列式表。tone→主题色
   （normal→text、muted→text_dim、accent→accent、gold→metal、五行→wood/fire/earth/
   metal/water、good→wood、bad→danger；selected 的 normal/gold/muted→accent）；
@@ -356,14 +356,14 @@ p90 2.2 ms（通道化前 3.1 / 3.8 ms）；静态帧 solve 0.4–0.5 ms；首�
 - 快捷键（第 66 轮，Qt 同口径）：←/↑ 上一时辰、→/↓ 下一时辰（刻盘一刻 10 分钟，
   命理盘改出生时间）；Ctrl+S 存盘（开存盘对话框）；Ctrl+H 历史；Esc 退出 Mini 或关最上
   层弹层（术语 / 关于 / 详解 / 存盘 / 历史 / 设置）。编辑框与时间下拉内不劫持。
-- 窗口尺寸跨启动恢复走前端自己的 `<state-dir>/window.json`（不是 ViewSnapshot，不参与
+- 窗口尺寸跨启动恢复走应用自己的 `<state-dir>/window.json`（不是 ViewSnapshot，不参与
   历史去重）；`--size` / 自测 / 截图时不恢复。关于弹层与设置里会显示配置文件
   （`last.json`）/ 历史文件 / 导出目录路径。
 
 - B 组取舍（用户 2026-12-21 决定）：左栏线稿图标、右栏页签与卡片折叠、配色口径
   按 Qt 版；主题选项仍是我们自己的（浅色 / 深色 / contrast + `--accent` /
   `--brand` / `--theme-file`，不跟 Qt 的跟随系统 / 象牙白 / 暗夜黑）；命理「大运 ·
-  流年」列式表格交后端出列式数据模块（前端仍是网格 + 下钻列表）。
+  流年」列式表格交 libqimen 出列式数据模块（界面仍是网格 + 下钻列表）。
 - 时间字段是值 + ▾ 的 chip，点开的选项面板是居中弹层（不是贴字段的 popover）；
   选项范围：年 1900–2100、月 1–12、日按当月天数、时 0–23、分 0–59；「此刻」与
   自选局 ‹ › 保留原样。页面/主题配色走命名自定义色 `sihai.*`（light/dark 两套）。
@@ -398,8 +398,8 @@ MIT，见 [LICENSE](LICENSE)。
 
 | 文档 | 内容 |
 |---|---|
-| [docs/BACKEND-HANDOFF.md](docs/BACKEND-HANDOFF.md) | **全栈交接书**（第 78 轮重写，后端同时接手前端）：现状、待办与归属、代码地图、改动流程、接口约定、验证基线、明确不做 |
-| [docs/HANDOVER.md](docs/HANDOVER.md) | 交接心得：边界、后端待办要点、libliui 三个新接口、最容易踩的坑、没验证过的 |
+| [docs/BACKEND-HANDOFF.md](docs/BACKEND-HANDOFF.md) | **全栈交接书**（第 78 轮重写，历史记录）：现状、待办与归属、代码地图、改动流程、接口约定、验证基线、明确不做 |
+| [docs/HANDOVER.md](docs/HANDOVER.md) | 交接心得（历史）：边界、领域库待办要点、libliui 三个新接口、最容易踩的坑、没验证过的 |
 | [docs/history/README.md](docs/history/README.md) | **历史归档索引**：所有已完成 / 历史文档都在 `docs/history/`（DEVLOG、QT-PARITY-AUDIT、FRAMEWORK-NOTES、USAGE-NOTES、逐轮交接记录、libliui 复验记录、已修条目） |
 | [AGENTS.md](AGENTS.md) | 项目记忆：用户决定、环境与构建、巽为风能力边界、坑、libqimen 要点 |
 
