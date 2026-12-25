@@ -53,6 +53,8 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
   libliui 重建，`yinpanqimen_probe golden` 18 例与 `--selftest` 通过。
   默认 `build/` 是 libliui Debug 构建树，需先重建 libliui；要跟 Release 库可用
   `-DLIBLIUI_BUILD=~/jing/libliui/build-jing-release`。
+- 应用分层规范见 `~/jing/libliui/docs/APP-LAYERING.md`（领域库 / 框架库 / 应用层
+  的依赖方向、接口与状态所有权、测试与升级约定；本项目是该规范的参考实现）。
 - libqimen / tyme4cpp 用 GCC 16 构建（`-freflection -fcontracts`），本项目用 Clang 23
   链接它们：已验证可行。Clang 只是把 `-freflection` 当未使用参数警告；不要 include
   `qimen/reflect.h`（它需要真正的 reflection）。
