@@ -96,7 +96,7 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 | `--ssd` | 退回服务端装饰（KWin 标题栏） |
 | `--agency SOCKET` | 开启 LAP（见下） |
 
-依赖：libliui 源码树与构建目录（`LIBLIUI_ROOT` / `LIBLIUI_BUILD`，默认 `~/jing/libliui` 与其 `build/`）、项目内 `_prefix` 里的 qimen / tyme、zlib、xkbcommon、nlohmann_json、libcurl。
+依赖：libliui 源码树与构建目录（`LIBLIUI_ROOT` / `LIBLIUI_BUILD`，默认 `~/jing/libliui` 与其 `build/`；若要跟主线 Release 库可传 `-DLIBLIUI_BUILD=~/jing/libliui/build-jing-release`）、项目内 `_prefix` 里的 qimen / tyme、zlib、xkbcommon、nlohmann_json、libcurl。
 
 **基线是硬的。** C++26 不是"尽量"：
 

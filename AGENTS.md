@@ -44,6 +44,15 @@ WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
 - libliui **没有安装到系统**（pkg-config 无、build 树里没有 `libliuiTargets.cmake`），
   所以 CMakeLists 手工声明 imported target，只读引用
   `~/jing/libliui/include` 与 `~/jing/libliui/build/liblibliui_{ui,core}.so`。
+- **2026-12-25 与 libliui 主线同步**：主库 B-791..B-820 的公开 UI/巽为风新增
+  （behavior/measured layout/scroll/a11y/popup、文本样式覆盖、min/max、wrap、
+  grid 跨格、Hug 行高 Fill、虚拟化、交互绑定、C ABI、why/where）均为追加字段或
+  本应用未使用的接口；本仓库源码无需修改。主库 `xun.hpp` 的 `uses_grid_spans`
+  曾漏 `inline`，多翻译单元链接会 multiple definition，已在 libliui `ac7c75a`
+  修复并加入 `core.xun` 多 TU 链接回归。本应用已用最新 Release 与 Debug
+  libliui 重建，`yinpanqimen_probe golden` 18 例与 `--selftest` 通过。
+  默认 `build/` 是 libliui Debug 构建树，需先重建 libliui；要跟 Release 库可用
+  `-DLIBLIUI_BUILD=~/jing/libliui/build-jing-release`。
 - libqimen / tyme4cpp 用 GCC 16 构建（`-freflection -fcontracts`），本项目用 Clang 23
   链接它们：已验证可行。Clang 只是把 `-freflection` 当未使用参数警告；不要 include
   `qimen/reflect.h`（它需要真正的 reflection）。
